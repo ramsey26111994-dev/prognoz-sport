@@ -1,8 +1,5 @@
-Проверено: 2026-12-23T22:33:13Z
+Проверено: 2026-12-23T22:40:22Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'password authentication failed for user "postgres"'}
-snapshot HTTP 200: {'events': 0, 'todayEvents': 0, 'todayPreds': 0, 'tomorrowEvents': 0, 'syncedAt': 0}
-VERDICT=BAD
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'password authentication failed for user "postgres"'}
-snapshot HTTP 200: {'events': 964, 'todayEvents': 241, 'todayPreds': 3, 'tomorrowEvents': 166, 'syncedAt': 1798065180086}
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15'}
+snapshot HTTP 200: {'events': 964, 'todayEvents': 241, 'todayPreds': 8, 'tomorrowEvents': 166, 'syncedAt': 1798065610417}
 VERDICT=GOOD
