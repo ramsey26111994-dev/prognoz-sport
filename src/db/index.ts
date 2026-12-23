@@ -25,13 +25,17 @@ export const pool: Pool | null = databaseUrl
   ? (globalForDb.__arenaNextJsPostgresqlPool ??
     new Pool({
       connectionString: databaseUrl,
-      max: 5,
+      // Session pooler Supabase/Neon: всего ~15 клиентов на проект.
+      // Пул 5 на каждый экземпляр serverless быстро исчерпывает лимит (EMAXCONNSESSION),
+      // поэтому на экземпляр максимум 2 соединения.
+      max: 2,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
       // Мёртвая БД не должна вешать функцию до таймаута Vercel: падаем
       // и переходим на память (см. boot() в engine.ts).
       // Neon может просыпаться дольше 8 с: даём 15 с
       connectionTimeoutMillis: 15_000,
-      idleTimeoutMillis: 10_000,
+      // Освобождаем простаивающие соединения быстро, чтобы не держать слоты пула
+      idleTimeoutMillis: 5_000,
     }))
   : null;
 
