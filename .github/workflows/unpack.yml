@@ -1,0 +1,27 @@
+name: Распаковка архива
+on:
+  push:
+    branches: [main]
+    paths: ["*.zip", ".github/workflows/unpack.yml"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Распаковать и сохранить
+        run: |
+          set -e
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "Архива пока нет"; exit 0; fi
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          for z in "${zips[@]}"; do
+            unzip -o "$z" -x ".github/*"
+            rm "$z"
+          done
+          git add -A
+          git commit -m "Обновление из архива"
+          git push
