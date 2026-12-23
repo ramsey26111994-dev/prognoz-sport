@@ -400,6 +400,14 @@ export function boot(): Promise<void> {
     if (SERVERLESS && have >= 20) return;
     const first = refreshDays([0, 1, 2, -1]).catch((e) => log("первый сбор:", String(e)));
     if (have < 20) await Promise.race([first, sleep(22_000)]);
+    // Без БД аналитика не сохраняется между экземплярами: прогреваем хотя бы
+    // часть прогнозов до первого ответа, чтобы сайт не был пустым при входе.
+    if (SERVERLESS && have < 20) {
+      await Promise.race([
+        Promise.all([0, 1, 2].map((i) => analyseNext(i, Date.now() + 12_000))),
+        sleep(12_000),
+      ]).catch(() => {});
+    }
     if (!SERVERLESS) void loops(first);
     // БД была недоступна: не кэшируем boot навсегда, чтобы следующий запрос
     // попытался восстановить архив заново, как только БД оживёт.

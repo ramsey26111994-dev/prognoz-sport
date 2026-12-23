@@ -3,9 +3,13 @@ import { Pool } from "pg";
 
 // Unpooled-эндпоинт Neon ходит напрямую в Postgres, а не через PgBouncer:
 // пул Neon + подготовленные запросы node-postgres даёт ошибки соединения.
-// Интеграция Vercel кладёт обе переменные, поэтому предпочитаем unpooled.
+// Интеграция Vercel кладёт обе переменные, поэтому для Neon предпочитаем unpooled;
+// для других провайдеров (Supabase и т.п.) берём DATABASE_URL.
+const unpooled = process.env.DATABASE_URL_UNPOOLED;
 const databaseUrl =
-  process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  (unpooled && /neon\.tech/i.test(unpooled) ? unpooled : undefined) ||
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL;
 // В serverless-рантайме sslmode=require трактуется как verify-full и падает
 // на проверке сертификата Neon. Для удалённой БД явно разрешаем TLS без жёсткой
 // проверки сертификата (шифрование остаётся включённым).
