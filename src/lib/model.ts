@@ -24,14 +24,14 @@ export const CONFIG: Config = {
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
-  h2hWeight: 0.12,
+  h2hWeight: 0.18,
   injuryStep: 0.008,
   restBaseWeight: 0.018,
   formGames: 10,
   homeEdge: { football: 1.12, hockey: 1.06, basketball: 2.6 },
   dixonColesRho: -0.11,
   hockeyNegBinR: 14,
-  pFallback: 0.6,
+  pFallback: 0.65,
   quoteSpread: 1.12,
   pMin: 0.68,
   oddsMin: 1.2,
@@ -493,12 +493,23 @@ const f1 = (x: number) => x.toFixed(1).replace(".", ",");
 const f2 = (x: number) => x.toFixed(2);
 const wl = (g: Game[]) => `${g.filter((x) => x.r === "W").length}–${g.filter((x) => x.r === "L").length}`;
 
-function expectedScore(cat: Cat, m: StatModel | null, ok: (h: number, a: number) => boolean, bo?: number | null, favHome = true): [number, number] {
+function expectedScore(
+  cat: Cat,
+  m: StatModel | null,
+  ok: (h: number, a: number) => boolean,
+  bo?: number | null,
+  favHome = true,
+  fav: "h" | "a" | null = null,
+): [number, number] {
   if (m?.matrix) {
     let best: [number, number] | null = null;
     let bp = -1;
     m.matrix.forEach((r, h) =>
       r.forEach((p, a) => {
+        // Заметный перевес одной стороны (класс + H2H): «ожидаемый счёт» не
+        // показываем ничьёй (2:2), даже если ничья — самая вероятная ячейка
+        // при рынке 1X/X2, где ok() допускает равенство.
+        if (fav && h === a) return;
         if (p > bp && ok(h, a)) {
           bp = p;
           best = [h, a];
@@ -581,7 +592,12 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (noVigP == null && pS == null) return;
     // Исход, который выполняется всегда (ТБ 2.5 карт в серии до трёх побед), прогнозом не является
     if (pS != null && (pS >= 0.999 || pS <= 0.001) && !m?.mean) return;
-    const guardedStat = noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, guard) : pS;
+    // Асимметрия: когда статистика оптимистичнее рынка (pS > noVigP), отход от
+    // линии ограничиваем жёстче — именно такие расхождения чаще всего дают
+    // промах «статистика завысила шанс». Когда статистика осторожнее рынка,
+    // полный допуск guard оставляем.
+    const guardedStat =
+      noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, pS > noVigP ? guard * 0.7 : guard) : pS;
     const rawBlend =
       noVigP == null
         ? 0.5 + (guardedStat! - 0.5) * 0.88
@@ -627,7 +643,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       edge,
       ev: evVal,
       published: valueOk || modelLineOk,
-      score: expectedScore(ev.cat, m, ok, ev.bo, sel !== "2" && sel !== "X2"),
+      // Фаворит по модели: перевес ≥ 8 п.п. по победам в основное время —
+      // счёт должен это отражать, а не выглядеть как ничья 2:2.
+      score: expectedScore(
+        ev.cat,
+        m,
+        ok,
+        ev.bo,
+        sel !== "2" && sel !== "X2",
+        m && Math.abs(m.h - m.a) >= 0.08 ? (m.h > m.a ? "h" : "a") : null,
+      ),
       restShiftPp: restInfo.shiftPp,
       factors: [],
       why: "",
@@ -765,15 +790,18 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
   // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
   const fair = cands.filter((c) => (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
+  // Жёсткий пол 65%: ни одного кандидата не ниже него — прогноза нет.
+  // Старый аварийный отбор из всех cands давал <65% и вредил статистике.
+  if (!pub.length && !fair.length) return null;
   const best = pub.length
     ? pub.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-    : (fair.length ? fair : cands).reduce((a, b) => (b.p > a.p ? b : a));
+    : fair.reduce((a, b) => (b.p > a.p ? b : a));
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
   const sortedForRecs = [...cands]
-    .filter((c) => c.p >= 0.42 && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
+    .filter((c) => c.p >= CONFIG.pFallback && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
     .sort((a, b) => b.p - a.p);
   for (const c of sortedForRecs) {
     const mKey = `${c.market}:${c.sel}`;
@@ -917,6 +945,9 @@ export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallbac
     const pRaw = favHome ? pH : pA;
     const odds = favHome ? h : a;
     const p = plattCalibrate(pRaw, st.platt[ev.cat]);
+    // Тот же пол 65%: предварительная оценка слабее — прогноза не показываем,
+    // иначе карточка обещала бы исход, который модель не берёт.
+    if (p < CONFIG.pFallback) return null;
     const label = `П${favHome ? "1" : "2"}${ev.cat === "hockey" && !d ? " (с ОТ)" : ""} · ${favHome ? ev.home : ev.away}`;
     return {
       market: "ml",

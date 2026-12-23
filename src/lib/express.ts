@@ -41,7 +41,9 @@ interface Cand {
 function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number): Cand[] {
   const k = new Map(factors.map((f) => [f.key, f.k]));
   return events
-    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.p >= minP)
+    // Только уверенные (опубликованные) прогнозы с полом 65% — экспресс не
+    // собираем из слабых оценок, иначе общий шанс захода не держится.
+    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.published && pick.p >= minP)
     .map(({ ev, pick }) => {
       const odds = pick.odds ?? pick.fair;
       const p = pick.p * (k.get(`${ev.cat}:${pick.market}`) ?? 1);
@@ -81,7 +83,7 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
   const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.map((l) => l.key)));
   const out: Express[] = [];
   // Сначала матчи этого дня с высокой уверенностью; не хватает — берём завтрашние, потом чуть снижаем планку
-  for (const [horizon, minP] of [[dayEnd, 0.72], [dayEnd + 24 * HOUR, 0.72], [dayEnd + 24 * HOUR, 0.66], [dayEnd + 48 * HOUR, 0.6]] as const) {
+  for (const [horizon, minP] of [[dayEnd, 0.72], [dayEnd + 24 * HOUR, 0.72], [dayEnd + 24 * HOUR, 0.68], [dayEnd + 48 * HOUR, 0.65]] as const) {
     const pool = candidates(events, now, horizon, factors, minP).filter((c) => !used.has(c.leg.key));
     while (need > 0) {
       const legs: ExpressLeg[] = [];
@@ -93,6 +95,26 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
           legs.push(c.leg);
         }
       if (legs.length < LEGS) break;
+      // Суммарный коэффициент не ниже 1.7: подменяем слабые ноги более
+      // дорогими из пула (по-прежнему уверенные, p ≥ minP). Не выходит —
+      // экспресс не публикуем, лучше пусто, чем «выигрыш» 1.4.
+      const prod = () => legs.reduce((s, l) => s * l.odds, 1);
+      while (prod() < 1.7) {
+        const holder: { best: { li: number; cand: Cand } | null } = { best: null };
+        let bestGain = 0;
+        legs.forEach((leg, li) => {
+          for (const c of pool) {
+            if (used.has(c.leg.key) || legs.some((l) => l.key === c.leg.key)) continue;
+            const others = legs.filter((_, i) => i !== li);
+            if (others.filter((l) => l.cat === c.leg.cat).length >= 3) continue;
+            const gain = (prod() / leg.odds) * c.leg.odds - prod();
+            if (gain > bestGain) { bestGain = gain; holder.best = { li, cand: c }; }
+          }
+        });
+        if (!holder.best) break;
+        legs[holder.best.li] = holder.best.cand.leg;
+      }
+      if (prod() < 1.7) break;
       legs.forEach((l) => used.add(l.key));
       legs.sort((a, b) => a.ts - b.ts);
       const n = Math.max(0, ...[...today, ...out].map((e) => +(e.id.split("-")[1] ?? 0))) + 1;

@@ -655,8 +655,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         <Block sub="Рекомендации модели" title="Оценка рынков по шансу захода" hint={recs.length ? `${recs.length} рынка` : undefined}>
           <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
             <span className="inline-flex items-center gap-1 rounded-md bg-ok/12 px-1.5 py-0.5 font-semibold text-ok">● ≥75% макс. шанс</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 60–74% средний</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-bad/12 px-1.5 py-0.5 font-semibold text-bad">● &lt;60% слабый</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 65–74% уверенный</span>
+            <span className="text-mut2">ниже 65% прогнозы не берём</span>
           </div>
 
           {recs.length > 0 ? (
@@ -670,7 +670,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                       className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls}`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-bold text-fg">
+                        <div className="break-words font-bold leading-snug text-fg">
                           <span className={`mr-1 ${rt.textCls}`}>●</span>
                           {r.label}
                         </div>
