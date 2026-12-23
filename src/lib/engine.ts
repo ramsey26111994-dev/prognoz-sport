@@ -1206,6 +1206,23 @@ function settleAll(): Promise<void> {
           }
         }
       }
+      // Завершённые события без строки прогноза (воркер не успел/не взял):
+      // сразу после финиша собираем retro-прогноз из уже кэшированной
+      // аналитики, чтобы банк и разбор промахов обновились без ожидания.
+      // predict() вернёт null, если ничего не дотягивает до 65% — слабой
+      // оценки после финиша не показываем.
+      for (const ev of S.events.values()) {
+        if (ev.kind !== "sport" || ev.state !== "post" || S.preds.has(ev.key)) continue;
+        if (ev.ts < now - 24 * HOUR) continue;
+        const en = S.enrich.get(ev.key);
+        if (!en) continue;
+        try {
+          await applyPick(ev, en);
+          changed = true;
+        } catch (e) {
+          log("retro-прогноз:", String(e).slice(0, 120));
+        }
+      }
       if (changed) {
         recalibratePlatt();
         await setMeta("model_v6", S.model);
@@ -1858,18 +1875,22 @@ function buildStats(now: number): StatsView {
   const live = pub.filter((p) => !p.retro);
   const settled = live.filter(done).sort(byTime);
   const retro = pub.filter((p) => p.retro && done(p)).sort((a, b) => +a.commence - +b.commence);
+  // Банк двигается по ВСЕМ завершённым событиям, включая посчитанные после
+  // финиша (retro): раньше они выпадали из кривой, и банк «не менялся» после
+  // таких матчей. Сводка won/lost/acc выше по-прежнему только по достартовым.
+  const settledAll = [...live.filter(done), ...retro].sort(byTime);
   const wins = (r: Row[]) => r.filter((x) => x.status === "won").length;
   // Без линии букмекера поставить было негде, поэтому в расчёт по коэффициентам такие матчи не входят
   const profit = (r: Row) => (r.odds == null ? 0 : r.status === "lost" ? -STAKE : STAKE * (r.odds - 1));
   const valueRows = live.filter((r) => r.published && r.odds != null);
   const dayResult = (day: number): DayResult => {
-    const rows = live.filter((r) => mskDay(finishedAt(r)) === day);
+    const rows = [...live, ...retro].filter((r) => done(r) && mskDay(finishedAt(r)) === day);
     const [won, lost] = [wins(rows), rows.filter((r) => r.status === "lost").length];
     return { won, lost, delta: (won - lost) * STAKE, pending: live.filter((r) => r.status === "pending" && mskDay(+r.commence) === day).length };
   };
 
   let bal = START_BANK;
-  const curve = [bal, ...settled.map((r) => (bal += r.status === "won" ? STAKE : -STAKE))];
+  const curve = [bal, ...settledAll.map((r) => (bal += r.status === "won" ? STAKE : -STAKE))];
   const bankRow = (r: Row): BankRow => ({
     key: r.eventKey,
     home: r.home,
@@ -2019,10 +2040,12 @@ function buildStats(now: number): StatsView {
   const esR = conf.filter((r) => r.kind === "esport" && r.retro && done(r));
   const esAll = [...es, ...esR];
 
-  const missSrc = [...settled, ...(settled.some((r) => r.status === "lost") ? [] : retro)]
+  // Разбор ошибок — все промахи сразу после финиша, включая retro (раньше
+  // retro-промахи показывались только когда не было ни одного обычного).
+  const missSrc = [...settled, ...retro]
     .filter((r) => r.status === "lost")
     .reverse()
-    .slice(0, 8);
+    .slice(0, 20);
 
   const misses = missSrc.map((r) => {
     const ev = S.events.get(r.eventKey);
@@ -2074,9 +2097,9 @@ function buildStats(now: number): StatsView {
       start: START_BANK,
       stake: STAKE,
       now: bal,
-      byOdds: Math.round(START_BANK + settled.reduce((s, r) => s + profit(r), 0)),
+      byOdds: Math.round(START_BANK + settledAll.reduce((s, r) => s + profit(r), 0)),
       curve: curve.slice(-400).filter((_, i, xs) => xs.length <= 120 || i % Math.ceil(xs.length / 120) === 0 || i === xs.length - 1),
-      last: settled.slice(-8).reverse().map(bankRow),
+      last: settledAll.slice(-8).reverse().map(bankRow),
       today: dayResult(mskDay(now)),
       yesterday: dayResult(mskDay(now) - 1),
     },
