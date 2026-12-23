@@ -14,7 +14,7 @@ interface Ctx {
 const C = createContext<Ctx | null>(null);
 export const useData = () => useContext(C)!;
 
-const SNAP = "prognoz:snapshot:v4";
+const SNAP = "prognoz:snapshot:v5";
 const SAVED = "prognoz:saved";
 const read = <T,>(k: string): T | null => {
   try {

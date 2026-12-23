@@ -1,4 +1,5 @@
 import type { EvFull } from "./types";
+import { persisted, warm } from "./cache";
 import { getJson, norm, LIQUIPEDIA_UA, initials } from "./http";
 
 
@@ -153,6 +154,7 @@ export async function fetchDotaSeries(): Promise<EvFull[]> {
 export interface DotaTeam {
   rating: number;
   logo: string | null;
+  id: number;
 }
 let dotaTeamsCache: { at: number; map: Map<string, DotaTeam> } | null = null;
 
@@ -161,10 +163,24 @@ export async function dotaTeams(): Promise<Map<string, DotaTeam>> {
   const data = await getJson<any[]>("https://api.opendota.com/api/teams", { timeout: 12000 });
   const map = new Map<string, DotaTeam>();
   for (const t of [...(data ?? [])].reverse()) {
-    if (t.name) map.set(norm(t.name), { rating: t.rating ?? 1000, logo: t.logo_url || null });
+    if (t.name) map.set(norm(t.name), { rating: t.rating ?? 1000, logo: t.logo_url || null, id: t.team_id });
   }
   dotaTeamsCache = { at: Date.now(), map };
   return map;
+}
+
+/** Действующий состав команды Dota 2: сколько карт сыграл каждый и сколько из них выиграно. */
+export async function dotaRoster(name: string): Promise<{ id: string; name: string; games: number; wins: number }[]> {
+  const t = (await dotaTeams()).get(norm(name));
+  if (!t) return [];
+  return persisted(`dota-roster:${t.id}`, 24 * 3600000, async () => {
+    const d = await getJson<any[]>(`https://api.opendota.com/api/teams/${t.id}/players`, { timeout: 12000 });
+    return (d ?? [])
+      .filter((p) => p.is_current_team_member && p.name && p.games_played > 0)
+      .sort((a, b) => b.games_played - a.games_played)
+      .slice(0, 5)
+      .map((p) => ({ id: String(p.account_id), name: p.name, games: p.games_played, wins: p.wins }));
+  });
 }
 
 /** Leaguepedia: резерв расписания LoL, если Liquipedia недоступна. */
@@ -199,4 +215,82 @@ function esEvent(e: Pick<EvFull, "key" | "game" | "sport" | "league" | "home" | 
     homeAbbr: initials(e.home), awayAbbr: initials(e.away), status: e.state === "in" ? "Идёт" : e.state === "post" ? "Завершён" : "",
     reg: e.hs != null && e.as != null ? [e.hs, e.as] : null,
   };
+}
+
+export interface WikiRoster {
+  id: string;
+  name: string;
+  flag: string | null;
+  role: string | null;
+}
+
+const rosterKey = (wiki: string, team: string) => `lp-roster:${wiki}:${norm(team)}`;
+
+/** Действующий состав из вики-разметки страницы команды: блок «Active» с шаблонами Person. */
+export function parseRoster(text: string): WikiRoster[] {
+  const box = text.match(/\{\{Squad\s*\|\s*status\s*=\s*active([\s\S]*?)(?:\n\}\}|\{\{Squad)/i)?.[1];
+  if (!box) return [];
+  return box
+    .split(/\{\{Person/i)
+    .slice(1)
+    .flatMap((raw) => {
+      const f = Object.fromEntries(
+        raw
+          .replace(/<ref[\s\S]*?(?:\/>|<\/ref>)/g, "")
+          .split(/\||\}\}/)
+          .map((x) => x.split("=").map((y) => y.trim()))
+          .filter((x) => x.length === 2),
+      );
+      const role = /coach|analyst|manager|sub/i.test(f.role ?? "") ? null : f.position ? `поз. ${f.position}` : f.igl === "y" ? "капитан" : "";
+      return f.id && role != null ? [{ id: f.id, name: f.id, flag: f.flag || null, role: role || null }] : [];
+    })
+    .slice(0, 6);
+}
+
+/** Составы сразу двух команд одним запросом: у Liquipedia строгий лимит, поэтому ответ хранится трое суток. */
+export async function wikiRosters(game: string | undefined, teams: string[]): Promise<WikiRoster[][]> {
+  const wiki = LP_WIKIS.find((w) => w.game === game)?.wiki;
+  if (!wiki) return teams.map(() => []);
+  await warm(teams.map((t) => rosterKey(wiki, t)));
+  let shared: Promise<Map<string, WikiRoster[]>> | null = null;
+  const load = () =>
+    (shared ??= (async () => {
+      const url = `https://liquipedia.net/${wiki}/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&redirects=1&titles=${encodeURIComponent(teams.join("|"))}`;
+      const d = await getJson<any>(url, { headers: { "User-Agent": LIQUIPEDIA_UA }, timeout: 15000, retries: 0 });
+      const alias = new Map<string, string>();
+      for (const x of [...(d.query?.normalized ?? []), ...(d.query?.redirects ?? [])]) alias.set(x.from, x.to);
+      const pages = new Map<string, WikiRoster[]>();
+      for (const p of Object.values<any>(d.query?.pages ?? {})) pages.set(p.title, parseRoster(p.revisions?.[0]?.slots?.main?.["*"] ?? ""));
+      const out = new Map<string, WikiRoster[]>();
+      for (const t of teams) {
+        let k = t;
+        for (let i = 0; i < 3 && alias.has(k); i++) k = alias.get(k)!;
+        out.set(t, pages.get(k) ?? []);
+      }
+      return out;
+    })());
+  return Promise.all(teams.map((t) => persisted(rosterKey(wiki, t), 3 * 24 * 3600000, async () => (await load()).get(t) ?? [], 30 * 60_000)));
+}
+
+/** Составы LoL: на Liquipedia они подставляются шаблоном, поэтому берём таблицу игроков Leaguepedia. */
+export async function lolRosters(teams: string[]): Promise<WikiRoster[][]> {
+  const RU: Record<string, string> = { Top: "топ", Jungle: "лес", Mid: "мид", Bot: "бот", Support: "саппорт" };
+  const order = Object.keys(RU);
+  return Promise.all(
+    teams.map((t) =>
+      persisted(`lol-roster:${norm(t)}`, 3 * 24 * 3600000, async () => {
+        const where = `Team="${t.replace(/"/g, "")}" AND IsRetired="0" AND IsSubstitute="0" AND Role IN ("${order.join('","')}")`;
+        const d = await getJson<any>(
+          `https://lol.fandom.com/api.php?action=cargoquery&format=json&limit=10&tables=Players&fields=ID,Role,Country&where=${encodeURIComponent(where)}`,
+          { headers: { "User-Agent": LIQUIPEDIA_UA }, retries: 0 },
+        );
+        if (d?.error) throw new Error(`lol.fandom.com: HTTP ${d.error.code === "ratelimited" ? 429 : 500}`);
+        return (d?.cargoquery ?? [])
+          .map((x: any): WikiRoster => ({ id: x.title.ID, name: x.title.ID, flag: x.title.Country || null, role: x.title.Role }))
+          .sort((a: WikiRoster, b: WikiRoster) => order.indexOf(a.role!) - order.indexOf(b.role!))
+          .slice(0, 5)
+          .map((x: WikiRoster) => ({ ...x, role: RU[x.role!] ?? null }));
+      }),
+    ),
+  );
 }

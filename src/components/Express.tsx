@@ -1,0 +1,128 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import type { Express, ExpressLeg } from "@/lib/types";
+import { fmtDay, fmtTime, pct } from "@/lib/format";
+import { useData } from "./data";
+import { IconChevron, IconZap } from "./icons";
+import { Card, CatIcon, Logo } from "./ui";
+
+const MARK = {
+  won: ["✓", "bg-ok/18 text-ok"],
+  lost: ["✗", "bg-bad/18 text-bad"],
+  void: ["↺", "bg-raise text-mut"],
+  pending: ["·", "bg-raise text-mut2"],
+} as const;
+
+function Leg({ l }: { l: ExpressLeg }) {
+  const [sign, cls] = MARK[l.status];
+  return (
+    <Link href={`/match/${encodeURIComponent(l.key)}`} prefetch={false} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-white/[0.03]">
+      <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${cls}`}>
+        {l.status === "pending" ? <CatIcon cat={l.cat} size={12} /> : sign}
+      </span>
+      <span className="flex shrink-0 -space-x-1.5">
+        <Logo src={l.homeLogo} abbr={l.home} size={20} />
+        <Logo src={l.awayLogo} abbr={l.away} size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-semibold leading-snug">{l.label}</span>
+        <span className="block truncate text-[10.5px] text-mut2">
+          {fmtDay(l.ts)} {fmtTime(l.ts)} · {l.home} — {l.away}
+          {l.score ? ` · ${l.score}` : ""}
+        </span>
+      </span>
+      <span className="tnum shrink-0 text-right">
+        <b className="block text-[12px]">{l.odds.toFixed(2)}</b>
+        <span className="block text-[10px] text-mut2">{l.real ? pct(l.p) : `${pct(l.p)} · модель`}</span>
+      </span>
+    </Link>
+  );
+}
+
+export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number }) {
+  const started = x.legs.some((l) => l.ts <= now);
+  const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : "border-line";
+  return (
+    <div className={`overflow-hidden rounded-xl border bg-panel2 ${tone}`}>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
+        <b className="text-[12px]">{n ? `Экспресс ${n}` : `Экспресс от ${fmtDay(x.createdAt)}`}</b>
+        {x.status === "won" ? (
+          <span className="rounded-full bg-ok/18 px-2 py-0.5 text-[11px] font-bold text-ok">✓ зашёл</span>
+        ) : x.status === "lost" ? (
+          <span className="rounded-full bg-bad/18 px-2 py-0.5 text-[11px] font-bold text-bad">✗ не зашёл</span>
+        ) : x.status === "void" ? (
+          <span className="rounded-full bg-raise px-2 py-0.5 text-[11px] font-bold text-mut">возврат</span>
+        ) : (
+          <span className="text-[11px] text-mut">{started ? "в игре" : `старт в ${fmtTime(x.legs[0].ts)}`}</span>
+        )}
+      </div>
+      <div className="p-1">
+        {x.legs.map((l) => (
+          <Leg key={l.key} l={l} />
+        ))}
+      </div>
+      <div className="tnum flex items-center justify-between border-t border-line px-2.5 py-1.5 text-[12px] text-mut">
+        <span>Зайдут все три: {pct(x.p)}</span>
+        <b className="text-lime">кф {x.odds.toFixed(2)}</b>
+      </div>
+      {x.analysis?.map((a) => (
+        <div key={a.key} className="border-t border-line px-2.5 py-2 text-[11.5px] leading-snug">
+          <div className="font-semibold text-bad">
+            {a.label}: {a.tag}
+          </div>
+          <p className="mt-0.5 text-mut">{a.why}</p>
+          <p className="mt-0.5 text-lime/95">{a.lesson}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Экспрессы дня на главной: открытые сверху, рассчитанные за сутки ниже. */
+export function ExpressBlock() {
+  const { snap } = useData();
+  const [open, setOpen] = useState(false);
+  const list = snap.express ?? [];
+  const going = list.filter((x) => x.status === "pending");
+  const done = list.filter((x) => x.status !== "pending");
+  const won = done.filter((x) => x.status === "won").length;
+  return (
+    <Card className="mb-4 overflow-hidden">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
+        <IconZap size={16} className="shrink-0 text-gold" />
+        <span className="text-[13px] font-semibold">Экспрессы дня</span>
+        <span className="truncate text-[11px] text-mut2">по 3 события</span>
+        <span className="tnum ml-auto shrink-0 text-[12px] text-mut">
+          {going.length}
+          {done.length > 0 && ` · зашло ${won} из ${done.length}`}
+        </span>
+        <IconChevron size={14} className={`shrink-0 text-mut2 ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="border-t border-line p-3">
+          {!list.length && <p className="text-[12px] text-mut">Экспрессы собираются: ждём, пока модель посчитает ближайшие матчи.</p>}
+          <div className="grid items-start gap-2 md:grid-cols-3">
+            {going.map((x, i) => (
+              <ExpressCard key={x.id} x={x} now={snap.now} n={i + 1} />
+            ))}
+          </div>
+          {done.length > 0 && (
+            <>
+              <div className="mb-2 mt-3 text-[12px] font-semibold text-mut">Завершились за сутки</div>
+              <div className="grid items-start gap-2 md:grid-cols-3">
+                {done.slice(0, 6).map((x) => (
+                  <ExpressCard key={x.id} x={x} now={snap.now} />
+                ))}
+              </div>
+            </>
+          )}
+          <p className="mt-3 text-[11px] leading-relaxed text-mut2">
+            Состав и коэффициенты фиксируются при создании. Экспресс заходит, только если сошлись все события, поэтому его шанс заметно ниже шанса каждого по отдельности.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}

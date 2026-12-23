@@ -1,10 +1,11 @@
 import type { Cat, EvFull, Game, Injury, Lineup, LineUnit, Odds, Player, SourceTag, TableRow } from "./types";
-import { countryFlagUrl, getJson, getText, initials } from "./http";
+import { countryFlagUrl, getJson, getRes, getText, initials } from "./http";
 
 // Проект 46 — русскоязычная локаль; проект 2 — международные линии (Betfair, bet365, Tipsport).
 const FEED = "https://46.flashscore.ninja/46/x/feed/";
 const DS = "https://global.ds.lsapp.eu/";
 const IMG = "https://static.flashscore.com/res/image/data/";
+export const WEB = "https://www.flashscorekz.com/";
 const H = { "x-fsign": "SW9D1eZo", Referer: "https://www.flashscorekz.com/" };
 
 const img = (p?: string | null) => {
@@ -58,6 +59,8 @@ const LIVE: Record<string, string> = {
   "22": "1-я четверть", "23": "2-я четверть", "24": "3-я четверть", "25": "4-я четверть",
   "17": "1-й сет", "18": "2-й сет", "19": "3-й сет", "20": "4-й сет", "21": "5-й сет",
 };
+/** Матч закончен, но не доигран: ставки по нему возвращаются */
+const NOT_PLAYED: Record<string, string> = { "8": "Отказ", "9": "Неявка", "54": "Тех. поражение" };
 const OFF = new Set(["4", "5", "9", "36", "37", "54"]);
 const PERIODS = [["BA", "BB"], ["BC", "BD"], ["BE", "BF"], ["BG", "BH"], ["BI", "BJ"]] as const;
 const num = (v?: string) => (v == null || v === "" || !isFinite(+v) ? null : +v);
@@ -104,7 +107,7 @@ export async function fetchDay(sport: (typeof FS_SPORTS)[number], day: number): 
       periods.unshift([hs - periods[0][0], as - periods[0][1]]);
     const state: EvFull["state"] = OFF.has(ac) ? "off" : f.AB === "3" ? (hs == null || as == null ? "off" : "post") : f.AB === "2" ? "in" : "pre";
     let status = "";
-    if (state === "post") status = ac === "10" ? "ОТ" : ac === "11" ? (sport.cat === "hockey" ? "Буллиты" : "Пенальти") : ac === "8" ? "Отказ" : "Завершён";
+    if (state === "post") status = ac === "10" ? "ОТ" : ac === "11" ? (sport.cat === "hockey" ? "Буллиты" : "Пенальти") : (NOT_PLAYED[ac] ?? "Завершён");
     if (state === "in") {
       status = LIVE[ac] ?? "Идёт";
       const start = num(f.AO);
@@ -122,26 +125,6 @@ export async function fetchDay(sport: (typeof FS_SPORTS)[number], day: number): 
     const aFlag = sport.cat === "tennis" ? countryFlagUrl(aCountryRaw) : null;
     const hLogo = img(f.OA) ?? hFlag;
     const aLogo = img(f.OB) ?? aFlag;
-    const calcSource = /hockey\/russia\/khl\//.test(url)
-      ? "KHL.ru (webcaster)"
-      : /hockey\/russia\/(vhl|mhl)\//.test(url)
-        ? "ВХЛ/МХЛ · Flashscore"
-        : /hockey\/usa\/nhl\//.test(url)
-          ? "NHL.com · DailyFaceoff"
-          : /hockey\/(finland|sweden|czech)/.test(url)
-            ? "Liiga/SHL · Flashscore"
-            : /basketball\/usa\/(nba|wnba|ncaa)/.test(url)
-              ? "NBA/ESPN · Flashscore"
-              : /basketball\/europe/.test(url)
-                ? "EuroLeague/FIBA · Flashscore"
-                : sport.cat === "tennis"
-                  ? "ATP/WTA/ITF · Flashscore"
-                  : sport.cat === "volleyball"
-                    ? "VolleyballWorld/CEV · Flashscore"
-                    : /football\/(england|spain|italy|germany|france|europe)\//.test(url)
-                      ? "ESPN · Flashscore"
-                      : "Flashscore";
-
     out.push({
       key: `fs-${f.AA}`,
       kind: "sport",
@@ -170,7 +153,6 @@ export async function fetchDay(sport: (typeof FS_SPORTS)[number], day: number): 
       periods: periods.length ? periods : undefined,
       bo: sport.cat === "volleyball" ? 5 : sport.cat === "tennis" ? (/grand-slam|roland-garros|wimbledon|us-open|australian-open/i.test(url) && !/women/i.test(url) ? 5 : 3) : null,
       source: "Flashscore",
-      calcSource,
       reg: state === "post" ? regulation(sport.cat, ac, hs, as, periods) : null,
       ref: {
         id: f.AA,
@@ -225,6 +207,8 @@ export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]
       r: gf > ga ? "W" : gf < ga ? "L" : "D",
       league: f.KF ?? "",
       surface,
+      // AC=8: матч остановлен отказом; снялся тот, кто проиграл
+      ...(ev.cat === "tennis" && f.AC === "8" && gf <= ga ? { ret: true } : {}),
     });
   }
   return res;
@@ -276,14 +260,19 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
       : [[46, "KZ"], [46, "RU"], [2, "CZ"]];
 
   const seenBooks = new Set<string>();
+  let failed: unknown = null;
   const results = await Promise.all(
     geos.map(([proj, geo]) =>
       getJson<any>(
         `${DS}odds/pq_graphql?_hash=oce&eventId=${ev.ref!.id}&projectId=${proj}&geoIpCode=${geo}&geoIpSubdivisionCode=${geo}`,
         { headers: H, retries: 0, timeout: 9000 },
-      ).catch(() => null),
+      ).catch((e) => {
+        failed = e;
+        return null;
+      }),
     ),
   );
+  if (failed && results.every((x) => !x)) throw failed;
 
   const full = ev.cat === "basketball" ? "FULL_TIME_OVER_TIME" : "FULL_TIME";
 
@@ -435,13 +424,16 @@ export async function fetchInjuries(ev: EvFull): Promise<{ home: Injury[]; away:
           pos: q.role,
           reason: m.reason || "Травма / пропуск матча",
           unsure,
+          status: unsure ? "Questionable" : "Out",
+          id: m.player.participantId ?? m.player.id,
+          slug: m.player.participant?.url ?? undefined,
         });
       }
   }
   return res;
 }
 
-function lineupOf(l: any, source: SourceTag, confirmed: boolean): Lineup | null {
+export function lineupOf(l: any, source: SourceTag, confirmed: boolean): Lineup | null {
   if (!l?.players?.length) return null;
   const map = new Map<string, Player>(l.players.map((p: any) => [p.id ?? p.participantId, playerOf(p)]));
   const pick = (ids?: string[]) => (ids ?? []).map((id) => map.get(id)).filter((p): p is Player => !!p);
@@ -472,13 +464,13 @@ function lineupOf(l: any, source: SourceTag, confirmed: boolean): Lineup | null 
   };
 }
 
-async function lineupQuery(hash: "dlie2" | "dplie", id: string) {
+export async function lineupQuery(hash: "dlie2" | "dplie", id: string) {
   const d = await getJson<any>(`${DS}pq_graphql?_hash=${hash}&eventId=${id}&projectId=46`, { headers: H });
   return (d?.data?.findEventById?.eventParticipants ?? []) as any[];
 }
 
-/** Состав: подтверждённый → прогнозный → последний сыгранный матч команды. */
-export async function fetchLineups(ev: EvFull, home: Game[], away: Game[]): Promise<{ home: Lineup | null; away: Lineup | null }> {
+/** Официальная заявка матча и, для футбола, прогноз состава самого Flashscore. */
+export async function fetchLineups(ev: EvFull): Promise<{ home: Lineup | null; away: Lineup | null }> {
   const res = { home: null as Lineup | null, away: null as Lineup | null };
   const fill = (ps: any[], tag: SourceTag, confirmed: boolean) => {
     for (const p of ps) {
@@ -486,27 +478,193 @@ export async function fetchLineups(ev: EvFull, home: Game[], away: Game[]): Prom
       res[side] ??= lineupOf(p.lineup ?? p.predictedLineup, tag, confirmed);
     }
   };
-  fill(await lineupQuery("dlie2", ev.ref!.id).catch(() => []), { name: "Flashscore", status: "ok", note: "Состав текущего матча подтверждён" }, true);
-  if ((!res.home || !res.away) && ev.cat === "football")
-    fill(await lineupQuery("dplie", ev.ref!.id).catch(() => []), { name: "Flashscore", status: "fallback", note: "Ориентировочный состав до объявления заявки" }, false);
-  for (const [side, games] of [["home", home], ["away", away]] as const) {
-    for (const g of games.slice(0, 2)) {
-      if (res[side]) break;
-      const ps = await lineupQuery("dlie2", g.id).catch(() => []);
-      const p = ps.find((x) => x.type?.side === (g.home ? "HOME" : "AWAY"));
-      const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" }).format(g.ts);
-      res[side] = lineupOf(
-        p?.lineup,
-        {
-          name: "Flashscore",
-          status: "fallback",
-          note: `Состав ещё не подтверждён (база матча ${date}): игроки сгруппированы по позициям и звеньям`,
-        },
-        false,
-      );
+  fill(await lineupQuery("dlie2", ev.ref!.id), { name: "Flashscore", status: "ok", note: "Официальный состав этого матча" }, true);
+  if ((!res.home || !res.away) && ev.cat === "football" && ev.state === "pre")
+    fill(
+      await lineupQuery("dplie", ev.ref!.id).catch(() => []),
+      { name: "Flashscore · прогноз состава", status: "fallback", note: "Ориентировочный состав до объявления заявки" },
+      false,
+    );
+  return res;
+}
+
+// ---------- Протокол сыгранного матча: кто вышел в старте, сколько играл и что набрал ----------
+
+/** Строка игрока. Ключи короткие: таких записей в кэше десятки тысяч. */
+export interface PlayerLine {
+  id: string;
+  n: string;
+  slug?: string;
+  nat?: string;
+  ph?: string;
+  num?: string;
+  role?: string;
+  /** старт / играл */
+  s?: 1;
+  p?: 1;
+  gk?: 1;
+  min?: number;
+  pts?: number;
+  reb?: number;
+  ast?: number;
+  fga?: number;
+  fta?: number;
+  tov?: number;
+  blk?: number;
+  stl?: number;
+  g?: number;
+  a?: number;
+  rt?: number;
+}
+export interface SheetSide {
+  formation: string | null;
+  /** Расстановка: звенья → линии → id игроков */
+  units: { name: string; rows: string[][] }[];
+  players: PlayerLine[];
+}
+export interface GameSheet {
+  home: SheetSide;
+  away: SheetSide;
+}
+
+const minutes = (v?: string) => {
+  const m = v?.match(/^(\d+):(\d+)$/);
+  return m ? Math.round((+m[1] + +m[2] / 60) * 10) / 10 : 0;
+};
+const idOf = (path?: string) => path?.split("/").filter(Boolean).pop() ?? "";
+const slugOf = (path?: string) => path?.split("/").filter(Boolean)[1] ?? "";
+
+export async function fetchGameSheet(id: string, cat: Cat): Promise<GameSheet> {
+  const side = (): SheetSide => ({ formation: null, units: [], players: [] });
+  const out: GameSheet = { home: side(), away: side() };
+  const where = new Map<string, "home" | "away">();
+  const byId = new Map<string, PlayerLine>();
+  const put = (s: "home" | "away", p: PlayerLine) => {
+    const old = byId.get(p.id);
+    if (old) return old;
+    where.set(p.id, s);
+    byId.set(p.id, p);
+    out[s].players.push(p);
+    return p;
+  };
+
+  const lineupJob = lineupQuery("dlie2", id);
+  const statsJob = cat === "basketball" || cat === "hockey" ? getText(`${FEED}df_psn_1_${id}`, { headers: H }) : Promise.resolve("");
+  const [parts, stats] = await Promise.allSettled([lineupJob, statsJob]);
+  // Если не ответил ни один источник, это сбой, а не «пустой протокол»: такой ответ нельзя запоминать надолго
+  if (parts.status === "rejected" && (stats.status === "rejected" || !stats.value)) throw parts.reason;
+
+  for (const part of parts.status === "fulfilled" ? parts.value : []) {
+    const s = part.type?.side === "HOME" ? "home" : "away";
+    const lu = part.lineup;
+    if (!lu?.players?.length) continue;
+    const starters = new Set<string>((lu.groups ?? []).filter((x: any) => x.groupType === "STARTERS").flatMap((x: any) => x.playerIds ?? []));
+    for (const raw of lu.players) {
+      const q = playerOf(raw);
+      const pid = raw.participantId ?? raw.id;
+      put(s, {
+        id: pid,
+        n: raw.listName ?? q.name,
+        slug: raw.participant?.url ?? undefined,
+        nat: q.nat ?? undefined,
+        ph: q.photo?.replace(IMG, "") ?? undefined,
+        num: q.number ?? undefined,
+        role: q.role ?? undefined,
+        rt: q.rating ?? undefined,
+        ...(starters.has(raw.id) || starters.has(pid) ? { s: 1 as const, p: 1 as const } : {}),
+      });
+    }
+    const built = lineupOf(lu, { name: "Flashscore", status: "ok" }, true);
+    out[s].formation = built?.formation ?? null;
+    out[s].units = built?.units.map((u) => ({ name: u.name, rows: u.rows.map((r) => r.map((p) => p.id)) })) ?? [];
+  }
+
+  if (stats.status === "fulfilled" && stats.value) {
+    let section = -1;
+    let cols: string[] = [];
+    let goalie = false;
+    for (const f of blocks(stats.value)) {
+      if (f.PA != null) section++;
+      if (f.TT != null) {
+        cols = [];
+        goalie = f.TT === "goalkeeper";
+      }
+      if (f.PF && !f.PJ && f.PF !== "Игрок" && f.PF !== "Вратарь") cols.push(f.PF);
+      // Первая секция «Итого» повторяет обе команды вместе; дальше идут хозяева и гости
+      if (!f.PJ || !f.PC || section < 1) continue;
+      const pid = idOf(f.PK);
+      if (!pid) continue;
+      const vals = f.PC.split("|");
+      const v = (k: string) => {
+        const x = vals[cols.indexOf(k)];
+        return x == null || x === "-" ? 0 : parseFloat(x) || 0;
+      };
+      const p = put(where.get(pid) ?? (section === 1 ? "home" : "away"), { id: pid, n: f.PJ, slug: slugOf(f.PK), nat: f.PL });
+      p.slug ??= slugOf(f.PK);
+      if (cat === "basketball") {
+        const min = minutes(vals[cols.indexOf("Мин")]);
+        if (!min) continue;
+        Object.assign(p, { p: 1, min, pts: v("О"), reb: v("Под"), ast: v("Пер"), fga: v("БИ"), fta: v("ШТ"), tov: v("Пот"), blk: v("Блк"), stl: v("Прх") });
+      } else {
+        const ice = minutes(vals[cols.indexOf("Вр")]);
+        if (cols.includes("Вр") && !ice) continue;
+        p.p = 1;
+        if (ice) p.min = ice;
+        if (goalie) p.gk = 1;
+        else {
+          p.g = v("Г");
+          p.a = v("Пер");
+        }
+      }
     }
   }
-  return res;
+
+  // Голы и передачи: в футболе всегда, в хоккее только если нет пофамильной статистики
+  if (cat === "football" || (cat === "hockey" && ![...byId.values()].some((p) => p.p && p.g != null))) {
+    const text = await getText(`${FEED}df_sui_1_${id}`, { headers: H }).catch(() => "");
+    for (const b of text.split("~")) {
+      if (!b.startsWith("III÷")) continue;
+      const s = /¬IA÷2/.test(b) ? "away" : "home";
+      for (const part of b.split("¬IE÷").slice(1)) {
+        const k = (name: string) => part.match(new RegExp(`¬${name}÷([^¬]*)`))?.[1] ?? "";
+        const type = k("IK").toLowerCase();
+        const pid = k("IM") || idOf(k("IU"));
+        if (!pid || !k("IF")) continue;
+        const goal = /^(гол|пенальти)$/.test(type);
+        const assist = /голев(ой пас|ая передача)/.test(type);
+        const sub = /выходит/.test(type);
+        if (!goal && !assist && !sub) continue;
+        const p = put(s, { id: pid, n: k("IF"), slug: slugOf(k("IU")) });
+        p.p = 1;
+        if (goal) p.g = (p.g ?? 0) + 1;
+        if (assist) p.a = (p.a ?? 0) + 1;
+      }
+    }
+  }
+  return out;
+}
+
+/** Полный адрес фото игрока по короткому имени файла из протокола. */
+export const photoUrl = (p?: string | null) => (p ? (p.startsWith("http") ? p : IMG + p) : null);
+
+/** Места в рейтинге ATP/WTA со страницы матча. Там они есть для любого турнира, включая ITF. */
+export async function fetchPageRanks(ev: EvFull): Promise<NonNullable<EvFull["ranks"]>> {
+  const res = await getRes(`${WEB}match/${ev.ref!.id}/`, { timeout: 15_000 });
+  const html = await res.text();
+  const at = html.indexOf('"participantsData":');
+  if (at < 0) throw new Error("страница матча без данных об игроках");
+  const mid = html.indexOf('"away":[', at);
+  let tour = "";
+  const pick = (part: string) =>
+    [...part.matchAll(/"rank":(\[[^\]]*\]|null|false)/g)].map((m) => {
+      const r = m[1].match(/\["([^"]+)","(\d+)"/);
+      if (r) tour ||= r[1];
+      return r ? +r[2] : null;
+    });
+  const close = html.indexOf('"is_national"', mid);
+  const [home, away] = [html.slice(at, mid), html.slice(mid, close > 0 ? close : mid + 6000)];
+  const photo = (part: string) => part.match(/"image_path":"([^"]+\.(?:png|jpe?g|webp))"/)?.[1].replace(/\\\//g, "/") ?? null;
+  return { h: pick(home), a: pick(away), tour, at: Date.now(), img: [photo(home), photo(away)] };
 }
 
 export async function fetchTable(ev: EvFull): Promise<TableRow[]> {

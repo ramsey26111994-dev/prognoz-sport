@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Cat, Day, Ev } from "@/lib/types";
 import { fmtLong, fmtTime, pct, plural } from "@/lib/format";
+import { ExpressBlock } from "./Express";
 import { dayOf, useData } from "./data";
 import { MatchRow } from "./MatchRow";
-import { IconChevron, IconGamepad, IconGrid, IconRefresh, IconZap } from "./icons";
-import { Card, CatIcon, LiveDot, Logo } from "./ui";
+import { IconGamepad, IconGrid, IconRefresh } from "./icons";
+import { Card, CatIcon, LiveDot } from "./ui";
 
 const DAYS: [Day, string][] = [
   ["today", "Сегодня"],
@@ -80,7 +81,14 @@ function Tile({
 function HighlightLegend() {
   const [infoOpen, setInfoOpen] = useState(false);
   return (
-    <Card className="mb-3 px-3 py-2.5">
+    <Card className="mb-3 overflow-hidden">
+      <div className="flex items-start gap-2.5 border-b border-ok/25 bg-ok/12 px-3 py-2.5">
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ok text-[13px] font-extrabold text-ink">i</span>
+        <p className="text-[12.5px] leading-snug text-fg/90">
+          <b className="text-ok">Нажмите на матч: внутри есть другие прогнозы.</b> У каждого события своя страница с отдельными ставками на победу, тотал и фору, составами и травмами.
+        </p>
+      </div>
+      <div className="px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
         <span className="font-semibold text-mut">Подсветка шанса на исход:</span>
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-ok/40 bg-ok/12 px-2 py-0.5 font-semibold text-ok">
@@ -112,28 +120,9 @@ function HighlightLegend() {
           <b className="text-bad">красным</b> — матчи без перевеса с повышенным риском.
         </p>
       )}
+      </div>
     </Card>
   );
-}
-
-/** Экспресс дня: два независимых прогноза с высокой вероятностью и суммарным кф 1.45–2.85. */
-function expresses(list: Ev[]) {
-  const legs = list
-    .filter((e) => e.state === "pre" && e.pred?.published && e.pred.odds)
-    .sort((a, b) => (b.pred!.ev ?? 0) + b.pred!.p - ((a.pred!.ev ?? 0) + a.pred!.p))
-    .slice(0, 14);
-  const pairs: { a: Ev; b: Ev; k: number; p: number }[] = [];
-  legs.forEach((a, i) =>
-    legs.slice(i + 1).forEach((b) => {
-      const k = a.pred!.odds! * b.pred!.odds!;
-      if (k >= 1.45 && k <= 2.85) pairs.push({ a, b, k, p: a.pred!.p * b.pred!.p });
-    }),
-  );
-  const used = new Set<string>();
-  return pairs
-    .sort((x, y) => y.p - x.p)
-    .filter(({ a, b }) => !used.has(a.key) && !used.has(b.key) && !!used.add(a.key) && !!used.add(b.key))
-    .slice(0, 3);
 }
 
 export function Feed({ kind }: { kind: "sport" | "esport" }) {
@@ -142,7 +131,6 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   const [day, setDay] = useState<Day>("today");
   const [cat, setCat] = useState("all");
   const [limit, setLimit] = useState(40);
-  const [open, setOpen] = useState(false);
   const counts = snap.counts[kind];
   const expand = snap.quota.expandedWindow;
 
@@ -169,13 +157,11 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     return [...m.values()];
   }, [list, limit, day]);
 
-  const ex = useMemo(
-    () => (sport ? expresses(snap.events.filter((e) => e.kind === "sport" && dayOf(e, snap.now, expand) === "today")) : []),
-    [snap, sport, expand],
-  );
   const es = snap.stats.esports;
   const esN = Object.values(snap.counts.esport).reduce((s, c) => s + (c.all ?? 0), 0);
   const greenCount = list.filter((e) => (e.pred?.p ?? 0) >= 0.75).length;
+  const settled = day === "past" ? list.filter((e) => e.pred?.status === "won" || e.pred?.status === "lost") : [];
+  const passed = settled.filter((e) => e.pred!.status === "won").length;
   const synced = sport ? snap.syncedAt : snap.esportsAt;
 
   return (
@@ -199,7 +185,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
       <HighlightLegend />
 
-      <div role="group" aria-label="Период" className="mb-3 grid grid-cols-4 border-b border-line">
+      <div role="group" aria-label="Период" className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">
         {DAYS.map(([d, t]) => (
           <button
             key={d}
@@ -208,14 +194,15 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
               setLimit(40);
             }}
             aria-pressed={day === d}
-            className={`relative flex h-10 items-center justify-center gap-1 text-[12px] font-semibold sm:gap-1.5 sm:text-[13px] ${
-              day === d ? "text-fg" : "text-mut2 hover:text-fg"
+            className={`flex h-[50px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border text-[12px] font-semibold leading-tight sm:h-10 sm:flex-row sm:gap-2 sm:text-[13px] ${
+              day === d ? "border-lime/45 bg-lime/10 text-fg" : "border-line bg-panel text-mut hover:text-fg"
             }`}
           >
-            {d === "live" && <LiveDot />}
-            {t}
-            <span className="tnum text-[11px] font-medium text-mut2">{counts[d].all ?? 0}</span>
-            {day === d && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-lime" />}
+            <span className="flex items-center gap-1.5">
+              {d === "live" && <LiveDot />}
+              {t}
+            </span>
+            <span className={`tnum text-[11px] font-semibold ${day === d ? "text-lime" : "text-mut2"}`}>{counts[d].all ?? 0}</span>
           </button>
         ))}
       </div>
@@ -241,38 +228,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
       </div>
 
       {sport ? (
-        <Card className="mb-4">
-          <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
-            <IconZap size={16} className="text-gold" />
-            <span className="text-[13px] font-semibold">Экспрессы дня</span>
-            <span className="text-[11px] text-mut2">подборки модели</span>
-            <span className="tnum ml-auto text-[12px] text-mut">{ex.length}</span>
-            <IconChevron size={14} className={`text-mut2 ${open ? "rotate-90" : ""}`} />
-          </button>
-          {open && (
-            <div className="grid gap-2 border-t border-line p-3 md:grid-cols-3">
-              {!ex.length && (
-                <p className="text-[12px] text-mut">Сейчас нет двух подходящих котировок в экспресс. Подборка обновится автоматически.</p>
-              )}
-              {ex.map((x) => (
-                <div key={x.a.key} className="rounded-xl bg-panel2 p-2.5">
-                  {[x.a, x.b].map((e) => (
-                    <Link key={e.key} href={`/match/${encodeURIComponent(e.key)}`} prefetch={false} className="flex items-center gap-1.5 py-1">
-                      <Logo src={e.homeLogo} abbr={e.homeAbbr} size={20} />
-                      <Logo src={e.awayLogo} abbr={e.awayAbbr} size={20} />
-                      <span className="min-w-0 flex-1 truncate text-[12px]">{e.pred!.label}</span>
-                      <b className="tnum text-[12px]">{e.pred!.odds!.toFixed(2)}</b>
-                    </Link>
-                  ))}
-                  <div className="tnum mt-1 flex justify-between border-t border-line pt-1.5 text-[12px] text-mut">
-                    <span>Вероятность {pct(x.p)}</span>
-                    <b className="text-lime">кф {x.k.toFixed(2)}</b>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+        <ExpressBlock />
       ) : (
         <div className="mb-4 grid grid-cols-4 gap-2">
           {[
@@ -292,10 +248,16 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 className="text-[16px] font-bold">
-          {day === "past" ? "Завершённые события (от новых к старым)" : day === "live" ? "Идут сейчас" : "Расписание и прогнозы"}
+          {day === "past" ? "Завершённые события" : day === "live" ? "Идут сейчас" : "Расписание и прогнозы"}
         </h2>
         <span className="tnum text-[12px] text-mut2">
           {total} {plural(total, "событие", "события", "событий")}
+          {settled.length > 0 && (
+            <>
+              {" · "}
+              <b className="text-ok">зашло {passed}</b> · <b className="text-bad">мимо {settled.length - passed}</b>
+            </>
+          )}
           {day !== "past" && ` · высокий шанс (≥75%): ${greenCount}`}
         </span>
       </div>
@@ -323,7 +285,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         /* Строгая хронологическая последовательность сверху вниз: от только что завершившихся к старым */
         <div className="mx-auto max-w-[760px] space-y-2.5">
           {list.slice(0, limit).map((e) => (
-            <MatchRow key={e.key} ev={e} date standalone />
+            <MatchRow key={e.key} ev={e} date standalone result={sport} />
           ))}
         </div>
       ) : (

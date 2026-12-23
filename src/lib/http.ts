@@ -13,25 +13,40 @@ const GAP: Record<string, number> = {
   "global.ds.lsapp.eu": 250,
   "khl.api.webcaster.pro": 450,
   "api-web.nhle.com": 450,
-  "site.api.espn.com": 450,
+  "site.api.espn.com": 220,
+  "site.web.api.espn.com": 400,
+  "www.flashscorekz.com": 260,
+  "api.opendota.com": 1100,
   "api.the-odds-api.com": 750,
+  // Правила Liquipedia: отрисовка страницы раз в 30 с, обычный запрос раз в 2 с
   "liquipedia.net": 31_000,
+  "liquipedia-query": 2_100,
 };
 const nextAt = new Map<string, number>();
 const blockedUntil = new Map<string, number>();
+const blockedCode = new Map<string, number>();
 
 export async function getText(
   url: string,
   o: { headers?: Record<string, string>; timeout?: number; retries?: number } = {},
 ): Promise<string> {
+  return (await getRes(url, o)).text();
+}
+
+/** Запрос с паузами между обращениями к одному сайту и остановкой после 429/403. */
+export async function getRes(
+  url: string,
+  o: { headers?: Record<string, string>; timeout?: number; retries?: number } = {},
+): Promise<Response> {
   const host = new URL(url).host;
   const retries = o.retries ?? 1;
   let last: unknown;
   for (let i = 0; i <= retries; i++) {
-    if ((blockedUntil.get(host) ?? 0) > Date.now()) throw new Error(`${host}: пауза после 429/403`);
+    if ((blockedUntil.get(host) ?? 0) > Date.now()) throw new Error(`${host}: HTTP ${blockedCode.get(host) ?? 403}, пауза`);
     const now = Date.now();
-    const at = Math.max(now, nextAt.get(host) ?? 0);
-    nextAt.set(host, at + (GAP[host] ?? 500));
+    const slot = host === "liquipedia.net" && url.includes("action=query") ? "liquipedia-query" : host;
+    const at = Math.max(now, nextAt.get(slot) ?? 0);
+    nextAt.set(slot, at + (GAP[slot] ?? 500));
     if (at > now) await sleep(at - now);
     try {
       const res = await fetch(url, {
@@ -41,10 +56,11 @@ export async function getText(
       });
       if (res.status === 429 || res.status === 403) {
         blockedUntil.set(host, Date.now() + 90_000);
+        blockedCode.set(host, res.status);
         throw new Error(`${host}: HTTP ${res.status}`);
       }
       if (!res.ok) throw new Error(`${host}: HTTP ${res.status}`);
-      return await res.text();
+      return res;
     } catch (e) {
       last = e;
       if (i < retries) await sleep(650 * (i + 1));

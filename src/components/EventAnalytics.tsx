@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Detail, Ev, Game, Injury, Leader, RestSide, TableRow } from "@/lib/types";
+import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { useData } from "./data";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
 import { AWAY, Compare, FormBars, HOME, Outcome, ScoreMap, type Side } from "./charts";
 import { IconBookmark, IconChevron } from "./icons";
-import { Block, Card, CatIcon, Flag, FormPill, JerseyBadge, LiveDot, Logo, NoDataBox, Photo, Status } from "./ui";
+import { Block, Card, CatIcon, Checks, Flag, FormPill, JerseyBadge, LiveDot, Logo, NoDataBox, Photo, Status } from "./ui";
 
 const avg = (g: Game[], f: (x: Game) => number) => (g.length ? g.reduce((s, x) => s + f(x), 0) / g.length : 0);
 const f1 = (n: number) => n.toFixed(1).replace(".", ",");
@@ -121,31 +121,61 @@ function RestSection({ rest, home, away }: { rest: Detail["rest"]; home: Side; a
   );
 }
 
-function InjuriesCol({ list, side }: { list: Injury[]; side: Side }) {
+const STATUS_RU: Record<InjuryStatus, string> = { Out: "не сыграет", Doubtful: "вряд ли сыграет", Questionable: "под вопросом", Probable: "скорее сыграет" };
+const TIER: Record<1 | 2 | 3, [string, string]> = { 1: ["звезда", "bg-bad/18 text-bad"], 2: ["ротация", "bg-gold/15 text-gold"], 3: ["запас", "bg-raise text-mut"] };
+const num1 = (v: number) => v.toFixed(1).replace(".", ",");
+const sg = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num1(Math.abs(v))}`;
+
+function InjuriesCol({ list, side, official, judged, impact, tennis }: { tennis?: boolean; list: Injury[]; side: Side; official: boolean; judged: boolean; impact?: TeamImpact | null }) {
+  const sorted = [...list].sort((a, b) => (a.impact?.pp ?? 0) - (b.impact?.pp ?? 0));
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold">
         <Logo src={side.logo} abbr={side.abbr} size={20} />
         <span className="truncate">{side.name}</span>
-        <span className="tnum ml-auto text-mut2">{list.length}</span>
+        <span className="tnum ml-auto shrink-0 text-mut2">{impact && impact.pp < 0 ? `${sg(impact.pp)} п.п.` : list.length}</span>
       </div>
-      {!list.length && <p className="rounded-lg bg-panel2 px-2.5 py-2 text-[11.5px] text-mut2">Заявленных потерь нет</p>}
+      {!list.length && <p className="rounded-lg bg-panel2 px-2.5 py-2 text-[11.5px] text-mut2">{official ? "В списке потерь никого нет" : tennis ? "За последние 60 дней снятий нет" : judged ? "Постоянные игроки последних матчей не пропускали" : "Полных заявок последних матчей нет"}</p>}
       <div className="space-y-1">
-        {list.slice(0, 8).map((i) => (
-          <div key={i.name} className="flex items-center gap-2 rounded-lg bg-panel2 px-2 py-1.5">
-            <Photo src={i.photo} name={i.name} size={28} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1 text-[12px] font-semibold">
-                <Flag src={i.flag} title={i.nat} />
-                <span className="truncate">{i.name}</span>
-                {i.pos && <span className="ml-auto shrink-0 text-[10px] text-mut2">{i.pos}</span>}
+        {sorted.slice(0, 8).map((i) => {
+          const m = i.impact;
+          return (
+            <div key={i.name} className="rounded-lg bg-panel2 px-2 py-1.5">
+              <div className="flex items-center gap-2">
+                <Photo src={i.photo} name={i.name} size={28} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1 text-[12px] font-semibold">
+                    <Flag src={i.flag} title={i.nat} />
+                    <span className="truncate">{i.name}</span>
+                    {m ? (
+                      <span className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${TIER[m.tier][1]}`}>{TIER[m.tier][0]}</span>
+                    ) : (
+                      i.pos && <span className="ml-auto shrink-0 text-[10px] text-mut2">{i.pos}</span>
+                    )}
+                  </div>
+                  <div className={`text-[10.5px] leading-snug ${i.unsure ? "text-gold" : "text-bad"}`}>
+                    {i.status ? `${STATUS_RU[i.status]}${i.reason && i.reason !== STATUS_RU[i.status] ? ` · ${i.reason}` : ""}` : i.unsure && !i.predicted && !/вопрос/i.test(i.reason) ? `Под вопросом: ${i.reason.toLowerCase()}` : i.reason}
+                  </div>
+                </div>
               </div>
-              <div className={`truncate text-[10.5px] ${i.unsure ? "text-gold" : "text-bad"}`}>
-                {i.unsure && !/вопрос/i.test(i.reason) ? `Под вопросом: ${i.reason.toLowerCase()}` : i.reason}
-              </div>
+              {m && (
+                <div className="tnum mt-1 border-t border-line pt-1 text-[10.5px] leading-snug text-mut2">
+                  {[m.mpg != null && `${num1(m.mpg)} мин`, m.usg != null && `USG ${Math.round(m.usg)}%`, m.bpm != null && `BPM ${sg(m.bpm)}`].filter(Boolean).join(" · ")}
+                  {m.weight > 0 ? (
+                    <b className="block text-fg/90">
+                      шанс {sg(m.pp)} п.п. · тотал {sg(m.total)}
+                      {m.missed > 0 && <span className="block font-normal text-mut2">учтено частично: пропустил {m.missed} из {m.games} последних матчей</span>}
+                    </b>
+                  ) : (
+                    <span className="block">
+                      на прогноз не влияет{m.games > 0 && m.missed > 0 ? `: пропустил ${m.missed} из ${m.games} последних матчей, форма уже без него` : ""}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
         {list.length > 8 && <p className="text-[11px] text-mut2">и ещё {list.length - 8}</p>}
       </div>
     </div>
@@ -153,13 +183,13 @@ function InjuriesCol({ list, side }: { list: Injury[]; side: Side }) {
 }
 
 function LeadersGroup({ list, side, color, max }: { list: Leader[]; side: Side; color: string; max: number }) {
-  if (!list.length) return null;
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-bold">
         <Logo src={side.logo} abbr={side.abbr} size={20} />
         <span className="truncate">{side.name}</span>
       </div>
+      {!list.length && <p className="rounded-lg bg-panel2 px-2.5 py-2 text-[11.5px] text-mut2">Протоколов последних матчей с фамилиями нет</p>}
       <div className="space-y-1.5">
         {list.map((l, i) => (
           <div key={`${l.name}-${i}`} className="rounded-xl border border-line bg-panel2 p-2.5">
@@ -185,6 +215,11 @@ function LeadersGroup({ list, side, color, max }: { list: Leader[]; side: Side; 
       </div>
     </div>
   );
+}
+
+/** «WTA №700»; в паре места обоих игроков, у начинающих рейтинга может не быть. */
+function rankLong(tour: string, r: (number | null)[]) {
+  return r.some((x) => x) ? `${tour ? `${tour} ` : ""}№${r.map((x) => x ?? "б/р").join(" / ")}` : "без рейтинга";
 }
 
 function goalDiff(goals: string): number {
@@ -395,7 +430,10 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   const h2OverPct = h2.length ? Math.round((h2.filter((x) => x.gf + x.ga > h2OverLine).length / h2.length) * 100) : 0;
   const h2BttsPct = h2.length ? Math.round((h2.filter((x) => x.gf >= 1 && x.ga >= 1).length / h2.length) * 100) : 0;
 
-  const inj = en?.injuries;
+  const losses = d?.losses;
+  const impact = en?.impact;
+  const h2hChecks: SourceCheck[] = [{ name: ev.kind === "esport" ? ev.source : "Flashscore · архив матчей", status: en ? "empty" : "error" }];
+  const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
   const lmax = d?.leaders ? Math.max(1, ...(d.leaders.home ?? []).map((x) => x.value), ...(d.leaders.away ?? []).map((x) => x.value)) : 1;
   const played = ev.state === "in" || ev.state === "post";
   const on = isSaved(ev.key);
@@ -403,7 +441,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   const books = odds?.books ?? [];
   const otBooks = odds?.ot ?? [];
   const bttsBooks = odds?.btts ?? [];
-  const totalBooks = odds?.totals ?? [];
+  // Основная линия тотала: та, где «больше» и «меньше» почти равны
+  const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
   const recs = d?.recommendations ?? [];
   const mainTier = probTier(p?.p ?? 0.56);
@@ -467,9 +506,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 )}
               </div>
               <h1 className="mt-0.5 flex items-center justify-center gap-1.5 text-[14.5px] font-bold leading-tight">
-                {flag && <Flag src={flag} title={country} />}
+                {flag && flag !== s.logo && <Flag src={flag} title={country} />}
                 <span>{s.name}</span>
               </h1>
+              {ev.cat === "tennis" && ev.ranks && (
+                <span className="tnum rounded-md bg-sky/12 px-2 py-0.5 text-[11.5px] font-bold text-sky">{rankLong(ev.ranks.tour, i ? ev.ranks.a : ev.ranks.h)}</span>
+              )}
               <Dots g={gList} />
             </div>
           ))}
@@ -551,6 +593,23 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               </div>
 
+              {p.uncertain && (
+                <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
+                  <b className="text-gold">Много потерь в составе.</b> Ротация непредсказуема, поэтому уверенность снижена, а ставка отбирается только при перевесе от 4%.
+                </div>
+              )}
+              {(impact?.late ?? 0) !== 0 && ev.state === "pre" && (
+                <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
+                  <b className="text-gold">Поздняя новость о составе.</b> Линия букмекера могла её ещё не учесть, прогноз пересчитан.
+                </div>
+              )}
+              {p.superseded?.map((x) => (
+                <div key={x.at} className="mt-2.5 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] leading-snug text-mut2">
+                  <b className="text-mut">Архивный прогноз</b> ({fmtDay(x.at)}, {fmtTime(x.at)}): <s>{x.label}</s>, {pct(x.p)}
+                  {x.odds ? `, кф ${x.odds.toFixed(2)}` : ""}. {x.reason}
+                </div>
+              ))}
+
               {d?.probs && (
                 <div className="mt-3 space-y-2 rounded-xl bg-panel2 p-2.5">
                   <div className="text-[11px] font-semibold text-mut">Распределение вероятностей исхода</div>
@@ -603,7 +662,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               </div>
             </>
           ) : (
-            <NoDataBox title="Недостаточно предматчевых данных для вердикта" chain={d?.h2hChain} />
+            <NoDataBox title="Недостаточно предматчевых данных для вердикта" checks={h2hChecks} />
           )}
         </Block>
 
@@ -670,7 +729,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               )}
             </>
           ) : (
-            <NoDataBox title="Рынки ещё рассчитываются" chain={d?.oddsChain} />
+            <NoDataBox title="Рынки ещё рассчитываются" checks={en?.oddsChecks} />
           )}
         </Block>
 
@@ -683,7 +742,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         <Block
           sub="Котировки и маржа"
           title="Линия букмекера / оценка модели"
-          source={odds?.source ?? { name: "Линия модели", status: "no_data", chain: d?.oddsChain }}
+          source={odds?.source}
         >
           {books.length > 0 || otBooks.length > 0 || totalBooks.length > 0 ? (
             <div className="space-y-2">
@@ -786,7 +845,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     } · П2 ${(1 / Math.max(0.05, d.probs.a)).toFixed(2)}`
                   : undefined
               }
-              chain={d?.oddsChain}
+              checks={en?.oddsChecks}
             />
           )}
         </Block>
@@ -808,12 +867,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[12.5px] font-bold">{s.name}</div>
                         <div className="flex items-center gap-1 text-[10.5px] text-mut2">
-                          <Flag src={prof.flag} title={prof.country} />
+                          {prof.flag !== s.logo && <Flag src={prof.flag} title={prof.country} />}
                           <span className="truncate">{prof.country ?? d.tennis!.tour}</span>
                         </div>
                       </div>
                       <b className="tnum rounded-lg bg-raise px-2 py-0.5 text-[12.5px] font-extrabold">
-                        {prof.rank ? `#${prof.rank}` : "ITF"}
+                        {prof.rank ? `№${prof.rank}` : "б/р"}
                       </b>
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raise">
@@ -836,7 +895,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 ))}
               </div>
             ) : (
-              <NoDataBox title="Профиль рейтинга недоступен" chain={d?.tableChain} />
+              <NoDataBox title="Профиль игроков собирается" />
             )}
           </Block>
         ) : (
@@ -844,7 +903,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
             sub="Турнирная таблица"
             title="Положение команд"
             hint={d?.table ? `${d.table.rows.length} клубов` : undefined}
-            source={d?.table?.source ?? { name: "Таблица", status: "no_data", chain: d?.tableChain }}
+            source={d?.table?.source}
           >
             {d?.table ? (
               <StandingsSection cat={ev.cat} rows={d.table.rows} h={d.table.homeId} a={d.table.awayId} home={home} away={away} />
@@ -852,7 +911,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               <NoDataBox
                 title="Турнирная таблица для данного этапа не ведётся"
                 note="Кубковый плей-офф, выставочный турнир или сетка на выбывание."
-                chain={d?.tableChain}
+                checks={d?.tableChecks}
               />
             )}
           </Block>
@@ -927,7 +986,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               )}
             </div>
           ) : (
-            <NoDataBox title="H2H: 0/20 — подтверждённых встреч пары в открытом архиве не найдено" chain={d?.h2hChain} />
+            <NoDataBox title="Личных встреч в архиве не найдено" checks={h2hChecks} />
           )}
         </Block>
 
@@ -943,7 +1002,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               </div>
             </div>
           ) : (
-            <NoDataBox title="История последних матчей не найдена" chain={d?.h2hChain} />
+            <NoDataBox title="История последних матчей не найдена" checks={h2hChecks} />
           )}
         </Block>
 
@@ -986,36 +1045,52 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         )}
 
         {/* 7. ТРАВМЫ И ПОТЕРИ */}
-        <Block
-          sub="Кадровая ситуация"
-          title="Травмы и потери"
-          source={en?.injurySource ?? { name: d?.h2hChain?.[0] ?? "Протокол", status: "no_data" }}
-        >
-          {inj && (inj.home?.length ?? 0) + (inj.away?.length ?? 0) > 0 ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <InjuriesCol list={inj.home ?? []} side={home} />
-              <InjuriesCol list={inj.away ?? []} side={away} />
-            </div>
-          ) : (
-            <NoDataBox
-              title="Подтверждённых травм и дисквалификаций не опубликовано"
-              note={en?.injurySource?.note ?? "В открытых предматчевых сводках клубов потери отсутствуют или не раскрыты."}
-              chain={en?.injurySource?.chain}
-            />
-          )}
-        </Block>
+        {ev.kind === "sport" && (
+          <Block sub="Кадровая ситуация" title={losses && !losses.official ? "Вероятные потери" : "Травмы и потери"}>
+            {!losses ? (
+              m.ready ? <NoDataBox title="Официальный список травм не опубликован" checks={en?.injuryChecks} /> : Loading
+            ) : (
+              <>
+                {!losses.official && (
+                  <p className="mb-2.5 text-[11.5px] leading-snug text-mut">
+                    Официальный список травм не опубликован.{" "}
+                    {(losses.judged?.home || losses.judged?.away) && losses.games > 0 && (ev.cat === "tennis" ? `Показаны снятия за последние 60 дней.` : `Ниже игроки, пропустившие последние матчи (проверено ${losses.games}).`)}{" "}
+                    {(losses.judged?.home || losses.judged?.away) && <span className="text-gold">Прогноз модели, не официальный протокол.</span>}
+                  </p>
+                )}
+                {losses.home.length + losses.away.length > 0 || losses.official ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <InjuriesCol list={losses.home} side={home} official={losses.official} judged={Boolean(losses.judged?.home)} impact={impact?.home} tennis={ev.cat === "tennis"} />
+                    <InjuriesCol list={losses.away} side={away} official={losses.official} judged={Boolean(losses.judged?.away)} impact={impact?.away} tennis={ev.cat === "tennis"} />
+                  </div>
+                ) : (
+                  <p className="rounded-xl bg-panel2 px-3 py-2.5 text-[12px] text-mut">
+                    {ev.cat === "tennis"
+                      ? "За последние 60 дней снятий у игроков нет."
+                      : losses.judged?.home && losses.judged?.away
+                        ? "По протоколам последних матчей пропусков у постоянных игроков нет."
+                        : "Полных заявок последних матчей по этому турниру источники не отдают: о пропусках судить не по чему, и в прогнозе они не учтены."}
+                  </p>
+                )}
+                {impact && (impact.home.pp < 0 || impact.away.pp < 0) && (
+                  <div className="tnum mt-2.5 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] leading-relaxed text-mut">
+                    <b className="text-fg">Учтено в прогнозе.</b> {home.abbr}: {sg(impact.home.pp)} п.п., атака {sg(impact.home.off)}, пропустит {sg(impact.home.def)}. {away.abbr}: {sg(impact.away.pp)} п.п., атака {sg(impact.away.off)}, пропустит {sg(impact.away.def)}.
+                  </div>
+                )}
+                <Checks list={losses.checks} />
+              </>
+            )}
+          </Block>
+        )}
 
         {/* 8. ЛИДЕРЫ КОМАНД */}
-        <Block
-          sub="Лидеры команд"
-          title="Топ-3 игрока каждой команды"
-          hint={d?.leaders?.label}
-          source={d?.leaders?.source ?? { name: d?.leaderChain?.[0] ?? "Статистика", status: "no_data", chain: d?.leaderChain }}
-        >
+        <Block sub={ev.cat === "tennis" ? "Форма игроков" : "Лидеры команд"} title={ev.cat === "tennis" ? "Победы и баланс сетов" : "Топ-3 игрока каждой команды"} hint={d?.leaders?.label}>
           {d?.leaders && ((d.leaders.home?.length ?? 0) > 0 || (d.leaders.away?.length ?? 0) > 0) ? (
             <div className="space-y-3">
+              {d.leaders.source.note && <p className="text-[11.5px] text-gold">{d.leaders.source.note}</p>}
               <LeadersGroup list={d.leaders.home ?? []} side={home} color={HOME} max={lmax} />
               <LeadersGroup list={d.leaders.away ?? []} side={away} color={AWAY} max={lmax} />
+              <Checks list={d.leaderChecks} />
             </div>
           ) : ev.cat === "tennis" && d?.tennis ? (
             <div className="grid grid-cols-2 gap-2 text-[12px]">
@@ -1036,18 +1111,22 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               ))}
             </div>
           ) : (
-            <NoDataBox
-              title="Индивидуальная статистика бомбардиров не отдана источником"
-              note="По этому турниру открытые API отдают командный счёт без пофамильного протокола сезона."
-              chain={d?.leaderChain}
-            />
+            m.ready ? (
+              <NoDataBox
+                title="Статистика игроков не опубликована"
+                note={ev.kind === "esport" ? "По этим командам источники отдают только составы и счёт серий, без личной статистики." : "По этому турниру источники отдают только командный счёт, без фамилий."}
+                checks={d?.leaderChecks}
+              />
+            ) : (
+              Loading
+            )
           )}
         </Block>
 
         {/* 9. ТАКТИЧЕСКАЯ ДОСКА */}
-        {ev.kind === "sport" && (
+        {(ev.kind === "sport" || d?.lineups?.home || d?.lineups?.away) && (
           <Block
-            sub="Тактическая доска"
+            sub={ev.kind === "sport" ? "Тактическая доска" : "Состав"}
             title={
               ev.cat === "hockey"
                 ? "Расстановка на льду"
@@ -1057,14 +1136,19 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     ? "Расстановка на площадке (6 зон)"
                     : ev.cat === "tennis"
                       ? "Корт, покрытие и баланс игроков"
-                      : "Тактическая схема (11 игроков)"
+                      : ev.kind === "esport"
+                        ? "Действующие составы"
+                        : "Тактическая схема (11 игроков)"
             }
           >
             <TacticalBoard
               cat={ev.cat}
               home={homeMeta}
               away={awayMeta}
-              lineups={d?.lineups ?? { home: null, away: null, chain: [] }}
+              lineups={d?.lineups ?? { home: null, away: null }}
+              pre={ev.state === "pre"}
+              ready={m.ready}
+              ranks={ev.ranks}
               tennis={d?.tennis ?? null}
             />
           </Block>
@@ -1072,7 +1156,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
       </div>
 
       <p className="mt-1 text-[11.5px] text-mut2">
-        Расчёт модели · {ev.calcSource ?? ev.source} · {p?.modelVer ?? "v4.6"} · обновлено в {fmtTime(d?.at || snap.now)} МСК.
+        Расчёт модели · {ev.source} · {p?.modelVer ?? snap.stats.config.modelVersion} · обновлено в {fmtTime(d?.at || snap.now)} МСК.
       </p>
     </article>
   );

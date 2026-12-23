@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import type { Cat, Market, MissTag } from "@/lib/types";
+import { useState, type ReactNode } from "react";
+import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
 import { Accuracy, Area } from "./charts";
+import { ExpressCard } from "./Express";
 import { Block, Card, CatIcon, Logo } from "./ui";
 
 const MN: Record<Market, string> = {
@@ -15,6 +16,8 @@ const MN: Record<Market, string> = {
   hcp: "Фора",
   btts: "Обе забьют",
 };
+
+const CATS_RU: Record<string, string> = { football: "Футбол", hockey: "Хоккей", basketball: "Баскетбол", tennis: "Теннис", volleyball: "Волейбол", esports: "Киберспорт" };
 
 const TAG_STYLE: Record<MissTag, string> = {
   variance: "bg-sky/15 text-sky border-sky/25",
@@ -31,16 +34,35 @@ const Num = ({ k, v, c = "" }: { k: string; v: ReactNode; c?: string }) => (
 );
 
 const Bar = ({ won, n }: { won: number; n: number }) => (
-  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-bad/50">
+  <div className={`h-1.5 flex-1 overflow-hidden rounded-full ${n ? "bg-bad/50" : "bg-raise"}`}>
     <div className="h-full bg-ok" style={{ width: `${n ? (won / n) * 100 : 0}%` }} />
   </div>
 );
+
+function Day({ name, d }: { name: string; d: DayResult }) {
+  const tone = d.delta > 0 ? "border-ok/35 bg-ok/10 text-ok" : d.delta < 0 ? "border-bad/35 bg-bad/10 text-bad" : "border-line bg-panel2 text-mut";
+  return (
+    <div className={`rounded-xl border px-2.5 py-2 ${tone}`}>
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="font-semibold text-fg/90">{name}</span>
+        <span className="font-semibold">{d.delta > 0 ? "прибыль" : d.delta < 0 ? "убыток" : d.won + d.lost ? "в ноль" : "нет расчётов"}</span>
+      </div>
+      <div className="tnum mt-0.5 text-[18px] font-extrabold leading-tight">{signed(d.delta)}</div>
+      <div className="tnum mt-0.5 text-[11px] text-mut">
+        зашло {d.won}, мимо {d.lost}
+        {d.pending > 0 && `, ждут ${d.pending}`}
+      </div>
+    </div>
+  );
+}
 
 export function StatsPage() {
   const { snap } = useData();
   const s = snap.stats;
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
+  const ex = s.express;
+  const [allEx, setAllEx] = useState(false);
   const profit = bank.now - bank.start;
   const sports = n >= 5 ? s.bySport : retro.bySport;
 
@@ -50,7 +72,7 @@ export function StatsPage() {
     ["Дни отдыха (B2B)", `±${restStats.weightPp.toFixed(1).replace(".", ",")} п.п.`, "штраф усталости < 38 ч"],
     ["Фильтр отбора", `p ≥ ${Math.round(c.pMin * 100)}%`, `кф ${c.oddsMin.toFixed(2)}–${c.oddsMax.toFixed(2)}`],
     ["Очные H2H", `до ±${Math.round(c.h2hWeight * 50)} п.п.`, "от 3 до 20 встреч"],
-    ["Травмы основы", `${(c.injuryStep * 100).toFixed(1).replace(".", ",")} п.п.`, "за каждого игрока"],
+    ["Травмы", "до −15 п.п.", `баскетбол по роли игрока, иначе ${(c.injuryStep * 100).toFixed(1).replace(".", ",")} п.п. за основу`],
   ];
 
   const plattList = Object.entries(m.platt);
@@ -74,11 +96,13 @@ export function StatsPage() {
         </div>
 
         <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
-          <Num k="Ставок в пуле" v={s.total} />
+          <Num k="Прогнозов" v={s.total} />
           <Num k="Точность" v={s.acc != null ? `${s.acc}%` : retro.n ? pct(retro.won / retro.n) : "—"} c="text-lime" />
           <Num k="Зашло" v={n ? s.won : retro.won} c="text-ok" />
           <Num k="Промахов" v={n ? s.lost : retro.n - retro.won} c="text-bad" />
         </div>
+
+        {!n && retro.n > 0 && <p className="mt-1.5 text-[11px] text-gold">Прогнозы до старта ещё не сыграли: показана проверка на уже завершённых матчах, рассчитанных задним числом.</p>}
 
         <div className="mt-2.5 rounded-xl border border-line bg-panel2 px-3 py-2 text-[12px] leading-relaxed text-mut">
           <b className="text-fg">p_model</b> = Platt( no_vig × {(1 - m.statWeight).toFixed(2).replace(".", ",")} + p_stat ×{" "}
@@ -101,7 +125,7 @@ export function StatsPage() {
             <div className="mb-1 flex items-center justify-between text-[12px]">
               <b className="text-fg">Онлайн-динамика точности</b>
               <span className="text-[11px] text-mut2">
-                {s.chartRetro ? "архив открытий" : `последние ${s.chart.length} исходов`}
+                {s.chartRetro ? "расчёт задним числом" : `последние ${s.chart.length} исходов`}
               </span>
             </div>
             {s.chart.length ? (
@@ -110,7 +134,7 @@ export function StatsPage() {
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-mut">
                   <span className="flex items-center gap-1.5">
                     <span className="h-0.5 w-3.5 bg-lime" />
-                    точность (окно 5)
+                    точность (окно 10)
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3.5 border-t-2 border-dashed border-gold" />
@@ -142,7 +166,7 @@ export function StatsPage() {
               <div className="tnum mt-2 flex flex-wrap gap-1 text-[10.5px]">
                 {plattList.map(([catKey, p]) => (
                   <span key={catKey} className="rounded bg-panel px-2 py-0.5 text-mut">
-                    {catKey}: <b className="text-fg">a={p.a.toFixed(2)}</b>, b={p.b >= 0 ? `+${p.b.toFixed(2)}` : p.b.toFixed(2)} ({p.n})
+                    {CATS_RU[catKey.split(":")[0]] ?? catKey}: <b className="text-fg">a={p.a.toFixed(2)}</b>, b={p.b >= 0 ? `+${p.b.toFixed(2)}` : p.b.toFixed(2)} ({p.n})
                   </span>
                 ))}
               </div>
@@ -204,7 +228,7 @@ export function StatsPage() {
             <div className="mb-1.5 text-[12px] font-semibold text-mut">
               Ближайшие матчи с максимальной разницей в отдыхе команд:
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {restStats.notable.map((item) => {
                 const homeFresher = item.homeDays > item.awayDays;
                 return (
@@ -267,13 +291,17 @@ export function StatsPage() {
           <div className="mt-3 overflow-hidden rounded-xl bg-panel2">
             <Area data={bank.curve} base={bank.start} />
           </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <Day name="Сегодня" d={bank.today} />
+            <Day name="Вчера" d={bank.yesterday} />
+          </div>
           <div className="mt-2.5 grid grid-cols-3 gap-2">
             <Num k="Плюс (+5 000 ₽)" v={s.won} c="text-ok" />
             <Num k="Минус (−5 000 ₽)" v={s.lost} c="text-bad" />
-            <Num k="В игре сейчас" v={s.pending} />
+            <Num k="Ждут расчёта" v={s.pending} />
           </div>
           <p className="mt-2 text-[11.5px] text-mut2">
-            Авторасчёт каждые 90 сек после завершения события: зашёл <b className="text-ok">+5 000 ₽</b>, мимо{" "}
+            В счёте главный прогноз каждого матча, сделанный до старта. Расчёт сразу после финального счёта: зашёл <b className="text-ok">+5 000 ₽</b>, мимо{" "}
             <b className="text-bad">−5 000 ₽</b>.
           </p>
           {bank.last.length > 0 && (
@@ -293,6 +321,56 @@ export function StatsPage() {
                 </Link>
               ))}
             </div>
+          )}
+        </Block>
+
+        {/* ЭКСПРЕССЫ */}
+        <Block sub="Экспрессы дня" title="Прошедшие экспрессы и разбор" hint={ex.pending ? `в игре ${ex.pending}` : undefined}>
+          <div className="grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
+            <Num k="Зашло" v={ex.won} c="text-ok" />
+            <Num k="Не зашло" v={ex.lost} c="text-bad" />
+            <Num k="Заходит" v={ex.n ? pct(ex.won / ex.n) : "—"} c="text-lime" />
+            <Num k="Ожидалось" v={ex.expected != null ? pct(ex.expected) : "—"} />
+          </div>
+          {ex.legs.n > 0 && (
+            <div className="tnum mt-2 flex items-center gap-2 text-[12px]">
+              <span className="shrink-0 text-mut">События внутри</span>
+              <Bar won={ex.legs.won} n={ex.legs.n} />
+              <span className="text-mut2">
+                {ex.legs.won}/{ex.legs.n}
+              </span>
+              <b>{pct(ex.legs.won / ex.legs.n)}</b>
+            </div>
+          )}
+          {ex.factors.length > 0 && (
+            <div className="mt-2.5">
+              <div className="text-[12px] font-semibold">Как результаты меняют отбор</div>
+              <div className="mt-1 space-y-1">
+                {ex.factors.map((f) => (
+                  <div key={f.key} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    <span className="shrink-0 text-mut2">
+                      обещано {pct(f.promised)}, факт {pct(f.actual)}
+                    </span>
+                    <b className={`w-10 shrink-0 text-right ${f.k < 1 ? "text-bad" : "text-ok"}`}>×{f.k.toFixed(2).replace(".", ",")}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {ex.last.length > 0 ? (
+            <div className="mt-2.5 space-y-2">
+              {(allEx ? ex.last : ex.last.slice(0, 3)).map((x) => (
+                <ExpressCard key={x.id} x={x} now={snap.now} />
+              ))}
+              {ex.last.length > 3 && (
+                <button type="button" onClick={() => setAllEx(!allEx)} className="w-full rounded-lg border border-line bg-panel2 py-1.5 text-[11.5px] font-semibold text-mut hover:text-fg">
+                  {allEx ? "Свернуть" : `Показать ещё ${ex.last.length - 3}`}
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2.5 text-[12px] text-mut">Первые экспрессы ещё играются. Результат и разбор появятся здесь сразу после последнего матча.</p>
           )}
         </Block>
 
@@ -317,7 +395,7 @@ export function StatsPage() {
                 <Bar won={b.won} n={b.n} />
                 <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
                 <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
-                <span className={`w-14 text-right text-[11px] font-semibold ${(b.roi ?? 0) >= 0 ? "text-ok" : "text-bad"}`}>
+                <span className={`w-14 text-right text-[11px] font-semibold ${b.roi == null ? "text-mut2" : b.roi >= 0 ? "text-ok" : "text-bad"}`}>
                   {b.roi != null ? `${b.roi >= 0 ? "+" : ""}${b.roi}%` : "—"}
                 </span>
               </div>
@@ -341,7 +419,7 @@ export function StatsPage() {
 
         {/* ТОЧНОСТЬ ПО ВИДАМ СПОРТА */}
         {sports.length > 0 && (
-          <Block sub="Дисциплины" title="Точность по видам спорта" hint={n >= 5 ? "живые прогнозы" : "архив открытий"}>
+          <Block sub="Дисциплины" title="Точность по видам спорта" hint={n >= 5 ? "прогнозы до старта" : "расчёт задним числом"}>
             <div className="space-y-2">
               {sports.map((x) => (
                 <div key={x.name} className="tnum flex items-center gap-2 text-[12.5px]">
@@ -378,13 +456,13 @@ export function StatsPage() {
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-bad">Профессиональный аналитик · разбор ошибок</div>
-            <h2 className="text-[16px] font-bold">Почему не зашло и какое решение добавлено в модель</h2>
+            <h2 className="text-[16px] font-bold">Почему не зашло и что изменено в модели</h2>
           </div>
-          <span className="text-[11.5px] text-mut2">каждый промах калибрует будущие расчёты</span>
+          <span className="text-[11.5px] text-mut2">что показал промах и что изменилось</span>
         </div>
 
         {s.misses.length > 0 ? (
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {s.misses.map((x) => (
               <Card key={x.key} className="p-3">
                 <Link href={`/match/${encodeURIComponent(x.key)}`} prefetch={false} className="block">
@@ -411,13 +489,13 @@ export function StatsPage() {
           </div>
         ) : (
           <Card className="p-4 text-[12.5px] text-mut">
-            Промахов по текущему пулу пока нет. При любом незаходе аналитик автоматически разбирает причину и вносит поправку в веса будущих событий.
+            Промахов по текущему пулу пока нет. После первого незахода здесь появятся причина и то, что изменилось в модели.
           </Card>
         )}
       </div>
 
       <p className="mt-3 text-[11.5px] text-mut2">
-        {s.pending} {plural(s.pending, "ставка ждёт", "ставки ждут", "ставок ждут")} завершения матча. Автоматический расчёт банка (±5 000 ₽) и дообучение идут каждые 90 секунд.
+        {s.pending} {plural(s.pending, "прогноз ждёт", "прогноза ждут", "прогнозов ждут")} завершения матча. Счёт банка (±5 000 ₽) и веса модели обновляются сразу после финального счёта.
       </p>
     </div>
   );

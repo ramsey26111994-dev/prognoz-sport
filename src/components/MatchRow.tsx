@@ -16,6 +16,7 @@ function TeamLine({
   country,
   abbr,
   win,
+  rank,
 }: {
   name: string;
   logo: string | null;
@@ -23,16 +24,37 @@ function TeamLine({
   country?: string | null;
   abbr: string;
   win: boolean;
+  rank?: string | null;
 }) {
   const showSeparateFlag = Boolean(flag && logo && flag !== logo);
+  const title = <span className={`block truncate text-[13.5px] font-bold ${win ? "text-fg" : "text-fg/88"}`}>{name}</span>;
+  if (!rank)
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <Logo src={logo ?? flag} abbr={abbr} size={28} />
+        {showSeparateFlag && <Flag src={flag!} title={country} />}
+        {title}
+      </div>
+    );
+  // В теннисе флаг и рейтинг стоят под именем: в одну строку на телефоне имя не помещается
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <Logo src={logo ?? flag} abbr={abbr} size={28} />
-      {showSeparateFlag && <Flag src={flag!} title={country} />}
-      <span className={`truncate text-[13.5px] font-bold ${win ? "text-fg" : "text-fg/88"}`}>{name}</span>
+      <Logo src={logo ?? flag} abbr={abbr} size={30} />
+      <div className="min-w-0">
+        {title}
+        <div className="mt-0.5 flex items-center gap-1.5">
+          {showSeparateFlag && <Flag src={flag!} title={country} />}
+          <span className={`tnum truncate text-[11px] font-bold leading-none ${rank === "б/р" ? "text-mut2" : "text-sky"}`} title={rank === "б/р" ? "Без рейтинга" : "Место в мировом рейтинге"}>
+            {rank === "б/р" ? "без рейтинга" : rank}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
+
+/** «№123», для пары «№123/456»; у начинающих игроков места в рейтинге нет. */
+export const rankText = (r?: (number | null)[]) => (!r?.length ? null : r.some((x) => x) ? `№${r.map((x) => x ?? "б/р").join("/")}` : "б/р");
 
 /** Матч проанализирован уже после финального свистка: в банк и живую точность не идёт. */
 const RETRO = <span className="font-normal text-mut2"> · задним числом</span>;
@@ -41,10 +63,13 @@ export const MatchRow = memo(function MatchRow({
   ev,
   date,
   standalone,
+  result,
 }: {
   ev: Ev;
   date?: boolean;
   standalone?: boolean;
+  /** Крупная отметка «зашло / не зашло»: только во вкладке «Прошедшие» раздела «Спорт» */
+  result?: boolean;
 }) {
   const { isSaved, toggle } = useData();
   const p = ev.pred;
@@ -54,14 +79,27 @@ export const MatchRow = memo(function MatchRow({
   const hasActualScore = (isLive || isPost) && ev.hs != null && ev.as != null;
   const tier = probTier(p?.p ?? 0.56);
 
+  const verdict = result && isPost && p ? (p.status === "won" ? "won" : p.status === "lost" ? "lost" : null) : null;
+  const refund = Boolean(result && isPost && p?.status === "void");
   const calcCaption = !p
-    ? `Источник · ${ev.calcSource ?? ev.source}`
+    ? `Источник · ${ev.source}`
     : p.book
-    ? `Расчёт модели · ${p.book} · ${ev.calcSource ?? ev.source}`
-    : `Расчёт модели · ${ev.calcSource ?? ev.source}`;
+    ? `Расчёт модели · ${p.book} · ${ev.source}`
+    : `Расчёт модели · ${ev.source}`;
 
   const content = (
     <div className={`relative ${standalone ? "" : "border-t border-line first:border-t-0"}`}>
+      {refund && <div className="border-b border-line bg-raise/60 px-3 py-1.5 text-[12px] font-semibold text-mut">Возврат{ev.status && ev.status !== "Завершён" ? `: ${ev.status.toLowerCase()}` : ""}</div>}
+      {verdict && (
+        <div
+          className={`flex items-center gap-2 border-b px-3 py-1.5 text-[12.5px] font-extrabold ${
+            verdict === "won" ? "border-ok/30 bg-ok/15 text-ok" : "border-bad/30 bg-bad/15 text-bad"
+          }`}
+        >
+          <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[12px] text-ink ${verdict === "won" ? "bg-ok" : "bg-bad"}`}>{verdict === "won" ? "✓" : "✗"}</span>
+          {verdict === "won" ? "Прогноз зашёл" : "Прогноз не зашёл"}
+        </div>
+      )}
       {standalone && (
         <div className="flex items-center gap-2 border-b border-line px-3 py-2 pr-10">
           <span className="text-mut">
@@ -73,9 +111,9 @@ export const MatchRow = memo(function MatchRow({
       )}
 
       <Link href={`/match/${encodeURIComponent(ev.key)}`} prefetch={false} className="block px-3 py-3 hover:bg-white/[0.02]">
-        <div className="grid grid-cols-[46px_minmax(0,1fr)_154px] items-start gap-2.5 sm:grid-cols-[54px_minmax(0,1fr)_208px]">
+        <div className="grid grid-cols-[44px_minmax(0,1fr)_96px] items-start gap-x-2.5 sm:grid-cols-[54px_minmax(0,1fr)_208px] sm:grid-rows-[auto_1fr]">
           {/* Левая колонка: время и статус */}
-          <div className="pt-1 text-[11.5px] leading-snug">
+          <div className="pt-1 text-[11.5px] leading-snug sm:row-span-2">
             {isLive ? (
               <>
                 <span className="flex items-center gap-1 font-extrabold text-bad">
@@ -94,7 +132,7 @@ export const MatchRow = memo(function MatchRow({
           </div>
 
           {/* Центральная колонка: команды с логотипами и флагами */}
-          <div className="min-w-0 space-y-2 pt-0.5">
+          <div className="min-w-0 space-y-2 pt-0.5 sm:row-span-2">
             <TeamLine
               name={ev.home}
               logo={ev.homeLogo}
@@ -102,6 +140,7 @@ export const MatchRow = memo(function MatchRow({
               country={ev.homeCountry}
               abbr={ev.homeAbbr}
               win={(ev.hs ?? 0) >= (ev.as ?? 0)}
+              rank={rankText(ev.ranks?.h)}
             />
             <TeamLine
               name={ev.away}
@@ -110,10 +149,11 @@ export const MatchRow = memo(function MatchRow({
               country={ev.awayCountry}
               abbr={ev.awayAbbr}
               win={(ev.as ?? 0) >= (ev.hs ?? 0)}
+              rank={rankText(ev.ranks?.a)}
             />
           </div>
 
-          {/* Правая колонка: СЧЁТ VS, ПРОГНОЗ ДО МАТЧА, подсвеченная плашка со звездой и статус */}
+          {/* Счёт и ожидаемый счёт. На телефоне плашка прогноза уходит под команды во всю ширину, чтобы имена не обрезались */}
           <div className={`min-w-0 ${standalone ? "" : "pr-5"}`}>
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-mut2">
@@ -129,12 +169,14 @@ export const MatchRow = memo(function MatchRow({
             </div>
 
             <div className="mt-1 flex items-baseline justify-between gap-1">
-              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2">{p?.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span>
+              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2"><span className="sm:hidden">{p ? "МОДЕЛЬ" : "СЕРИЯ"}</span><span className="hidden sm:inline">{!p ? "СЕРИЯ" : p.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span></span>
               <b className="tnum shrink-0 text-[14px] font-extrabold leading-none text-sky">
                 {p?.score ? `${p.score[0]}:${p.score[1]}` : ev.bo ? `Bo${ev.bo}` : "—"}
               </b>
             </div>
+          </div>
 
+          <div className={`col-span-3 min-w-0 sm:col-span-1 sm:col-start-3 ${standalone ? "" : "sm:pr-5"}`}>
             {!p && (
               <div className="mt-1.5 rounded-xl border border-dashed border-line2 px-2.5 py-1.5 text-[11.5px] leading-snug text-mut">
                 {ev.state === "pre" ? "Расчёт готовится" : "Прогноза до матча не было"}
@@ -152,11 +194,14 @@ export const MatchRow = memo(function MatchRow({
                     <span className={tier.textCls}>{pct(p.p)}</span>
                     {" · "}
                     {(p.odds ?? p.fair).toFixed(2)}
+                    {p.odds == null && <span className="font-semibold text-mut2"> кф модели</span>}
                   </span>
                 </div>
 
                 <div className="mt-1 flex items-center justify-between text-[10.5px]">
-                  {p.status === "won" ? (
+                  {verdict ? (
+                    <span className="text-mut2">{p.retro ? "расчёт задним числом" : "прогноз до матча"}</span>
+                  ) : p.status === "won" ? (
                     <span className="font-bold text-ok">✓ зашёл{p.retro && RETRO}</span>
                   ) : p.status === "lost" ? (
                     <span className="font-bold text-bad">✗ мимо{p.retro && RETRO}</span>
@@ -167,7 +212,7 @@ export const MatchRow = memo(function MatchRow({
                   ) : (
                     <span className="text-mut2">до матча</span>
                   )}
-                  <span className={`text-[10px] font-semibold ${tier.textCls}`}>{tier.label.toLowerCase()}</span>
+                  <span className={`text-[10px] font-semibold ${p.uncertain ? "text-gold" : tier.textCls}`}>{p.uncertain ? "состав под вопросом" : tier.label.toLowerCase()}</span>
                 </div>
               </>
             )}
@@ -190,7 +235,7 @@ export const MatchRow = memo(function MatchRow({
         onClick={() => toggle(ev)}
         aria-pressed={on}
         aria-label={on ? "Убрать из сохранённого" : "Сохранить матч"}
-        className={`absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-lg ${
+        className={`absolute right-1.5 ${verdict || refund ? "top-9" : "top-1.5"} flex h-7 w-7 items-center justify-center rounded-lg ${
           on ? "text-gold" : "text-mut2 hover:text-fg"
         }`}
       >
@@ -199,5 +244,5 @@ export const MatchRow = memo(function MatchRow({
     </div>
   );
 
-  return standalone ? <Card className="overflow-hidden">{content}</Card> : content;
+  return standalone ? <Card className={`overflow-hidden ${verdict === "won" ? "border-ok/35" : verdict === "lost" ? "border-bad/35" : ""}`}>{content}</Card> : content;
 });

@@ -33,14 +33,14 @@ function Header() {
         </div>
         <nav
           aria-label="Разделы"
-          className="no-bar -mx-3 flex justify-between gap-0.5 overflow-x-auto px-2 py-2 sm:justify-start sm:gap-1.5 md:mx-0 md:px-0"
+          className="grid grid-cols-4 gap-1 py-2 sm:flex sm:justify-start sm:gap-1.5"
         >
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
               aria-current={on(href) ? "page" : undefined}
-              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold sm:px-3.5 sm:text-[13px] ${
+              className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border text-[11px] font-semibold sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:text-[13px] ${
                 on(href) ? "border-line2 bg-raise text-fg" : "border-transparent text-mut hover:text-fg"
               }`}
             >

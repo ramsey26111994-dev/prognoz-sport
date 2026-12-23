@@ -61,3 +61,20 @@ export const eventsCache = pgTable(
   },
   (t) => [index("events_cache_commence_idx").on(t.commence)],
 );
+
+/** Экспрессы дня. Состав и коэффициенты фиксируются при создании, дальше меняется только результат. */
+export const expresses = pgTable("expresses", {
+  id: text("id").primaryKey(),
+  day: integer("day").notNull(),
+  payload: jsonb("payload").notNull(),
+  status: text("status").notNull().default("pending"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Ответы внешних источников: протоколы сыгранных матчей, отчёты о травмах, рейтинги. */
+export const sourceCache = pgTable("source_cache", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  expires: ts("expires").notNull(),
+});

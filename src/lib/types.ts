@@ -9,7 +9,14 @@ export interface SourceTag {
   name: string;
   status: "ok" | "fallback" | "no_data";
   note?: string;
-  chain?: string[];
+}
+
+/** Результат реального обращения к источнику: показываем, что именно проверили и чем это закончилось. */
+export type CheckStatus = "ok" | "empty" | "403" | "404" | "rate" | "error";
+export interface SourceCheck {
+  name: string;
+  status: CheckStatus;
+  note?: string;
 }
 
 export interface FactorItem {
@@ -73,6 +80,8 @@ export interface Pick {
   score: [number, number] | null;
   factors: string[];
   factorDetails?: FactorItem[];
+  /** Шансы на победу после всех поправок: ими подписаны полоса исхода и вывод */
+  winP?: { h: number; d: number | null; a: number };
   restShiftPp?: number;
   why: string;
   verdict?: string;
@@ -95,6 +104,12 @@ export interface Pick {
     safe: boolean;
   }[];
   pMarket: number | null;
+  /** Массовые потери состава: уверенность снижена, пороги отбора подняты */
+  uncertain?: boolean;
+  /** Отпечаток кадровых новостей, с которыми посчитан прогноз */
+  newsSig?: string;
+  /** Прогнозы, снятые из-за новостей о составе: показываются как архивные */
+  superseded?: { label: string; p: number; odds: number | null; at: number; reason: string }[];
 }
 
 export interface PredView extends Pick {
@@ -140,10 +155,11 @@ export interface Ev {
   periods?: [number, number][];
   bo?: number | null;
   line?: { h: number; d: number | null; a: number; book: string } | null;
+  /** Место в рейтинге ATP/WTA; в паре по одному числу на игрока, null внутри списка означает «без рейтинга» */
+  ranks?: { tour: string; h: (number | null)[]; a: (number | null)[]; at: number; img?: (string | null)[] } | null;
   rest?: { h: number | null; a: number | null } | null;
   pred?: PredView | null;
   source: string;
-  calcSource?: string;
   fallbackNote?: string;
 }
 
@@ -176,6 +192,8 @@ export interface Game {
   r: "W" | "D" | "L";
   league: string;
   surface?: string | null;
+  /** Теннис: игрок снялся по ходу матча */
+  ret?: boolean;
 }
 
 export interface OddsBook1X2 {
@@ -208,6 +226,60 @@ export interface Injury {
   pos?: string | null;
   reason: string;
   unsure: boolean;
+  /** Статус из официального отчёта: Out, Doubtful, Questionable, Probable */
+  status?: InjuryStatus;
+  /** Не из официального списка, а вывод по протоколам последних матчей */
+  predicted?: boolean;
+  id?: string;
+  /** Слова имени латиницей: по ним один игрок узнаётся в разных источниках */
+  slug?: string;
+  impact?: PlayerImpact;
+}
+
+export type InjuryStatus = "Out" | "Doubtful" | "Questionable" | "Probable";
+
+export interface PlayerImpact {
+  tier: 1 | 2 | 3;
+  mpg: number | null;
+  usg: number | null;
+  ppg: number | null;
+  bpm: number | null;
+  /** Сколько из последних матчей команды игрок пропустил */
+  missed: number;
+  games: number;
+  /** Доля полного эффекта с учётом статуса и уже пропущенных матчей */
+  weight: number;
+  /** Вклад в шанс команды, п.п. (отрицательный) */
+  pp: number;
+  /** Минус к очкам своей команды и плюс к очкам соперника */
+  off: number;
+  def: number;
+  /** Вклад в тотал матча */
+  total: number;
+}
+
+export interface TeamImpact {
+  pp: number;
+  off: number;
+  def: number;
+  margin: number;
+  /** Доля игровых минут, выбывшая из недавней ротации */
+  minutes: number;
+  starters: number;
+}
+
+export interface Impact {
+  at: number;
+  home: TeamImpact;
+  away: TeamImpact;
+  uncertain: boolean;
+  /** Ключевой игрок выбыл уже после прошлого расчёта: линия могла не успеть это учесть */
+  late: number;
+  /** Точка отсчёта для late: линия и потери до новости */
+  ref: { p: number; net: number; at: number } | null;
+  games: number;
+  checks: SourceCheck[];
+  sig: string;
 }
 
 export interface Enrich {
@@ -216,8 +288,11 @@ export interface Enrich {
   away: Game[];
   h2h: Game[];
   odds: Odds | null;
+  oddsChecks?: SourceCheck[];
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;
+  injuryChecks?: SourceCheck[];
+  impact?: Impact | null;
   rating?: { h: number; a: number } | null;
   tennisRanks?: {
     hRank: number | null;
@@ -237,6 +312,8 @@ export interface Player {
   photo: string | null;
   role: string | null;
   rating: number | null;
+  /** «старт 4 из 5»: на чём основан прогнозируемый состав */
+  freq?: string;
 }
 
 export interface Lineup {
@@ -245,6 +322,8 @@ export interface Lineup {
   units: { name: string; rows: Player[][] }[];
   bench: Player[];
   confirmed: boolean;
+  /** Собран моделью по последним матчам, а не опубликован */
+  predicted?: boolean;
   source: SourceTag;
 }
 
@@ -308,12 +387,12 @@ export interface Detail {
   incidents: { side: 1 | 2; min: string; type: string; name: string }[];
   table: { rows: TableRow[]; homeId: string; awayId: string; source: SourceTag } | null;
   tennis: { surface: string; tour: string; home: TennisProfile; away: TennisProfile; source: SourceTag } | null;
-  lineups: { home: Lineup | null; away: Lineup | null; chain: string[] };
+  lineups: { home: Lineup | null; away: Lineup | null; checks?: SourceCheck[] };
   leaders: { home: Leader[]; away: Leader[]; label: string; source: SourceTag } | null;
-  leaderChain: string[];
-  tableChain: string[];
-  h2hChain: string[];
-  oddsChain: string[];
+  leaderChecks?: SourceCheck[];
+  /** Кадровые потери: официальный список или вывод по последним матчам */
+  losses?: { home: Injury[]; away: Injury[]; official: boolean; games: number; /** Хватило ли полных заявок, чтобы судить о пропусках */ judged: { home: boolean; away: boolean }; checks: SourceCheck[] } | null;
+  tableChecks?: SourceCheck[];
   matrix: number[][] | null;
   probs: { h: number; d: number | null; a: number } | null;
   noVigProbs: { h: number; d: number | null; a: number; book: string } | null;
@@ -372,6 +451,62 @@ export interface MissRow extends BankRow {
   retro: boolean;
 }
 
+export interface DayResult {
+  won: number;
+  lost: number;
+  delta: number;
+  /** Матчи этого дня, которые ещё не рассчитаны */
+  pending: number;
+}
+
+export interface ExpressLeg {
+  key: string;
+  cat: Cat;
+  home: string;
+  away: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  league: string;
+  ts: number;
+  market: Market;
+  sel: string;
+  line: number | null;
+  unit?: LineUnit | null;
+  label: string;
+  p: number;
+  odds: number;
+  /** Коэффициент букмекера; false — расчётный коэффициент модели */
+  real: boolean;
+  status: PickStatus;
+  score?: string;
+}
+
+export interface Express {
+  id: string;
+  day: number;
+  createdAt: number;
+  legs: ExpressLeg[];
+  p: number;
+  odds: number;
+  status: PickStatus;
+  settledAt: number | null;
+  /** Разбор незахода: что подвело и что изменено в отборе */
+  analysis?: { key: string; label: string; tag: string; why: string; lesson: string }[];
+}
+
+export interface ExpressStats {
+  n: number;
+  won: number;
+  lost: number;
+  pending: number;
+  /** Средняя обещанная вероятность рассчитанных экспрессов */
+  expected: number | null;
+  legs: Bucket;
+  last: Express[];
+  /** Поправка отбора: насколько вид ставки держит обещанную вероятность */
+  factors: { key: string; name: string; n: number; promised: number; actual: number; k: number }[];
+}
+
 export interface OddsBucketStat {
   range: string;
   n: number;
@@ -424,7 +559,10 @@ export interface StatsView {
   lost: number;
   pending: number;
   acc: number | null;
-  bank: { start: number; stake: number; now: number; byOdds: number; curve: number[]; last: BankRow[] };
+  /** Отобранные ставки с перевесом: часть общего пула */
+  value: Bucket & { pending: number };
+  bank: { start: number; stake: number; now: number; byOdds: number; curve: number[]; last: BankRow[]; today: DayResult; yesterday: DayResult };
+  express: ExpressStats;
   metrics: {
     brier: number | null;
     logLoss: number | null;
@@ -453,6 +591,8 @@ export interface StatsView {
 }
 
 export interface Config {
+  pFallback: number;
+  quoteSpread: number;
   modelVersion: string;
   statWeight: number;
   statWeightMin: number;
@@ -472,6 +612,9 @@ export interface Config {
   /** Второй путь отбора: уверенный исход с меньшим перевесом */
   pStrong: number;
   evStrong: number;
+  /** Пороги при массовых потерях в составе */
+  edgeUncertain: number;
+  evUncertain: number;
   thrBase: number;
   thrMax: number;
   noLineMinP: number;
@@ -490,5 +633,6 @@ export interface Snapshot {
   counts: { sport: Counts; esport: Counts };
   quota: QuotaReport;
   partial?: boolean;
+  express: Express[];
   stats: StatsView;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import type { Cat, PickStatus, SourceTag, TeamColors } from "@/lib/types";
+import type { Cat, CheckStatus, PickStatus, SourceCheck, SourceTag, TeamColors } from "@/lib/types";
 import { IconBasketball, IconFootball, IconGamepad, IconHockey, IconTennis, IconVolleyball } from "./icons";
 
 export const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
@@ -38,10 +38,10 @@ export function Block({
 
 export function Source({ tag, className = "" }: { tag: SourceTag; className?: string }) {
   const c = tag.status === "ok" ? "bg-ok" : tag.status === "fallback" ? "bg-gold" : "bg-mut2";
-  const stLabel = tag.status === "ok" ? "OK" : tag.status === "fallback" ? "FALLBACK" : "NO_DATA";
+  const stLabel = tag.status === "ok" ? "OK" : tag.status === "fallback" ? "резерв" : "пусто";
   return (
     <span
-      title={tag.note ?? (tag.chain ? `Цепочка: ${tag.chain.join(" → ")}` : undefined)}
+      title={tag.note}
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-panel2 px-2 py-0.5 text-[10.5px] font-medium text-mut ${className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${c}`} />
@@ -53,20 +53,40 @@ export function Source({ tag, className = "" }: { tag: SourceTag; className?: st
   );
 }
 
-/** Аккуратный блок NO_DATA с явным списком проверенных источников вместо пустоты. */
-export function NoDataBox({ title, chain, note }: { title: string; chain?: string[]; note?: string }) {
+const CHECK: Record<CheckStatus, [string, string]> = {
+  ok: ["OK", "text-ok"],
+  empty: ["пусто", "text-mut"],
+  "403": ["403", "text-bad"],
+  "404": ["404", "text-bad"],
+  rate: ["лимит запросов", "text-gold"],
+  error: ["нет ответа", "text-bad"],
+};
+
+/** Какие источники действительно опрошены и чем это закончилось. */
+export function Checks({ list, className = "mt-2.5" }: { list?: SourceCheck[]; className?: string }) {
+  if (!list?.length) return null;
+  const one = list.length === 1 && list[0].status === "ok";
+  return (
+    <p className={`text-[11px] leading-relaxed text-mut2 ${className}`}>
+      {one ? "Источник: " : "Проверено: "}
+      {list.map((c, i) => (
+        <span key={c.name}>
+          {i > 0 && ", "}
+          <span className="text-mut">{c.name}</span> (<b className={CHECK[c.status][1]}>{CHECK[c.status][0]}</b>
+          {c.note ? `, ${c.note}` : ""})
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Пояснение вместо пустоты: что именно не опубликовано и где искали. */
+export function NoDataBox({ title, note, checks }: { title: string; note?: string; checks?: SourceCheck[] }) {
   return (
     <div className="rounded-xl border border-line bg-panel2 px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <span className="rounded bg-raise px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-mut2">NO_DATA</span>
-        <span className="text-[12px] font-semibold text-fg/90">{title}</span>
-      </div>
+      <div className="text-[12px] font-semibold text-fg/90">{title}</div>
       {note && <p className="mt-1 text-[11.5px] leading-relaxed text-mut">{note}</p>}
-      {chain && chain.length > 0 && (
-        <p className="mt-1 text-[11px] text-mut2">
-          Проверенная цепочка: <span className="text-mut">{chain.join(" → ")}</span>
-        </p>
-      )}
+      <Checks list={checks} className="mt-1.5" />
     </div>
   );
 }

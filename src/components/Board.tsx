@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Cat, Detail, Lineup, Player, TeamColors } from "@/lib/types";
-import { Flag, JerseyBadge, Logo, NoDataBox, Source } from "./ui";
+import type { Cat, Detail, Ev, Lineup, Player, TeamColors } from "@/lib/types";
+import { Checks, Flag, JerseyBadge, Logo, NoDataBox, Source } from "./ui";
 
 const L = "rgba(255,255,255,.26)";
 
@@ -38,6 +38,7 @@ function Surface({ cat }: { cat: Cat }) {
         </g>
       </svg>
     );
+  if (cat === "esports") return <div className="absolute inset-0 bg-gradient-to-b from-raise to-panel2" aria-hidden />;
   if (cat === "volleyball")
     return (
       <svg viewBox="0 0 300 320" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
@@ -87,6 +88,7 @@ function Spot({
         <Flag src={p.flag} title={p.nat} />
         <span className="truncate">{p.name}</span>
       </span>
+      {p.freq && <span className="tnum mt-0.5 rounded bg-ink/70 px-1 text-[9.5px] leading-tight text-fg/75">{p.freq}</span>}
     </div>
   );
 }
@@ -105,18 +107,26 @@ export function TacticalBoard({
   away,
   lineups,
   tennis,
+  pre,
+  ready,
+  ranks,
 }: {
   cat: Cat;
   home: TeamSideMeta;
   away: TeamSideMeta;
   lineups: Detail["lineups"];
   tennis: Detail["tennis"];
+  /** Матч ещё не начался: официального состава может не быть */
+  pre: boolean;
+  ready: boolean;
+  ranks?: Ev["ranks"];
 }) {
   const [side, setSide] = useState<"home" | "away">("home");
   const [unit, setUnit] = useState(0);
 
   // Для тенниса вместо командной доски отображается карточка корта, покрытия и подачи/приёма
   if (cat === "tennis") {
+    const rk = (r?: (number | null)[], one?: number | null) => (r?.some((x) => x) ? `№${r.map((x) => x ?? "б/р").join("/")}` : one ? `№${one}` : "без рейтинга");
     const surf = tennis?.surface ?? "Хард";
     const courtFill = surf === "Грунт" ? "#9a4a2a" : surf === "Трава" ? "#1e5638" : "#1f4c7a";
     return (
@@ -130,7 +140,7 @@ export function TacticalBoard({
           <div className="relative z-10 flex flex-col items-center gap-1 rounded-xl bg-ink/80 px-3 py-2 text-center backdrop-blur-sm">
             <Logo src={home.logo} abbr={home.abbr} size={32} />
             <span className="max-w-[110px] truncate text-[12px] font-bold">{home.name}</span>
-            <span className="tnum text-[10.5px] text-lime">{tennis ? `#${tennis.home.rank ?? "—"} · ${tennis.home.winPct}%` : ""}</span>
+            <span className="tnum text-[10.5px] text-lime">{rk(ranks?.h, tennis?.home.rank)}</span>
           </div>
           <div className="relative z-10 rounded-full border border-white/20 bg-ink/85 px-3 py-1 text-center">
             <div className="text-[10px] uppercase tracking-wider text-mut">Покрытие</div>
@@ -139,7 +149,7 @@ export function TacticalBoard({
           <div className="relative z-10 flex flex-col items-center gap-1 rounded-xl bg-ink/80 px-3 py-2 text-center backdrop-blur-sm">
             <Logo src={away.logo} abbr={away.abbr} size={32} />
             <span className="max-w-[110px] truncate text-[12px] font-bold">{away.name}</span>
-            <span className="tnum text-[10.5px] text-sky">{tennis ? `#${tennis.away.rank ?? "—"} · ${tennis.away.winPct}%` : ""}</span>
+            <span className="tnum text-[10.5px] text-sky">{rk(ranks?.a, tennis?.away.rank)}</span>
           </div>
         </div>
         {tennis && (
@@ -166,11 +176,12 @@ export function TacticalBoard({
   const meta = activeSide === "home" ? home : away;
 
   if (!lineup) {
+    if (!ready) return <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
     return (
       <NoDataBox
-        title="Стартовая расстановка ещё не опубликована"
-        note="Клубы публикуют официальный протокол и стартовые сочетания за 60–90 минут до начала встречи."
-        chain={lineups.chain}
+        title={pre ? "Официальный состав публикуется за 60–90 минут до матча" : "Состав этого матча не опубликован"}
+        note="По последним матчам этих команд источники не отдают стартовые составы с фамилиями, поэтому и прогнозируемый состав собрать не из чего."
+        checks={lineups.checks}
       />
     );
   }
@@ -184,6 +195,11 @@ export function TacticalBoard({
     <div>
       {/* Шапка доски: источник + схема + переключатель команд как на референсе */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        {cat !== "esports" && (
+          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${lineup.confirmed ? "border-ok/35 bg-ok/12 text-ok" : "border-gold/35 bg-gold/12 text-gold"}`}>
+            {lineup.confirmed ? "Официальный состав" : "Прогнозируемый состав"}
+          </span>
+        )}
         <Source tag={lineup.source} />
         {lineup.formation && (
           <span className="tnum rounded-full border border-line bg-panel2 px-2.5 py-0.5 text-[11px] font-semibold text-fg/90">
@@ -191,6 +207,14 @@ export function TacticalBoard({
           </span>
         )}
       </div>
+
+      {!lineup.confirmed && cat !== "esports" && (
+        <p className="mb-2 text-[11.5px] leading-snug text-mut">
+          {pre ? "Официальный состав публикуется за 60–90 минут до матча. " : "Официальный состав источники не отдали. "}
+          <span className="text-gold">Прогноз модели</span>
+          {lineup.predicted ? " по частоте выхода в старте и доступности игроков." : ", не официальный протокол."}
+        </p>
+      )}
 
       <div role="group" aria-label="Выбор команды" className="mb-2 flex gap-2">
         {(
@@ -240,11 +264,7 @@ export function TacticalBoard({
         </div>
       )}
 
-      {!lineup.confirmed && lineup.source.note && (
-        <p className="mb-2.5 text-[11.5px] leading-snug text-mut">{lineup.source.note}.</p>
-      )}
-
-      <div className={`relative overflow-hidden rounded-2xl border border-line ${cat === "football" ? "h-[420px]" : "h-[330px]"}`}>
+      <div className={`relative overflow-hidden rounded-2xl border border-line ${cat === "football" ? "h-[420px]" : cat === "esports" ? "h-[220px]" : "h-[330px]"}`}>
         <Surface cat={cat} />
         {rows.map((r, i) =>
           r.map((p, j) => (
@@ -255,7 +275,7 @@ export function TacticalBoard({
               x={((j + 0.5) / r.length) * 94 + 3}
               y={n === 1 ? 50 : (cat === "football" ? 90 : 87) - (i / (n - 1)) * (cat === "football" ? 78 : 72)}
               w={Math.min(35, 96 / r.length)}
-              colors={i === 0 && cat !== "basketball" && cat !== "volleyball" ? goalieColors : meta.colors}
+              colors={i === 0 && cat !== "esports" && cat !== "basketball" && cat !== "volleyball" ? goalieColors : meta.colors}
               logo={meta.logo}
               abbr={meta.abbr}
             />
@@ -263,7 +283,7 @@ export function TacticalBoard({
         )}
       </div>
 
-      {lineup.confirmed && lineup.source.note && <p className="mt-1.5 text-[11px] text-mut2">{lineup.source.note}</p>}
+      {lineup.source.note && <p className="mt-1.5 text-[11px] text-mut2">{lineup.source.note}</p>}
 
       {lineup.units.length === 1 && lineup.bench.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -275,6 +295,7 @@ export function TacticalBoard({
           ))}
         </div>
       )}
+      <Checks list={lineups.checks} />
     </div>
   );
 }
