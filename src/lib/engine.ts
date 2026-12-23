@@ -360,15 +360,27 @@ async function restore() {
   S.pulledAt = Date.now();
 }
 
+/** Сохранение служебных меток — best-effort: недоступная БД не должна ронять сбор данных. */
 async function setMeta(key: string, value: unknown) {
   if (!hasDb) return;
-  await db.insert(meta).values({ key, value }).onConflictDoUpdate({ target: meta.key, set: { value, updatedAt: new Date() } });
+  await db
+    .insert(meta)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: meta.key, set: { value, updatedAt: new Date() } })
+    .catch(() => {});
 }
 
 export function boot(): Promise<void> {
   return (S.boot ??= (async () => {
-    await ensureSchema();
-    await restore();
+    // Хранение — ускоритель, а не единственная опора: если БД недоступна (Neon спит,
+    // нет DATABASE_URL, сеть упала), продолжаем в памяти и соберём данные заново.
+    // Раньше исключение здесь роняло каждый маршрут, пока БД не оживёт.
+    try {
+      await ensureSchema();
+      await restore();
+    } catch (e) {
+      log("хранение недоступно, работаем в памяти:", String(e).slice(0, 160));
+    }
     log(`восстановлено событий: ${S.events.size}, прогнозов: ${S.preds.size}`);
     const today = mskDay(Date.now());
     const have = [...S.events.values()].filter((e) => mskDay(e.ts) === today).length;
@@ -414,18 +426,23 @@ async function claimPass(every: number, hold = 0): Promise<boolean> {
   if (Date.now() - S.passAt < every) return false;
   S.passAt = Date.now();
   if (!hasDb) return true;
-  // Длинный проход планировщика бронирует время вперёд, чтобы посетители не запускали параллельный
-  const until = sql`now() + ${hold / 1000}::float8 * interval '1 second'`;
-  const got = await db
-    .insert(meta)
-    .values({ key: "pass", value: {}, updatedAt: until })
-    .onConflictDoUpdate({
-      target: meta.key,
-      set: { updatedAt: until },
-      setWhere: sql`${meta.updatedAt} < now() - ${every / 1000}::float8 * interval '1 second'`,
-    })
-    .returning({ key: meta.key });
-  return got.length > 0;
+  // Длинный проход планировщика бронирует время вперёд, чтобы посетители не запускали параллельный.
+  // Нет БД — полагаемся на локальный троттлинг через S.passAt и пропускаем проход.
+  try {
+    const until = sql`now() + ${hold / 1000}::float8 * interval '1 second'`;
+    const got = await db
+      .insert(meta)
+      .values({ key: "pass", value: {}, updatedAt: until })
+      .onConflictDoUpdate({
+        target: meta.key,
+        set: { updatedAt: until },
+        setWhere: sql`${meta.updatedAt} < now() - ${every / 1000}::float8 * interval '1 second'`,
+      })
+      .returning({ key: meta.key });
+    return got.length > 0;
+  } catch {
+    return true;
+  }
 }
 
 /** Один ограниченный по времени проход конвейера для Vercel/Netlify: счёт, расписание, киберспорт, анализ матчей. */
@@ -1180,21 +1197,27 @@ async function flush() {
     const e = S.events.get(k);
     return e ? [{ key: k, commence: new Date(e.ts), payload: e, enrich: S.enrich.get(k) ?? null, detail: S.detail.get(k) ?? null }] : [];
   });
-  for (let i = 0; i < rows.length; i += 80)
-    await db
-      .insert(eventsCache)
-      .values(rows.slice(i, i + 80))
-      .onConflictDoUpdate({
-        target: eventsCache.key,
-        set: {
-          commence: sql`excluded.commence`,
-          payload: sql`excluded.payload`,
-          // Экземпляр, который не анализировал матч, не должен стирать готовую аналитику
-          enrich: sql`coalesce(excluded.enrich, ${eventsCache.enrich})`,
-          detail: sql`coalesce(excluded.detail, ${eventsCache.detail})`,
-          updatedAt: new Date(),
-        },
-      });
+  try {
+    for (let i = 0; i < rows.length; i += 80)
+      await db
+        .insert(eventsCache)
+        .values(rows.slice(i, i + 80))
+        .onConflictDoUpdate({
+          target: eventsCache.key,
+          set: {
+            commence: sql`excluded.commence`,
+            payload: sql`excluded.payload`,
+            // Экземпляр, который не анализировал матч, не должен стирать готовую аналитику
+            enrich: sql`coalesce(excluded.enrich, ${eventsCache.enrich})`,
+            detail: sql`coalesce(excluded.detail, ${eventsCache.detail})`,
+            updatedAt: new Date(),
+          },
+        });
+  } catch (e) {
+    // Оставляем ключи в dirty: повторим сохранение, когда БД вернётся
+    log("сохранение в БД не удалось:", String(e).slice(0, 160));
+    return;
+  }
   for (const k of keys) S.dirty.delete(k);
 }
 
