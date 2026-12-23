@@ -14,6 +14,10 @@ export const pool: Pool | null = databaseUrl
     new Pool({
       connectionString: databaseUrl,
       max: 5,
+      // Мёртвая БД не должна вешать функцию до таймаута Vercel: падаем за 5 с
+      // и переходим на память (см. boot() в engine.ts).
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 10_000,
     }))
   : null;
 

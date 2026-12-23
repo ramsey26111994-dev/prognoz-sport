@@ -11,6 +11,11 @@ export async function GET(req: Request) {
       return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
     }
   }
-  const res = await runCronCycle();
-  return Response.json(res, { headers: { "Cache-Control": "no-store" } });
+  try {
+    const res = await runCronCycle();
+    return Response.json(res, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    // Понятный JSON вместо голого 500: в логе workflow видно, что именно упало
+    return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 });
+  }
 }

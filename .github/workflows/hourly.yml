@@ -13,4 +13,19 @@ jobs:
           KEY: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$KEY" ]; then echo "Нет секрета CRON_SECRET"; exit 1; fi
-          curl -fsS --max-time 320 --retry 1 -H "Authorization: Bearer $KEY" https://prognoz-sport.vercel.app/api/cron
+          # Печатаем HTTP-код и начало тела: без этого -f молча падал на 401/500
+          # и непонятно было, что сломалось — секрет, деплой или БД.
+          attempt() {
+            curl -sS --max-time 280 -w '\n>>> HTTP %{http_code} time %{time_total}s\n' \
+              -H "Authorization: Bearer $KEY" \
+              https://prognoz-sport.vercel.app/api/cron -o /tmp/cron.out
+            echo "--- тело ответа (первые 500 байт) ---"; head -c 500 /tmp/cron.out; echo
+          }
+          code=$(attempt | tee /dev/stderr | grep -o '>>> HTTP [0-9]*' | grep -o '[0-9]*' | tail -n 1)
+          echo "HTTP-код: ${code:-неизвестно}"
+          case "$code" in
+            200) exit 0 ;;
+            401) echo "401: CRON_SECRET в GitHub не совпадает с Vercel. Синхронизируйте секрет в обоих местах."; exit 1 ;;
+            000|5*) echo "Сервер недоступен/ошибка — повтор через 20 с"; sleep 20; code=$(attempt | tee /dev/stderr | grep -o '>>> HTTP [0-9]*' | grep -o '[0-9]*' | tail -n 1); echo "HTTP-код после повтора: ${code:-неизвестно}"; [ "$code" = "200" ] && exit 0 || exit 1 ;;
+            *) echo "Неожиданный HTTP-код $code"; exit 1 ;;
+          esac
