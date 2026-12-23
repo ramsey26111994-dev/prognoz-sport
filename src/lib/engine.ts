@@ -381,7 +381,8 @@ async function setMeta(key: string, value: unknown) {
 }
 
 export function boot(): Promise<void> {
-  const p: Promise<void> = (S.boot ??= (async () => {
+  let p: Promise<void> | undefined;
+  p = S.boot ??= (async () => {
     // Хранение — ускоритель, а не единственная опора: если БД недоступна (Neon спит,
     // нет DATABASE_URL, сеть упала), продолжаем в памяти и соберём данные заново.
     // Раньше исключение здесь роняло каждый маршрут, пока БД не оживёт.
@@ -406,7 +407,7 @@ export function boot(): Promise<void> {
   })().catch((e) => {
     S.boot = null;
     throw e;
-  }));
+  });
   return p;
 }
 
