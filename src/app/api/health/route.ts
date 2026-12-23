@@ -13,9 +13,11 @@ export async function GET() {
       await db.execute(sql`select 1`);
       dbState = "ok";
     } catch (e) {
-      // Причина ошибки (без секретов) — чтобы понять, что не так со строкой подключения
+      // Причина ошибки (без секретов) — чтобы понять, что не так со строкой подключения.
+      // Drizzle оборачивает ошибку pg, настоящая причина лежит в cause.
       dbState = "unavailable";
-      dbError = String(e).slice(0, 160);
+      const cause = (e as { cause?: unknown } | null)?.cause;
+      dbError = String(cause instanceof Error ? cause.message : e).slice(0, 200);
     }
   }
   return Response.json({ ok: true, storage: hasDb ? "postgres" : "serverless-cache", db: dbState, ...(dbError ? { dbError } : {}) });
