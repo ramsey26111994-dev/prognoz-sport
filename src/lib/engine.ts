@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "fs";
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, hasDb } from "@/db";
-import { adjustments, eventsCache, expresses, meta, predictions } from "@/db/schema";
+import { adjustments, eventSnapshots, eventsCache, expresses, meta, predictions } from "@/db/schema";
 import type {
   BankRow,
   Cat,
@@ -256,6 +256,7 @@ async function ensureSchema() {
       id text PRIMARY KEY, day integer NOT NULL, payload jsonb NOT NULL, status text NOT NULL DEFAULT 'pending',
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS source_cache (key text PRIMARY KEY, value jsonb NOT NULL, expires timestamptz NOT NULL);
+    CREATE TABLE IF NOT EXISTS event_snapshots (event_id text PRIMARY KEY, status text NOT NULL, payload jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
   `);
 }
 
@@ -1259,6 +1260,23 @@ async function flush() {
     // Оставляем ключи в dirty: повторим сохранение, когда БД вернётся
     log("сохранение в БД не удалось:", String(e).slice(0, 160));
     return;
+  }
+  // Готовые карточки (тяжёлые блоки: H2H, таблица, лидеры, травмы) — в отдельную
+  // таблицу по одной строке на событие, чтобы /api/event/[id] читал 1 запись.
+  const snaps = rows
+    .filter((r) => r.detail)
+    .map((r) => ({
+      eventId: r.key,
+      status: (S.events.get(r.key) as EvFull | undefined)?.state ?? "pre",
+      payload: { ev: view(r.payload as EvFull, true), detail: r.detail, ready: true },
+      updatedAt: new Date(),
+    }));
+  if (snaps.length) {
+    await db
+      .insert(eventSnapshots)
+      .values(snaps)
+      .onConflictDoUpdate({ target: eventSnapshots.eventId, set: { status: sql`excluded.status`, payload: sql`excluded.payload`, updatedAt: new Date() } })
+      .catch(() => {});
   }
   for (const k of keys) S.dirty.delete(k);
 }

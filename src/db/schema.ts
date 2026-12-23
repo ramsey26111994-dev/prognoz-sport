@@ -72,6 +72,14 @@ export const expresses = pgTable("expresses", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/** Готовые карточки событий: одна строка на событие, чтобы /api/event/[id] читал 1 запись вместо пересборки. */
+export const eventSnapshots = pgTable("event_snapshots", {
+  eventId: text("event_id").primaryKey(),
+  status: text("status").notNull(),
+  payload: jsonb("payload").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 /** Ответы внешних источников: протоколы сыгранных матчей, отчёты о травмах, рейтинги. */
 export const sourceCache = pgTable("source_cache", {
   key: text("key").primaryKey(),
