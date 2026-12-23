@@ -26,16 +26,16 @@ export const pool: Pool | null = databaseUrl
     new Pool({
       connectionString: databaseUrl,
       // Session pooler Supabase/Neon: всего ~15 клиентов на проект.
-      // Пул 5 на каждый экземпляр serverless быстро исчерпывает лимит (EMAXCONNSESSION),
-      // поэтому на экземпляр максимум 2 соединения.
-      max: 2,
+      // Пул 5 (и даже 2) на каждый экземпляр serverless быстро исчерпывает лимит (EMAXCONNSESSION),
+      // поэтому на экземпляр максимум 1 соединение.
+      max: 1,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
       // Мёртвая БД не должна вешать функцию до таймаута Vercel: падаем
       // и переходим на память (см. boot() в engine.ts).
       // Neon может просыпаться дольше 8 с: даём 15 с
       connectionTimeoutMillis: 15_000,
       // Освобождаем простаивающие соединения быстро, чтобы не держать слоты пула
-      idleTimeoutMillis: 5_000,
+      idleTimeoutMillis: 3_000,
     }))
   : null;
 
