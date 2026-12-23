@@ -1,5 +1,5 @@
-Проверено: 2026-12-23T23:01:29Z
+Проверено: 2026-12-23T23:08:22Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15'}
-snapshot HTTP 200: {'events': 966, 'todayEvents': 241, 'todayPreds': 16, 'tomorrowEvents': 166, 'syncedAt': 1798066871631}
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'ok'}
+snapshot HTTP 200: {'events': 999, 'todayEvents': 241, 'todayPreds': 234, 'tomorrowEvents': 166, 'syncedAt': 1798067273706}
 VERDICT=GOOD
