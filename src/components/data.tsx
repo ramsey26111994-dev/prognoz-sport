@@ -15,6 +15,7 @@ const C = createContext<Ctx | null>(null);
 export const useData = () => useContext(C)!;
 
 const SNAP = "prognoz:snapshot:v5";
+const SNAP_ETAG = "prognoz:snapshot:etag";
 const SAVED = "prognoz:saved";
 const read = <T,>(k: string): T | null => {
   try {
@@ -49,9 +50,29 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
   const last = useRef(initial.now);
 
   const load = useCallback(async (fresh = false) => {
-    const r = await fetch(`/api/snapshot${fresh ? "?fresh=1" : ""}`).catch(() => null);
-    if (!r?.ok) return;
+    if (document.visibilityState !== "visible") return;
+    const headers: Record<string, string> = {};
+    const etag = (() => {
+      try {
+        return localStorage.getItem(SNAP_ETAG);
+      } catch {
+        return null;
+      }
+    })();
+    if (!fresh && etag) headers["If-None-Match"] = etag;
+    const r = await fetch(`/api/snapshot${fresh ? "?fresh=1" : ""}`, { headers }).catch(() => null);
+    if (!r) return;
+    if (r.status === 304) return; // ответ не изменился — состояние не трогаем
+    if (!r.ok) return;
     const s = (await r.json()) as Snapshot;
+    const nextEtag = r.headers.get("etag");
+    if (nextEtag) {
+      try {
+        localStorage.setItem(SNAP_ETAG, nextEtag);
+      } catch {
+        // хранилище переполнено — опрос продолжит без ETag
+      }
+    }
     last.current = Date.now();
     setSnap(s);
     write(SNAP, s);

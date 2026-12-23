@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { useData } from "./data";
+import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
 import { AWAY, Compare, FormBars, HOME, Outcome, ScoreMap, type Side } from "./charts";
 import { IconBookmark, IconChevron } from "./icons";
@@ -364,26 +365,10 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
 }
 
 export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Detail; ready: boolean }; id: string }) {
-  const [m, setM] = useState(initial);
+  const m = useEventDetails(id, initial);
   const [showAllFactors, setShowAllFactors] = useState(false);
   const [showAllH2H, setShowAllH2H] = useState(false);
   const { snap, isSaved, toggle } = useData();
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      document.visibilityState === "visible" &&
-      fetch(`/api/match?id=${encodeURIComponent(id)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => alive && j && setM(j))
-        .catch(() => {});
-    if (!initial.ready) load();
-    const t = setInterval(load, initial.ev.state === "post" ? 600_000 : 90_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [id, initial]);
 
   const { ev, detail: d } = m;
   const en = d?.enrich ?? null;
