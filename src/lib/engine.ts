@@ -299,6 +299,16 @@ function applyModel(model?: ModelState) {
 /** Подтягивает из БД то, что посчитали другие экземпляры функции: только изменившиеся события и их прогнозы. */
 async function pullChanges() {
   if (!SERVERLESS || !hasDb || Date.now() - S.pulledAt < 25_000) return;
+  // БД недоступна — пропускаем подгрузку и работаем с локальным состоянием.
+  // Раньше исключение здесь убивало весь backgroundPass до сбора матчей.
+  try {
+    await pullChangesInner();
+  } catch (e) {
+    log("подгрузка из БД не удалась:", String(e).slice(0, 160));
+  }
+}
+
+async function pullChangesInner() {
   const since = new Date(S.pulledAt - 30_000);
   S.pulledAt = Date.now();
   const evs = await db.select().from(eventsCache).where(gt(eventsCache.updatedAt, since));
@@ -468,10 +478,11 @@ export async function backgroundPass(budget = PASS_BUDGET, force = false): Promi
   try {
     await boot();
     if (await claimPass(force ? 0 : PASS_EVERY, Math.max(0, budget - PASS_BUDGET))) {
-      await pullChanges();
-      if (Date.now() - S.worldAt > 3 * HOUR) await refreshDays([0, 1, 2, -1]);
-      else if (Date.now() - S.syncedAt > 60_000) await refreshLive();
-      if ((S.model.learned?.trainedCount ?? 0) === 0) await trainFromArchive();
+      await pullChanges().catch((e) => log("подгрузка:", String(e).slice(0, 160)));
+      // Каждый этап изолирован: сбой одного (БД, источник) не должен останавливать сбор матчей
+      if (Date.now() - S.worldAt > 3 * HOUR) await refreshDays([0, 1, 2, -1]).catch((e) => log("сбор расписания:", String(e).slice(0, 160)));
+      else if (Date.now() - S.syncedAt > 60_000) await refreshLive().catch((e) => log("лайв:", String(e).slice(0, 160)));
+      if ((S.model.learned?.trainedCount ?? 0) === 0) await trainFromArchive().catch(() => {});
 
       // Liquipedia просит не больше одного запроса в 30 с, поэтому за проход берём одну дисциплину
       const wiki = async () => {
@@ -494,14 +505,14 @@ export async function backgroundPass(budget = PASS_BUDGET, force = false): Promi
           await sleep(10_000);
         }
       };
-      await repickOutdated(Math.min(deadline, Date.now() + 25_000));
-      await manageExpresses();
+      await repickOutdated(Math.min(deadline, Date.now() + 25_000)).catch(() => {});
+      await manageExpresses().catch(() => {});
       const work = Promise.all([wiki(), rankWorker(deadline), ...[0, 1, 2, 3, 4].map(worker)]).finally(() => {
         working = false;
       });
       await Promise.all([work, live()]);
-      await manageExpresses();
-      await prune();
+      await manageExpresses().catch(() => {});
+      await prune().catch(() => {});
     }
   } catch (e) {
     log("проход:", String(e).slice(0, 200));
@@ -981,24 +992,28 @@ async function applyPick(ev: EvFull, en: Enrich) {
   };
 
   if (hasDb) {
-    await db
-      .insert(predictions)
-      .values(row)
-      .onConflictDoUpdate({
-        target: predictions.eventKey,
-        set: {
-          pick,
-          market: row.market,
-          probability: row.probability,
-          odds: row.odds,
-          closeOdds: row.closeOdds,
-          published: row.published,
-          commence: row.commence,
-          homeLogo: row.homeLogo,
-          awayLogo: row.awayLogo,
-        },
-        setWhere: sql`${predictions.status} = 'pending' and ${predictions.commence} > now()`,
-      });
+    try {
+      await db
+        .insert(predictions)
+        .values(row)
+        .onConflictDoUpdate({
+          target: predictions.eventKey,
+          set: {
+            pick,
+            market: row.market,
+            probability: row.probability,
+            odds: row.odds,
+            closeOdds: row.closeOdds,
+            published: row.published,
+            commence: row.commence,
+            homeLogo: row.homeLogo,
+            awayLogo: row.awayLogo,
+          },
+          setWhere: sql`${predictions.status} = 'pending' and ${predictions.commence} > now()`,
+        });
+    } catch {
+      // Прогноз нужен на экране даже без БД — сохраняем локально
+    }
   }
   S.preds.set(ev.key, row);
 }
@@ -1011,16 +1026,20 @@ const expressFactors = () => pickFactors(settledRows().map((r) => ({ cat: r.cat,
 
 async function saveExpress(x: Express, create: boolean) {
   if (hasDb) {
-    const row = { payload: x, status: x.status, updatedAt: new Date() };
-    if (create) {
-      const got = await db.insert(expresses).values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), ...row }).onConflictDoNothing().returning({ id: expresses.id });
-      // Такой номер уже занял другой экземпляр функции: берём его вариант
-      if (!got.length) {
-        const [o] = await db.select().from(expresses).where(eq(expresses.id, x.id)).limit(1);
-        if (o) S.express.set(o.id, o.payload as Express);
-        return;
-      }
-    } else await db.update(expresses).set(row).where(eq(expresses.id, x.id));
+    try {
+      const row = { payload: x, status: x.status, updatedAt: new Date() };
+      if (create) {
+        const got = await db.insert(expresses).values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), ...row }).onConflictDoNothing().returning({ id: expresses.id });
+        // Такой номер уже занял другой экземпляр функции: берём его вариант
+        if (!got.length) {
+          const [o] = await db.select().from(expresses).where(eq(expresses.id, x.id)).limit(1);
+          if (o) S.express.set(o.id, o.payload as Express);
+          return;
+        }
+      } else await db.update(expresses).set(row).where(eq(expresses.id, x.id));
+    } catch {
+      // Экспрессы работают и в памяти
+    }
   }
   S.express.set(x.id, x);
 }
@@ -1095,26 +1114,32 @@ function settleAll(): Promise<void> {
           scoreAway: ev?.as ?? null,
           settledAt: new Date(),
         };
-        if (hasDb) {
-          const claimed = await db
-            .update(predictions)
-            .set({
-              status,
-              scoreHome: next.scoreHome,
-              scoreAway: next.scoreAway,
-              settledAt: next.settledAt,
-              closeOdds: next.closeOdds,
-            })
-            .where(and(eq(predictions.eventKey, row.eventKey), eq(predictions.status, row.status)))
-            .returning({ key: predictions.eventKey });
-          S.dirty.add(row.eventKey);
-          // Матч уже рассчитал другой экземпляр функции: повторно на нём не обучаемся
-          if (!claimed.length) {
-            S.preds.set(row.eventKey, next);
-            changedElsewhere = true;
-            continue;
-          }
-        }
+  if (hasDb) {
+    let claimed: { key: string }[] | null = null;
+    try {
+      claimed = await db
+        .update(predictions)
+        .set({
+          status,
+          scoreHome: next.scoreHome,
+          scoreAway: next.scoreAway,
+          settledAt: next.settledAt,
+          closeOdds: next.closeOdds,
+        })
+        .where(and(eq(predictions.eventKey, row.eventKey), eq(predictions.status, row.status)))
+        .returning({ key: predictions.eventKey });
+    } catch {
+      // БД недоступна: считаем результат локально, сохраним при следующем успешном проходе
+      claimed = [{ key: row.eventKey }];
+    }
+    S.dirty.add(row.eventKey);
+    // Матч уже рассчитал другой экземпляр функции: повторно на нём не обучаемся
+    if (!claimed.length) {
+      S.preds.set(row.eventKey, next);
+      changedElsewhere = true;
+      continue;
+    }
+  }
         S.preds.set(row.eventKey, next);
         changed = true;
 
