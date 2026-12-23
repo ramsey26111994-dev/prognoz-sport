@@ -83,7 +83,7 @@ export function StatsPage() {
         <div className="mt-2.5 rounded-xl border border-line bg-panel2 px-3 py-2 text-[12px] leading-relaxed text-mut">
           <b className="text-fg">p_model</b> = Platt( no_vig × {(1 - m.statWeight).toFixed(2).replace(".", ",")} + p_stat ×{" "}
           {m.statWeight.toFixed(2).replace(".", ",")} ± отдых ± H2H ± травмы ) ·{" "}
-          <b className="text-lime">отбор: p ≥ {Math.round(c.pMin * 100)}%, кф ≥ {c.oddsMin.toFixed(2)}, edge ≥ +3%, EV ≥ +3%</b>
+          <b className="text-lime">отбор: p ≥ {Math.round(c.pMin * 100)}%, кф ≥ {c.oddsMin.toFixed(2)}, edge ≥ +{Math.round(c.edgeMin * 100)}%, EV ≥ +{Math.round(c.evMin * 100)}%; либо p ≥ {Math.round(c.pStrong * 100)}% и EV ≥ +{Math.round(c.evStrong * 100)}%</b>
         </div>
 
         <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">

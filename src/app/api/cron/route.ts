@@ -1,6 +1,7 @@
 import { runCronCycle } from "@/lib/engine";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;

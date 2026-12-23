@@ -34,6 +34,9 @@ function TeamLine({
   );
 }
 
+/** Матч проанализирован уже после финального свистка: в банк и живую точность не идёт. */
+const RETRO = <span className="font-normal text-mut2"> · задним числом</span>;
+
 export const MatchRow = memo(function MatchRow({
   ev,
   date,
@@ -51,7 +54,9 @@ export const MatchRow = memo(function MatchRow({
   const hasActualScore = (isLive || isPost) && ev.hs != null && ev.as != null;
   const tier = probTier(p?.p ?? 0.56);
 
-  const calcCaption = p?.book
+  const calcCaption = !p
+    ? `Источник · ${ev.calcSource ?? ev.source}`
+    : p.book
     ? `Расчёт модели · ${p.book} · ${ev.calcSource ?? ev.source}`
     : `Расчёт модели · ${ev.calcSource ?? ev.source}`;
 
@@ -124,12 +129,17 @@ export const MatchRow = memo(function MatchRow({
             </div>
 
             <div className="mt-1 flex items-baseline justify-between gap-1">
-              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2">ПРОГНОЗ ДО МАТЧА</span>
+              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2">{p?.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span>
               <b className="tnum shrink-0 text-[14px] font-extrabold leading-none text-sky">
                 {p?.score ? `${p.score[0]}:${p.score[1]}` : ev.bo ? `Bo${ev.bo}` : "—"}
               </b>
             </div>
 
+            {!p && (
+              <div className="mt-1.5 rounded-xl border border-dashed border-line2 px-2.5 py-1.5 text-[11.5px] leading-snug text-mut">
+                {ev.state === "pre" ? "Расчёт готовится" : "Прогноза до матча не было"}
+              </div>
+            )}
             {p && (
               <>
                 <div className={`mt-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] leading-snug ${tier.pillCls}`}>
@@ -147,9 +157,9 @@ export const MatchRow = memo(function MatchRow({
 
                 <div className="mt-1 flex items-center justify-between text-[10.5px]">
                   {p.status === "won" ? (
-                    <span className="font-bold text-ok">✓ зашёл</span>
+                    <span className="font-bold text-ok">✓ зашёл{p.retro && RETRO}</span>
                   ) : p.status === "lost" ? (
-                    <span className="font-bold text-bad">✗ мимо</span>
+                    <span className="font-bold text-bad">✗ мимо{p.retro && RETRO}</span>
                   ) : p.status === "void" ? (
                     <span className="text-mut2">возврат</span>
                   ) : isLive ? (

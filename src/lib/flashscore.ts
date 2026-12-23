@@ -1,4 +1,4 @@
-import type { Cat, EvFull, Game, Injury, Lineup, Odds, Player, SourceTag, TableRow } from "./types";
+import type { Cat, EvFull, Game, Injury, Lineup, LineUnit, Odds, Player, SourceTag, TableRow } from "./types";
 import { countryFlagUrl, getJson, getText, initials } from "./http";
 
 // Проект 46 — русскоязычная локаль; проект 2 — международные линии (Betfair, bet365, Tipsport).
@@ -260,6 +260,8 @@ function cleanBookName(raw: string): string {
   return s;
 }
 
+const lineUnit = (x: any): LineUnit | null => (x?.handicap?.type === "SETS" ? "sets" : x?.handicap?.type === "GAMES" ? "games" : null);
+
 /**
  * Котировки из нескольких юрисдикций:
  * - KZ (1xBet, Fonbet) + RU (Winline, Betboom) + GB (Betfair, bet365, William Hill) + CZ (Tipsport).
@@ -342,14 +344,13 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
           out.btts.push({ book, prio, yes, no, openYes: opn(yItem), openNo: opn(nItem) });
         }
       } else if (o.bettingType === "OVER_UNDER" && o.bettingScope === full) {
-        const m = new Map<number, { over: number; under: number; openOver: number | null; openUnder: number | null }>();
+        const m = new Map<string, { line: number; unit: LineUnit | null; over: number; under: number; openOver: number | null; openUnder: number | null }>();
         for (const x of o.odds) {
           const line = parseFloat(x.handicap?.value ?? "");
-          if (!isFinite(line) || Math.abs(line % 1) !== 0.5) continue;
-          // для тенниса/волейбола огромные тоталы по очкам (>50) пропускаем, оставляя тоталы сетов/геймов
-          if (ev.cat === "volleyball" && line > 6) continue;
+          if (!isFinite(line) || Math.abs(line % 1) !== 0.5 || x.handicap?.type === "POINTS") continue;
           if (ev.cat === "tennis" && line > 45) continue;
-          const e = m.get(line) ?? { over: 0, under: 0, openOver: null, openUnder: null };
+          const unit = lineUnit(x);
+          const e = m.get(`${unit}:${line}`) ?? { line, unit, over: 0, under: 0, openOver: null, openUnder: null };
           if (x.selection === "OVER") {
             e.over = cur(x);
             e.openOver = opn(x);
@@ -357,13 +358,13 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
             e.under = cur(x);
             e.openUnder = opn(x);
           }
-          m.set(line, e);
+          m.set(`${unit}:${line}`, e);
         }
-        for (const [line, e] of m) {
-          const k = `tot:${book}:${line}`;
+        for (const [id, e] of m) {
+          const k = `tot:${book}:${id}`;
           if (e.over && e.under && !seenBooks.has(k)) {
             seenBooks.add(k);
-            out.totals.push({ book, prio, line, ...e });
+            out.totals.push({ book, prio, ...e });
           }
         }
       } else if (o.bettingType === "ASIAN_HANDICAP" && o.bettingScope === full) {
@@ -371,20 +372,19 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
         const as = o.odds.filter((x: any) => x.eventParticipantId === jb);
         for (const x of hs) {
           const line = parseFloat(x.handicap?.value ?? "");
-          if (Math.abs(line % 1) !== 0.5) continue;
-          if (ev.cat === "volleyball" && Math.abs(line) > 3) continue;
+          // Очковые форы волейбола рассчитать по счёту партий нельзя
+          if (Math.abs(line % 1) !== 0.5 || x.handicap?.type === "POINTS") continue;
           if (ev.cat === "tennis" && Math.abs(line) > 7.5) continue;
+          const unit = lineUnit(x);
           const h = cur(x);
-          const aItem = as.find((y: any) => {
-            if (Math.abs(parseFloat(y.handicap?.value ?? "")) !== Math.abs(line)) return false;
-            const v = cur(y);
-            return v && h && 1 / v + 1 / h > 1 && 1 / v + 1 / h < 1.16;
-          });
+          // Пара к форе хозяев: та же линия с обратным знаком и в тех же единицах
+          const aItem = as.find((y: any) => parseFloat(y.handicap?.value ?? "") === -line && lineUnit(y) === unit);
           const a = aItem ? cur(aItem) : 0;
-          const k = `hcp:${book}:${line}`;
-          if (h && a && !seenBooks.has(k)) {
+          const margin = h && a ? 1 / h + 1 / a : 0;
+          const k = `hcp:${book}:${unit}:${line}`;
+          if (margin > 1 && margin < 1.16 && !seenBooks.has(k)) {
             seenBooks.add(k);
-            out.hcps.push({ book, prio, line, h, a, openH: opn(x), openA: aItem ? opn(aItem) : null });
+            out.hcps.push({ book, prio, line, unit, h, a, openH: opn(x), openA: opn(aItem) });
           }
         }
       }

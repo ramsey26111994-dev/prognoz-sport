@@ -1,7 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 
 export const hasDb = Boolean(databaseUrl);
 
@@ -13,8 +13,12 @@ export const pool: Pool | null = databaseUrl
   ? (globalForDb.__arenaNextJsPostgresqlPool ??
     new Pool({
       connectionString: databaseUrl,
+      max: 5,
     }))
   : null;
+
+// Neon закрывает простаивающие соединения; без обработчика это роняет весь процесс
+if (pool && !pool.listenerCount("error")) pool.on("error", (e) => console.error("[прогноз] соединение с БД:", e.message));
 
 if (pool && process.env.NODE_ENV !== "production") {
   globalForDb.__arenaNextJsPostgresqlPool = pool;

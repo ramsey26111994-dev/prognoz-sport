@@ -412,7 +412,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
     ev.state === "in"
       ? "Зафиксирован · в лайве не меняется"
       : ev.state === "post"
-        ? "Завершён · зафиксирован до старта"
+        ? p?.retro
+          ? "Завершён · рассчитан задним числом"
+          : p
+            ? "Завершён · зафиксирован до старта"
+            : "Завершён"
         : "Ожидается · предматчевый расчёт";
 
   return (
@@ -1068,7 +1072,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
       </div>
 
       <p className="mt-1 text-[11.5px] text-mut2">
-        Расчёт модели · {ev.calcSource ?? ev.source} · {p?.modelVer ?? "v4.5"} · обновлено в {fmtTime(d?.at || snap.now)} МСК.
+        Расчёт модели · {ev.calcSource ?? ev.source} · {p?.modelVer ?? "v4.6"} · обновлено в {fmtTime(d?.at || snap.now)} МСК.
       </p>
     </article>
   );

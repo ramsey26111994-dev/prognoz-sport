@@ -37,14 +37,20 @@ export interface RestComparison {
   summary: string;
 }
 
+export type LineUnit = "sets" | "games";
+
 export interface Pick {
   market: Market;
   /** 1 | 2 | 1X | X2 | over | under | yes | no */
   sel: string;
   label: string;
   line: number | null;
+  /** Единица линии в теннисе и волейболе: сеты или геймы */
+  unit?: LineUnit | null;
   /** Калиброванная вероятность модели p_model */
   p: number;
+  /** Вероятность до калибровки: на ней калибровка и обучается */
+  pRaw?: number;
   /** Сырая вероятность стат-модели до калибровки */
   pStat: number | null;
   /** Вероятность букмекера без маржи (no-vig) */
@@ -53,6 +59,8 @@ export interface Pick {
   odds: number | null;
   /** Кф открытия линии (для расчёта CLV) */
   openOdds?: number | null;
+  /** Кф на момент первой публикации этого же исхода: точка отсчёта CLV */
+  firstOdds?: number | null;
   book: string | null;
   /** Справедливый модельный кф = 1 / p_model */
   fair: number;
@@ -187,8 +195,8 @@ export interface Odds {
   ot: { book: string; prio: number; h: number; a: number; openH?: number | null; openA?: number | null }[];
   dc: { book: string; prio: number; hx: number; xa: number }[];
   btts: { book: string; prio: number; yes: number; no: number; openYes?: number | null; openNo?: number | null }[];
-  totals: { book: string; prio: number; line: number; over: number; under: number; openOver?: number | null; openUnder?: number | null }[];
-  hcps: { book: string; prio: number; line: number; h: number; a: number; openH?: number | null; openA?: number | null }[];
+  totals: { book: string; prio: number; line: number; unit?: LineUnit | null; over: number; under: number; openOver?: number | null; openUnder?: number | null }[];
+  hcps: { book: string; prio: number; line: number; unit?: LineUnit | null; h: number; a: number; openH?: number | null; openA?: number | null }[];
   source?: SourceTag;
 }
 
@@ -448,6 +456,7 @@ export interface Config {
   modelVersion: string;
   statWeight: number;
   statWeightMin: number;
+  statWeightMax: number;
   h2hWeight: number;
   injuryStep: number;
   restBaseWeight: number;
@@ -460,6 +469,9 @@ export interface Config {
   oddsMax: number;
   edgeMin: number;
   evMin: number;
+  /** Второй путь отбора: уверенный исход с меньшим перевесом */
+  pStrong: number;
+  evStrong: number;
   thrBase: number;
   thrMax: number;
   noLineMinP: number;

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "fs";
-import { eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import { adjustments, eventsCache, meta, predictions } from "@/db/schema";
 import type {
@@ -57,6 +57,7 @@ import {
   freshModel,
   learnFromOutcome,
   noVig,
+  PLATT_MIN,
   predict,
   settle,
   statModel,
@@ -80,6 +81,12 @@ interface State {
   syncedAt: number;
   esportsAt: number;
   worldAt: number;
+  /** Очередь дисциплин Liquipedia в бессерверном режиме: какая следующая и когда опрашивали последнюю. */
+  wikiIdx: number;
+  wikiAt: number;
+  /** Последняя подгрузка изменений, сделанных другими экземплярами функции. */
+  pulledAt: number;
+  passAt: number;
   liveJob: Promise<void> | null;
   snap: { at: number; full: Snapshot } | null;
   settleLock: Promise<void>;
@@ -102,6 +109,10 @@ const S: State = (g.__prognoz5 ??= {
   syncedAt: 0,
   esportsAt: 0,
   worldAt: 0,
+  wikiIdx: 0,
+  wikiAt: 0,
+  pulledAt: 0,
+  passAt: 0,
   liveJob: null,
   snap: null,
   settleLock: Promise.resolve(),
@@ -113,7 +124,15 @@ const DAY = 24 * HOUR;
 const START_BANK = 1_000_000;
 const STAKE = 5_000;
 const QUOTA_TARGET = 80;
-const LOCAL_DUMP = "/tmp/prognoz-v5-cache.json";
+/**
+ * Vercel и Netlify замораживают функцию сразу после ответа, поэтому вечные фоновые циклы там не идут.
+ * В этом режиме работу делает backgroundPass(), который запускается через after() и ограничен по времени.
+ */
+export const SERVERLESS = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.SERVERLESS_MODE);
+/** Не чаще одного прохода за это время на все экземпляры функции. Должно быть больше PASS_BUDGET. */
+const PASS_EVERY = 75_000;
+export const PASS_BUDGET = 45_000;
+const LOCAL_DUMP = "/tmp/prognoz-v6-cache.json";
 
 const mskDay = (t: number) => Math.floor((t + 3 * HOUR) / DAY);
 const log = (...a: unknown[]) => console.log("[прогноз]", ...a);
@@ -226,6 +245,66 @@ async function ensureSchema() {
   `);
 }
 
+type EventRow = typeof eventsCache.$inferSelect;
+type PredRow = typeof predictions.$inferSelect;
+
+function applyRows(evs: EventRow[], preds: PredRow[]) {
+  for (const r of evs) {
+    const cleanEv = sanitizeEv(r.payload as EvFull);
+    S.events.set(r.key, cleanEv);
+    const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
+    if (cleanEn) S.enrich.set(r.key, cleanEn);
+    if (r.detail) {
+      const rawDet = r.detail as Partial<Detail>;
+      // Пересобираем недостающие поля detail (rest, chains, sanitizeEnrich), чтобы старые записи никогда не вызывали ошибок
+      if (rawDet.rest && Array.isArray(rawDet.recommendations) && rawDet.colors) {
+        S.detail.set(r.key, {
+          ...baseDetail(cleanEv, cleanEn),
+          ...rawDet,
+          enrich: cleanEn,
+        });
+      }
+    }
+  }
+  for (const p of preds) S.preds.set(p.eventKey, { ...(p as Row), closeOdds: p.closeOdds ?? null });
+}
+
+type SyncMeta = { s: number; e: number; w?: number; i?: number; a?: number };
+
+function applySync(v: SyncMeta) {
+  S.syncedAt = Math.max(S.syncedAt, v.s);
+  S.esportsAt = Math.max(S.esportsAt, v.e);
+  S.worldAt = Math.max(S.worldAt, v.w ?? 0);
+  if ((v.a ?? 0) > S.wikiAt) [S.wikiIdx, S.wikiAt] = [v.i ?? 0, v.a ?? 0];
+}
+
+const saveSync = () => setMeta("sync", { s: S.syncedAt, e: S.esportsAt, w: S.worldAt, i: S.wikiIdx, a: S.wikiAt } satisfies SyncMeta);
+
+function applyModel(model?: ModelState) {
+  if (model?.thr) S.model = { ...freshModel(), ...model, learned: { ...freshLearned(), ...(model.learned ?? {}) } };
+}
+
+/** Подтягивает из БД то, что посчитали другие экземпляры функции: только изменившиеся события и их прогнозы. */
+async function pullChanges() {
+  if (!SERVERLESS || !hasDb || Date.now() - S.pulledAt < 25_000) return;
+  const since = new Date(S.pulledAt - 30_000);
+  S.pulledAt = Date.now();
+  const evs = await db.select().from(eventsCache).where(gt(eventsCache.updatedAt, since));
+  const keys = evs.map((e) => e.key);
+  const [preds, adj, m] = await Promise.all([
+    keys.length ? db.select().from(predictions).where(inArray(predictions.eventKey, keys)) : Promise.resolve([] as PredRow[]),
+    db.select().from(adjustments),
+    db.select().from(meta).where(inArray(meta.key, ["model_v6", "sync"])),
+  ]);
+  // Ещё не сохранённые собственные изменения не затираем
+  applyRows(evs.filter((e) => !S.dirty.has(e.key)), preds);
+  S.adj = adj;
+  applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
+  const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
+  if (sync) applySync(sync);
+  if (evs.length) touch();
+}
+
 async function restore() {
   if (!hasDb) {
     try {
@@ -256,31 +335,12 @@ async function restore() {
     db.select().from(adjustments),
     db.select().from(meta),
   ]);
-  for (const r of evs) {
-    const cleanEv = sanitizeEv(r.payload as EvFull);
-    S.events.set(r.key, cleanEv);
-    const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
-    if (cleanEn) S.enrich.set(r.key, cleanEn);
-    if (r.detail) {
-      const rawDet = r.detail as Partial<Detail>;
-      // Пересобираем недостающие поля detail (rest, chains, sanitizeEnrich), чтобы старые записи никогда не вызывали ошибок
-      if (rawDet.rest && Array.isArray(rawDet.recommendations) && rawDet.colors) {
-        S.detail.set(r.key, {
-          ...baseDetail(cleanEv, cleanEn),
-          ...rawDet,
-          enrich: cleanEn,
-        });
-      }
-    }
-  }
-  for (const p of preds) S.preds.set(p.eventKey, { ...(p as Row), closeOdds: p.closeOdds ?? null });
+  applyRows(evs, preds);
   S.adj = adj;
-  const model = m.find((x) => x.key === "model_v5")?.value as ModelState | undefined;
-  if (model?.thr) {
-    S.model = { ...freshModel(), ...model, learned: { ...freshLearned(), ...(model.learned ?? {}) } };
-  }
-  const sync = m.find((x) => x.key === "sync")?.value as { s: number; e: number } | undefined;
-  if (sync) [S.syncedAt, S.esportsAt] = [sync.s, sync.e];
+  applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
+  const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
+  if (sync) applySync(sync);
+  S.pulledAt = Date.now();
 }
 
 async function setMeta(key: string, value: unknown) {
@@ -295,9 +355,10 @@ export function boot(): Promise<void> {
     log(`восстановлено событий: ${S.events.size}, прогнозов: ${S.preds.size}`);
     const today = mskDay(Date.now());
     const have = [...S.events.values()].filter((e) => mskDay(e.ts) === today).length;
+    if (SERVERLESS && have >= 20) return;
     const first = refreshDays([0, 1, 2, -1]).catch((e) => log("первый сбор:", String(e)));
     if (have < 20) await Promise.race([first, sleep(22_000)]);
-    void loops(first);
+    if (!SERVERLESS) void loops(first);
   })().catch((e) => {
     S.boot = null;
     throw e;
@@ -327,7 +388,78 @@ async function trainFromArchive() {
       const rest = en ? computeRest(+r.commence, en.home, en.away, S.model.learned.restWeight) : null;
       learnFromOutcome(S.model, r.cat as Cat, r.pick, r.scoreHome ?? 0, r.scoreAway ?? 0, r.status === "won", rest);
     }
-    if (doneRows.length > 0) await setMeta("model_v5", S.model);
+    if (doneRows.length > 0) await setMeta("model_v6", S.model);
+  }
+}
+
+/** Право на проход: атомарная запись в БД, чтобы параллельные экземпляры функции не делали одну работу дважды. */
+async function claimPass(every: number, hold = 0): Promise<boolean> {
+  if (Date.now() - S.passAt < every) return false;
+  S.passAt = Date.now();
+  if (!hasDb) return true;
+  // Длинный проход планировщика бронирует время вперёд, чтобы посетители не запускали параллельный
+  const until = sql`now() + ${hold / 1000}::float8 * interval '1 second'`;
+  const got = await db
+    .insert(meta)
+    .values({ key: "pass", value: {}, updatedAt: until })
+    .onConflictDoUpdate({
+      target: meta.key,
+      set: { updatedAt: until },
+      setWhere: sql`${meta.updatedAt} < now() - ${every / 1000}::float8 * interval '1 second'`,
+    })
+    .returning({ key: meta.key });
+  return got.length > 0;
+}
+
+/** Один ограниченный по времени проход конвейера для Vercel/Netlify: счёт, расписание, киберспорт, анализ матчей. */
+export async function backgroundPass(budget = PASS_BUDGET, force = false): Promise<void> {
+  if (!SERVERLESS) return;
+  const deadline = Date.now() + budget;
+  try {
+    await boot();
+    if (await claimPass(force ? 0 : PASS_EVERY, Math.max(0, budget - PASS_BUDGET))) {
+      await pullChanges();
+      if (Date.now() - S.worldAt > 3 * HOUR) await refreshDays([0, 1, 2, -1]);
+      else if (Date.now() - S.syncedAt > 60_000) await refreshLive();
+      if ((S.model.learned?.trainedCount ?? 0) === 0) await trainFromArchive();
+
+      // Liquipedia просит не больше одного запроса в 30 с, поэтому за проход берём одну дисциплину
+      const wiki = async () => {
+        if (Date.now() - S.wikiAt < 2 * 60_000) return;
+        const w = LP_WIKIS[S.wikiIdx % LP_WIKIS.length];
+        [S.wikiIdx, S.wikiAt] = [(S.wikiIdx + 1) % LP_WIKIS.length, Date.now()];
+        await refreshEsports([w]).catch((e) => log("киберспорт", String(e).slice(0, 200)));
+      };
+      const worker = async (i: number) => {
+        while (Date.now() < deadline && (await analyseNext(i, deadline)) > 0);
+      };
+      let working = true;
+      // В длинном проходе планировщика счёт продолжает обновляться, а готовое сохраняется по ходу дела
+      const live = async () => {
+        while (working && Date.now() < deadline) {
+          await sleep(1000);
+          if (Date.now() - S.syncedAt < 80_000) continue;
+          await refreshLive();
+          await flush();
+          await sleep(10_000);
+        }
+      };
+      const work = Promise.all([wiki(), ...[0, 1, 2, 3, 4].map(worker)]).finally(() => {
+        working = false;
+      });
+      await Promise.all([work, live()]);
+      await prune();
+    }
+  } catch (e) {
+    log("проход:", String(e).slice(0, 200));
+  } finally {
+    // Сохраняем всё накопленное, даже если проход прервался
+    let before = Infinity;
+    while (hasDb && S.dirty.size && S.dirty.size < before) {
+      before = S.dirty.size;
+      await flush().catch((e) => log("сохранение:", String(e).slice(0, 200)));
+    }
+    if (!hasDb) await flush();
   }
 }
 
@@ -423,7 +555,7 @@ async function refreshDays(days: number[]) {
   if (ok) {
     S.syncedAt = Date.now();
     if (days.includes(1)) S.worldAt = Date.now();
-    await setMeta("sync", { s: S.syncedAt, e: S.esportsAt });
+    await saveSync();
   }
   await settleAll();
 }
@@ -440,7 +572,7 @@ export function refreshLive(): Promise<void> {
   }));
 }
 
-async function refreshEsports() {
+async function refreshEsports(wikis = LP_WIKIS) {
   const teams = await dotaTeams().catch(() => new Map<string, { rating: number; logo: string | null }>());
   const put = async (list: EvFull[]) => {
     for (const e of list) {
@@ -454,8 +586,8 @@ async function refreshEsports() {
     await analyseEsports(teams);
     await settleAll();
   };
-  const od = await fetchDotaSeries().catch(() => [] as EvFull[]);
-  for (const w of LP_WIKIS) {
+  const od = wikis.some((w) => w.game === "dota2") ? await fetchDotaSeries().catch(() => [] as EvFull[]) : [];
+  for (const w of wikis) {
     try {
       const list = await fetchLiquipedia(w);
       if (w.game === "dota2") {
@@ -470,7 +602,7 @@ async function refreshEsports() {
     }
   }
   S.esportsAt = Date.now();
-  await setMeta("sync", { s: S.syncedAt, e: S.esportsAt });
+  await saveSync();
 }
 
 async function analyseEsports(teams: Map<string, { rating: number }>) {
@@ -628,10 +760,14 @@ function nextTarget(workerIdx: number): EvFull | null {
   return top >= 0 ? best : null;
 }
 
-async function analyseNext(workerIdx = 0) {
+/** Возвращает число обработанных матчей: 0 означает, что очередь пуста. */
+async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> {
+  let done = 0;
   for (let batch = 0; batch < 12; batch++) {
+    if (Date.now() > deadline) break;
     const ev = nextTarget(workerIdx);
     if (!ev) break;
+    done++;
     S.tried.set(ev.key, Date.now());
     try {
       const en = await buildEnrich(ev);
@@ -650,7 +786,7 @@ async function analyseNext(workerIdx = 0) {
     }
   }
 
-  if (workerIdx === 0) {
+  if (workerIdx === 0 && Date.now() < deadline) {
     const now = Date.now();
     const t = [...S.events.values()]
       .filter(
@@ -669,8 +805,10 @@ async function analyseNext(workerIdx = 0) {
     if (t) {
       S.tried.set(`d${t.key}`, now);
       await loadDetail(t);
+      done++;
     }
   }
+  return done;
 }
 
 async function applyPick(ev: EvFull, en: Enrich) {
@@ -684,6 +822,8 @@ async function applyPick(ev: EvFull, en: Enrich) {
   if (!pick) return;
   if (old?.pick?.openOdds && !pick.openOdds) pick.openOdds = old.pick.openOdds;
   if (!pick.openOdds && pick.odds) pick.openOdds = pick.odds;
+  const same = old && old.pick.market === pick.market && old.pick.sel === pick.sel && old.pick.line === pick.line && (old.pick.unit ?? null) === (pick.unit ?? null);
+  pick.firstOdds = (same ? (old.pick.firstOdds ?? old.odds) : null) ?? pick.odds;
 
   const status: PickStatus = pre ? "pending" : settle(ev, pick);
   const row: Row = {
@@ -701,7 +841,7 @@ async function applyPick(ev: EvFull, en: Enrich) {
     market: pick.market,
     probability: pick.p,
     odds: pick.odds,
-    closeOdds: pre ? (old?.closeOdds ?? pick.odds) : pick.odds,
+    closeOdds: pick.odds,
     published: pick.published,
     retro: !pre,
     status,
@@ -738,13 +878,15 @@ function recalibratePlatt() {
   const byCat = new Map<string, { pRaw: number; y: 0 | 1 }[]>();
   for (const r of S.preds.values()) {
     if (r.status !== "won" && r.status !== "lost") continue;
-    const pRaw = r.pick.pStat != null && r.pick.noVigP != null ? 0.5 * r.pick.pStat + 0.5 * r.pick.noVigP : r.probability;
+    // Прогнозы старых версий без pRaw для калибровки не годятся: там записана уже откалиброванная вероятность
+    const pRaw = r.pick.pRaw;
+    if (pRaw == null || r.pick.modelVer !== CONFIG.modelVersion) continue;
     const arr = byCat.get(r.cat) ?? [];
     arr.push({ pRaw, y: r.status === "won" ? 1 : 0 });
     byCat.set(r.cat, arr);
   }
   for (const [cat, samples] of byCat) {
-    if (samples.length >= 12) S.model.platt[cat] = fitPlatt(samples.slice(-180));
+    if (samples.length >= PLATT_MIN) S.model.platt[cat] = fitPlatt(samples.slice(-600));
   }
 }
 
@@ -757,6 +899,7 @@ function settleAll(): Promise<void> {
         .filter((p) => p.status === "pending" && p.commence.getTime() < now)
         .sort((a, b) => +a.commence - +b.commence);
       let changed = false;
+      let changedElsewhere = false;
 
       for (const row of list) {
         const ev = S.events.get(row.eventKey);
@@ -774,7 +917,7 @@ function settleAll(): Promise<void> {
           settledAt: new Date(),
         };
         if (hasDb) {
-          await db
+          const claimed = await db
             .update(predictions)
             .set({
               status,
@@ -783,7 +926,15 @@ function settleAll(): Promise<void> {
               settledAt: next.settledAt,
               closeOdds: next.closeOdds,
             })
-            .where(eq(predictions.eventKey, row.eventKey));
+            .where(and(eq(predictions.eventKey, row.eventKey), eq(predictions.status, "pending")))
+            .returning({ key: predictions.eventKey });
+          S.dirty.add(row.eventKey);
+          // Матч уже рассчитал другой экземпляр функции: повторно на нём не обучаемся
+          if (!claimed.length) {
+            S.preds.set(row.eventKey, next);
+            changedElsewhere = true;
+            continue;
+          }
         }
         S.preds.set(row.eventKey, next);
         changed = true;
@@ -835,9 +986,9 @@ function settleAll(): Promise<void> {
       }
       if (changed) {
         recalibratePlatt();
-        await setMeta("model_v5", S.model);
+        await setMeta("model_v6", S.model);
         touch();
-      }
+      } else if (changedElsewhere) touch();
     })
     .catch((e) => log("расчёт:", String(e).slice(0, 200))));
 }
@@ -874,8 +1025,9 @@ async function flush() {
         set: {
           commence: sql`excluded.commence`,
           payload: sql`excluded.payload`,
-          enrich: sql`excluded.enrich`,
-          detail: sql`excluded.detail`,
+          // Экземпляр, который не анализировал матч, не должен стирать готовую аналитику
+          enrich: sql`coalesce(excluded.enrich, ${eventsCache.enrich})`,
+          detail: sql`coalesce(excluded.detail, ${eventsCache.detail})`,
           updatedAt: new Date(),
         },
       });
@@ -1152,8 +1304,10 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
 // ---------- Выдача снапшота ----------
 
 function calcClv(row?: Row): number | null {
-  if (!row?.odds || !row.closeOdds || row.closeOdds <= 1) return null;
-  return Math.round((row.odds / row.closeOdds - 1) * 10000) / 10000;
+  // odds обновляется до старта матча, то есть к началу это и есть линия закрытия; firstOdds — кф первой публикации
+  const first = row?.pick.firstOdds;
+  if (!row?.odds || row.odds <= 1 || !first || row.retro) return null;
+  return Math.round((first / row.odds - 1) * 10000) / 10000;
 }
 
 function view(e: EvFull): Ev {
@@ -1181,7 +1335,8 @@ function view(e: EvFull): Ev {
         clv: null,
       };
     } else {
-      predView = { ...fallbackInstantPick(e, S.model), clv: null };
+      const quick = fallbackInstantPick(e, S.model);
+      predView = quick ? { ...quick, clv: null } : null;
     }
   }
 
@@ -1208,6 +1363,7 @@ const ALL_CATS: Cat[] = ["football", "hockey", "basketball", "tennis", "volleyba
 
 export async function getSnapshot(partial = false): Promise<Snapshot> {
   await boot();
+  await pullChanges().catch((e) => log("подгрузка:", String(e).slice(0, 200)));
   if (!S.snap || Date.now() - S.snap.at > 20_000) {
     const now = Date.now();
     const strictTomorrow = [...S.events.values()].filter((e) => e.kind === "sport" && e.state === "pre" && mskDay(e.ts) - mskDay(now) === 1).length;
@@ -1490,7 +1646,7 @@ function buildStats(now: number): StatsView {
     const ev = S.events.get(r.eventKey);
     const en = S.enrich.get(r.eventKey);
     const rest = en ? computeRest(+r.commence, en.home, en.away, S.model.learned.restWeight) : null;
-    const info = classifyMiss(r.cat as Cat, ev?.status ?? "", r.scoreHome ?? 0, r.scoreAway ?? 0, r.pick, r.closeOdds, rest);
+    const info = classifyMiss(r.cat as Cat, ev?.status ?? "", r.scoreHome ?? 0, r.scoreAway ?? 0, r.pick, rest);
     return {
       ...bankRow(r),
       league: r.league,
@@ -1510,7 +1666,7 @@ function buildStats(now: number): StatsView {
   const plattEntries = Object.entries(m.platt);
   const impact: string[] = [
     `Цикл самообучения обработал ${lw.trainedCount} завершённых матчей · вес отдыха B2B: ${(lw.restWeight * 100).toFixed(1).replace(".", ",")} п.п.`,
-    `Фильтр валуя: p_model ≥ ${Math.round(CONFIG.pMin * 100)}%, кф ≥ ${CONFIG.oddsMin.toFixed(2)}, edge ≥ +${Math.round(CONFIG.edgeMin * 100)}%, EV ≥ +${Math.round(CONFIG.evMin * 100)}%`,
+    `Фильтр валуя: p_model ≥ ${Math.round(CONFIG.pMin * 100)}%, кф ≥ ${CONFIG.oddsMin.toFixed(2)}, edge ≥ +${Math.round(CONFIG.edgeMin * 100)}%, EV ≥ +${Math.round(CONFIG.evMin * 100)}%; либо p ≥ ${Math.round(CONFIG.pStrong * 100)}% и EV ≥ +${Math.round(CONFIG.evStrong * 100)}%`,
     plattEntries.length
       ? `Platt-калибровка обучена по ${plattEntries.length} дисциплинам (точная подстройка хвостов вероятностей)`
       : `Вес стат-модели: ${Math.round(m.statWeight * 100)}% · вес no-vig линии: ${Math.round((1 - m.statWeight) * 100)}%`,
@@ -1582,9 +1738,13 @@ function buildStats(now: number): StatsView {
 
 export async function runCronCycle() {
   await boot();
-  await refreshDays([0, 1, 2, -1]);
-  await Promise.all([analyseNext(0), analyseNext(1)]);
-  await flush();
+  if (SERVERLESS) {
+    await backgroundPass(240_000, true);
+  } else {
+    await refreshDays([0, 1, 2, -1]);
+    await Promise.all([analyseNext(0), analyseNext(1)]);
+    await flush();
+  }
   const snap = await getSnapshot(true);
   return {
     ok: true,

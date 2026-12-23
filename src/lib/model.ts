@@ -6,6 +6,7 @@ import type {
   FactorItem,
   Game,
   LearnedWeights,
+  LineUnit,
   Market,
   MissTag,
   ModelState,
@@ -17,11 +18,12 @@ import type {
 } from "./types";
 import { clamp } from "./http";
 
-/** Единственный источник базовых параметров модели v4.5: страница «Статистика» читает их напрямую. */
+/** Единственный источник базовых параметров модели v4.6: страница «Статистика» читает их напрямую. */
 export const CONFIG: Config = {
-  modelVersion: "v4.5-selflearn",
-  statWeight: 0.5,
-  statWeightMin: 0.28,
+  modelVersion: "v4.6-selflearn",
+  statWeight: 0.21,
+  statWeightMin: 0,
+  statWeightMax: 0.5,
   h2hWeight: 0.12,
   injuryStep: 0.008,
   restBaseWeight: 0.018,
@@ -34,6 +36,8 @@ export const CONFIG: Config = {
   oddsMax: 1.78,
   edgeMin: 0.03,
   evMin: 0.03,
+  pStrong: 0.72,
+  evStrong: 0.02,
   thrBase: 68,
   thrMax: 78,
   noLineMinP: 0.7,
@@ -60,13 +64,14 @@ export const MODEL_BY_CAT: Record<Cat, string> = {
 };
 
 export const freshLearned = (): LearnedWeights => ({
+  // Подобраны по log-loss на матчах 15–20.12.2026 и проверены на 20–22.12.2026. Киберспорт в проверку не входил
   statWeightByCat: {
-    football: 0.48,
-    hockey: 0.5,
-    basketball: 0.46,
-    tennis: 0.52,
-    volleyball: 0.5,
-    esports: 0.55,
+    football: 0.15,
+    hockey: 0.3,
+    basketball: 0.25,
+    tennis: 0.05,
+    volleyball: 0.2,
+    esports: 0.3,
   },
   goalScaleByCat: {
     football: 1,
@@ -98,9 +103,26 @@ export const freshModel = (): ModelState => ({
   learned: freshLearned(),
 });
 
+/** Разброс силы в день матча для игр по сетам (в логитах шанса на сет). */
+export const SET_SPREAD: Partial<Record<Cat, number>> = { volleyball: 1.1, tennis: 1.1 };
+
+/**
+ * Вероятности из котировок без маржи, степенной метод: ищем k, при котором сумма (1/кф)^k равна 1.
+ * Обычное деление на сумму занижает фаворитов: букмекеры закладывают в аутсайдеров больше маржи.
+ */
 export const noVig = (...odds: number[]) => {
-  const s = odds.reduce((t, o) => t + 1 / o, 0);
-  return odds.map((o) => 1 / o / s);
+  const q = odds.map((o) => 1 / o);
+  const sum = q.reduce((t, x) => t + x, 0);
+  if (sum <= 1 || q.some((x) => x >= 1)) return q.map((x) => x / sum);
+  let [lo, hi] = [1, 4];
+  for (let i = 0; i < 40; i++) {
+    const k = (lo + hi) / 2;
+    if (q.reduce((t, x) => t + x ** k, 0) > 1) lo = k;
+    else hi = k;
+  }
+  const out = q.map((x) => x ** hi);
+  const s = out.reduce((t, x) => t + x, 0);
+  return out.map((x) => x / s);
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -108,35 +130,37 @@ const logit = (p: number) => {
   const c = clamp(p, 0.005, 0.995);
   return Math.log(c / (1 - c));
 };
+const round4 = (x: number) => Math.round(x * 10000) / 10000;
 const sigmoid = (z: number) => 1 / (1 + Math.exp(-clamp(z, -12, 12)));
 
+/** На меньшей выборке калибровка в проверке на истории ухудшала прогноз. */
+export const PLATT_MIN = 200;
+/** Сила априорного «калибровка не нужна»: примерно 500 матчей. */
+const PLATT_PRIOR = 100;
+
 export function plattCalibrate(pRaw: number, platt?: PlattParams): number {
-  if (!platt || platt.n < 12) return clamp(pRaw, 0.03, 0.96);
-  return clamp(sigmoid(platt.a * logit(pRaw) + platt.b), 0.03, 0.96);
+  if (!platt || platt.n < PLATT_MIN) return clamp(pRaw, 0.03, 0.96);
+  return clamp(sigmoid(platt.a * logit(pRaw)), 0.03, 0.96);
 }
 
+/**
+ * Калибровка одним наклоном, без сдвига: сдвиг прибавлял бы вероятность сразу обеим сторонам рынка.
+ * Метод Ньютона с притяжением к a = 1.
+ */
 export function fitPlatt(samples: { pRaw: number; y: 0 | 1 }[]): PlattParams {
-  const n = samples.length;
-  if (n < 12) return { a: 1, b: 0, n };
   let a = 1;
-  let b = 0;
-  const lr = 0.08;
-  for (let step = 0; step < 90; step++) {
-    let ga = 0;
-    let gb = 0;
+  for (let step = 0; step < 12; step++) {
+    let g = PLATT_PRIOR * (a - 1);
+    let h = PLATT_PRIOR;
     for (const s of samples) {
       const x = logit(s.pRaw);
-      const pred = sigmoid(a * x + b);
-      const err = pred - s.y;
-      ga += err * x;
-      gb += err;
+      const q = sigmoid(a * x);
+      g += (q - s.y) * x;
+      h += q * (1 - q) * x * x;
     }
-    ga = ga / n + 0.08 * (a - 1);
-    gb = gb / n + 0.08 * b;
-    a = clamp(a - lr * ga, 0.65, 1.35);
-    b = clamp(b - lr * gb, -0.45, 0.45);
+    a = clamp(a - g / h, 0.65, 1.35);
   }
-  return { a: Math.round(a * 1000) / 1000, b: Math.round(b * 1000) / 1000, n };
+  return { a: Math.round(a * 1000) / 1000, b: 0, n: samples.length };
 }
 
 // ---------- Расчёт дней отдыха и свежести команд ----------
@@ -417,6 +441,10 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
 
   const best = bo && bo > 1 ? bo : cat === "volleyball" ? 5 : 3;
   const need = Math.ceil(best / 2);
+  // Партии одного матча не независимы: у команды бывает удачный или неудачный день. Поэтому шанс на партию
+  // берём не одним числом, а средним по двум сценариям, q ± разброс (в логитах). Без этого завышена доля долгих матчей.
+  const spread = SET_SPREAD[cat] ?? 0;
+  const days = (q: number) => (spread ? [sigmoid(logit(q) - spread), sigmoid(logit(q) + spread)] : [q]);
   const series = (q: number) => {
     let s = 0;
     for (let k = 0; k < need; k++) s += comb(need + k - 1, k) * q ** need * (1 - q) ** k;
@@ -425,12 +453,12 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
   let [lo, hi] = [0.02, 0.98];
   for (let i = 0; i < 28; i++) {
     const q = (lo + hi) / 2;
-    if (series(q) < h) lo = q;
+    if (avg(days(q).map(series)) < h) lo = q;
     else hi = q;
   }
-  const q = (lo + hi) / 2;
+  const qs = days((lo + hi) / 2);
   const sc = (H: number, A: number) =>
-    H === need ? comb(need + A - 1, A) * q ** need * (1 - q) ** A : comb(need + H - 1, H) * (1 - q) ** need * q ** H;
+    avg(qs.map((q) => (H === need ? comb(need + A - 1, A) * q ** need * (1 - q) ** A : comb(need + H - 1, H) * (1 - q) ** need * q ** H)));
   const all: [number, number, number][] = [];
   for (let k = 0; k < need; k++) all.push([need, k, sc(need, k)], [k, need, sc(k, need)]);
   const sum = (f: (x: number, y: number) => boolean) => all.reduce((s, [x, y, p]) => s + (f(x, y) ? p : 0), 0);
@@ -526,6 +554,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     openOdds: number | null | undefined,
     book: string | null,
     ok: (h: number, a: number) => boolean,
+    unit: LineUnit | null = null,
   ) => {
     if (noVigP == null && pS == null) return;
     const guardedStat = noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, guard) : pS;
@@ -548,7 +577,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       marketSupport &&
       p >= Math.max(CONFIG.pMin, thrMarket) &&
       ((edge != null && edge >= CONFIG.edgeMin && evVal != null && evVal >= CONFIG.evMin) ||
-        (p >= 0.72 && evVal != null && evVal >= 0.02));
+        (p >= CONFIG.pStrong && evVal != null && evVal >= CONFIG.evStrong));
     const modelLineOk = odds == null && p >= CONFIG.noLineMinP && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
 
     cands.push({
@@ -556,7 +585,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       sel,
       label,
       line,
+      unit,
       p,
+      pRaw: Math.round(shifted * 10000) / 10000,
       pStat: pS,
       noVigP,
       pMarket: noVigP,
@@ -631,33 +662,37 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
   }
 
-  const totLines = new Map<number, NonNullable<typeof o>["totals"]>();
-  for (const t of o?.totals ?? []) totLines.set(t.line, [...(totLines.get(t.line) ?? []), t]);
-  for (const [line, arr] of totLines) {
-    const [pO, pU] = [
-      avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[0])),
-      avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[1])),
-    ];
-    const s = m && !(ev.cat === "tennis" && line > 5.5) ? m.total(line) : null;
+  // В старых сохранённых линиях единица не записана, там её приходится угадывать по величине
+  const unitOf = (market: Market, t: { line: number; unit?: LineUnit | null }) =>
+    t.unit ?? (isGamesLine(ev.cat, ev.bo, market, t.line) ? "games" : ev.cat === "tennis" || ev.cat === "volleyball" ? "sets" : null);
+  const byLine = <T extends { line: number; unit?: LineUnit | null }>(market: Market, list: T[]) => {
+    const out = new Map<string, { line: number; unit: LineUnit | null; arr: T[] }>();
+    for (const t of list) {
+      const unit = unitOf(market, t);
+      const g = out.get(`${unit}:${t.line}`) ?? { line: t.line, unit, arr: [] };
+      g.arr.push(t);
+      out.set(`${unit}:${t.line}`, g);
+    }
+    return out.values();
+  };
+  const unitName = (u: LineUnit | null) => (u === "games" ? " геймов" : u === "sets" ? " сетов" : "");
+
+  for (const { line, unit, arr } of byLine("total", o?.totals ?? [])) {
+    const pO = avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[0]));
+    const s = m && unit !== "games" ? m.total(line) : null;
     const qO = bestQuote(arr, (t) => t.over, (t) => t.openOver);
     const qU = bestQuote(arr, (t) => t.under, (t) => t.openUnder);
-    const unit = ev.cat === "volleyball" || (ev.cat === "tennis" && line <= 5.5) ? " сетов" : "";
-    add("total", "over", `ТБ ${line}${unit}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line);
-    add("total", "under", `ТМ ${line}${unit}`, line, pU, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line);
+    add("total", "over", `ТБ ${line}${unitName(unit)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
+    add("total", "under", `ТМ ${line}${unitName(unit)}`, line, 1 - pO, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line, unit);
   }
 
-  const hcpLines = new Map<number, NonNullable<typeof o>["hcps"]>();
-  for (const t of o?.hcps ?? []) hcpLines.set(t.line, [...(hcpLines.get(t.line) ?? []), t]);
-  for (const [line, arr] of hcpLines) {
-    const [pH, pA] = [
-      avg(arr.slice(0, 2).map((t) => noVig(t.h, t.a)[0])),
-      avg(arr.slice(0, 2).map((t) => noVig(t.h, t.a)[1])),
-    ];
-    const s = m && !(ev.cat === "tennis" && Math.abs(line) > 2.5) ? m.cover(line) : null;
+  for (const { line, unit, arr } of byLine("hcp", o?.hcps ?? [])) {
+    const pH = avg(arr.slice(0, 2).map((t) => noVig(t.h, t.a)[0]));
+    const s = m && unit !== "games" ? m.cover(line) : null;
     const qH = bestQuote(arr, (t) => t.h, (t) => t.openH);
     const qA = bestQuote(arr, (t) => t.a, (t) => t.openA);
-    add("hcp", "1", `Фора ${ev.home} (${sgn(line)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a);
-    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)})`, -line, pA, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h);
+    add("hcp", "1", `Фора ${ev.home} (${sgn(line)}${unitName(unit)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a, unit);
+    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)}${unitName(unit)})`, -line, 1 - pH, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h, unit);
   }
 
   if (!o && m) {
@@ -820,8 +855,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   return best;
 }
 
-/** Мгновенная оценка для событий, которые ещё ждут детального H2H в очереди, чтобы ВСЕ карточки сразу были подсвечены и со счётом. */
-export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallback {
+/** Предварительная оценка по реальной линии букмекера, пока матч ждёт анализа. Без линии прогноза нет: выдуманные проценты не показываем. */
+export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallback | null {
   if (ev.line) {
     const { h, d, a, book } = ev.line;
     const nv = d ? noVig(h, d, a) : noVig(h, a);
@@ -857,32 +892,7 @@ export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallbac
       retro: ev.state === "post",
     };
   }
-  const p = ev.cat === "tennis" || ev.kind === "esport" ? 0.56 : 0.58;
-  const label = ev.cat === "football" ? `1X · ${ev.home} не проиграет` : `П1${ev.cat === "hockey" ? " (с ОТ)" : ""} · ${ev.home}`;
-  return {
-    market: ev.cat === "football" ? "dc" : "ml",
-    sel: ev.cat === "football" ? "1X" : "1",
-    label,
-    line: null,
-    p,
-    pStat: p,
-    noVigP: null,
-    pMarket: null,
-    odds: null,
-    openOdds: null,
-    book: null,
-    fair: Math.round((1 / p) * 100) / 100,
-    edge: null,
-    ev: null,
-    published: false,
-    score: expectedScore(ev.cat, null, () => true, ev.bo, true),
-    factors: ["Домашний фактор · ожидание H2H"],
-    why: "Предварительная статистическая база до загрузки полного архива.",
-    modelName: MODEL_BY_CAT[ev.cat],
-    modelVer: CONFIG.modelVersion,
-    status: "pending",
-    retro: false,
-  };
+  return null;
 }
 
 type PredViewFallback = Pick & { status: PickStatus; retro: boolean };
@@ -934,10 +944,27 @@ export function computeLiveProb(ev: EvFull, en: Enrich | null): { h: number; d: 
   return { h, d: null, a: 1 - h, note: `Live по сетам/картам (${ev.hs}:${ev.as})` };
 }
 
-export function settle(ev: EvFull, p: Pick | { market: Market; sel: string; line: number | null }): PickStatus {
+/** Теннисная линия на геймы, а не на сеты: в Bo3 разница в сетах не больше 2, сумма не больше 3 (в Bo5 — 3 и 5). */
+export function isGamesLine(cat: Cat, bo: number | null | undefined, market: Market, line: number | null): boolean {
+  if (cat !== "tennis" || line == null) return false;
+  const best = bo ?? 3;
+  if (market === "total") return line > best;
+  return market === "hcp" && Math.abs(line) > Math.ceil(best / 2);
+}
+
+/** Счёт матча по геймам. Супер-тай-брейк вместо решающего сета считается одним геймом. */
+function gamesScore(ev: EvFull): [number, number] | null {
+  if (!ev.periods?.length || /отказ/i.test(ev.status ?? "")) return null;
+  return ev.periods.reduce<[number, number]>(([h, a], [x, y]) => (Math.max(x, y) >= 10 ? [h + +(x > y), a + +(y > x)] : [h + x, a + y]), [0, 0]);
+}
+
+export function settle(ev: EvFull, p: Pick | { market: Market; sel: string; line: number | null; unit?: LineUnit | null }): PickStatus {
   if (ev.hs == null || ev.as == null) return "void";
   const final = ev.cat === "hockey" && p.market === "ml";
-  const [h, a] = final ? [ev.hs, ev.as] : (ev.reg ?? [ev.hs, ev.as]);
+  const byGames = p.unit ? p.unit === "games" : isGamesLine(ev.cat, ev.bo, p.market, p.line);
+  const score = byGames ? gamesScore(ev) : final ? [ev.hs, ev.as] : (ev.reg ?? [ev.hs, ev.as]);
+  if (!score) return "void";
+  const [h, a] = score;
   const yes = (v: boolean): PickStatus => (v ? "won" : "lost");
   if (p.market === "ml") return yes(p.sel === "1" ? h > a : a > h);
   if (p.market === "dc") return yes(p.sel === "1X" ? h >= a : a >= h);
@@ -960,10 +987,9 @@ export function classifyMiss(
   hs: number,
   as: number,
   p: Pick,
-  closeOdds?: number | null,
   rest?: RestComparison | null,
 ): { tag: MissTag; tagLabel: string; why: string; lesson: string } {
-  const clv = p.odds && closeOdds && closeOdds > 1 ? p.odds / closeOdds - 1 : 0;
+  const clv = p.firstOdds && p.odds ? p.firstOdds / p.odds - 1 : 0;
   const statOver = p.pStat != null && p.noVigP != null && p.pStat - p.noVigP > 0.06;
   const pickedHome = p.sel === "1" || p.sel === "1X";
   const pickedAway = p.sel === "2" || p.sel === "X2";
@@ -1054,64 +1080,59 @@ export function learnFromOutcome(
   st.recent[p.market] = [...(st.recent[p.market] ?? []), won ? 1 : 0].slice(-12);
   st.streak = won ? 0 : st.streak + 1;
 
-  // 1. Обучение множителя результативности (goalScaleByCat) на рынках тотала и ОЗ
-  if (p.market === "total" && p.line != null) {
-    const oldScale = lw.goalScaleByCat[cat] ?? 1;
-    const sum = hs + as;
-    if (!won) {
-      const dir = p.sel === "over" && sum < p.line ? -0.008 : p.sel === "under" && sum > p.line ? 0.008 : 0;
-      if (dir !== 0) {
-        const nextScale = clamp(Math.round((oldScale + dir) * 1000) / 1000, 0.91, 1.09);
-        lw.goalScaleByCat[cat] = nextScale;
-        if (Math.round(oldScale * 100) !== Math.round(nextScale * 100)) {
-          out.push({
-            component: `Темп голов (${cat})`,
-            from: Math.round(oldScale * 100),
-            to: Math.round(nextScale * 100),
-            reason: p.sel === "over" ? `низовой исход ${hs}:${as} ниже ТБ ${p.line}` : `верховой исход ${hs}:${as} выше ТМ ${p.line}`,
-          });
-        }
-      }
-    }
-  }
+  // Шаг каждого веса пропорционален ошибке прогноза (исход − вероятность). Выигрыш на 75% двигает вес втрое слабее
+  // проигрыша, поэтому в среднем верный прогноз веса не меняет и смещение не накапливается.
+  const err = (won ? 1 : 0) - p.p;
 
-  // 2. Обучение веса отдыха (restWeight), если проиграла уставшая команда или зашла свежая
-  if (rest && rest.home.days != null && rest.away.days != null) {
-    const pickedHome = p.sel === "1" || p.sel === "1X";
-    const pickedAway = p.sel === "2" || p.sel === "X2";
-    const backedDays = pickedHome ? rest.home.days : pickedAway ? rest.away.days : null;
-    const oppDays = pickedHome ? rest.away.days : pickedAway ? rest.home.days : null;
-    if (!won && backedDays != null && oppDays != null && backedDays <= 2.1 && oppDays - backedDays >= 1.4) {
-      const oldW = lw.restWeight;
-      lw.restWeight = clamp(Math.round((oldW + 0.0025) * 10000) / 10000, 0.01, 0.036);
+  // 1. Множитель результативности (goalScaleByCat) на тоталах; геймы и сеты к нему не относятся
+  if (p.market === "total" && p.line != null && !p.unit) {
+    const old = lw.goalScaleByCat[cat] ?? 1;
+    const next = clamp(round4(old + 0.004 * err * (p.sel === "over" ? 1 : -1)), 0.91, 1.09);
+    lw.goalScaleByCat[cat] = next;
+    if (Math.round(old * 100) !== Math.round(next * 100)) {
       out.push({
-        component: "Вес отдыха команд",
-        from: Math.round(oldW * 1000) / 10,
-        to: Math.round(lw.restWeight * 1000) / 10,
-        reason: `учтена просадка на коротком отдыхе (${f1(backedDays)}д против ${f1(oppDays)}д)`,
+        component: `Темп голов (${cat})`,
+        from: Math.round(old * 100),
+        to: Math.round(next * 100),
+        reason: `итог ${hs}:${as} при линии ${p.sel === "over" ? "ТБ" : "ТМ"} ${p.line}`,
       });
     }
   }
 
-  // 3. Обучение баланса «стат-модель vs линия» по конкретному виду спорта
-  if (p.pStat != null && p.noVigP != null) {
-    const oldW = lw.statWeightByCat[cat] ?? CONFIG.statWeight;
-    if (!won && p.pStat > p.noVigP + 0.05 && oldW > CONFIG.statWeightMin) {
-      const nextW = Math.max(CONFIG.statWeightMin, Math.round((oldW - 0.015) * 1000) / 1000);
-      lw.statWeightByCat[cat] = nextW;
-      st.statWeight = avg(Object.values(lw.statWeightByCat));
-      if (Math.round(oldW * 100) !== Math.round(nextW * 100)) {
+  // 2. Вес отдыха: учится на матчах, где ставили на уставшую команду против свежей
+  if (rest && rest.home.days != null && rest.away.days != null) {
+    const pickedHome = p.sel === "1" || p.sel === "1X";
+    const pickedAway = p.sel === "2" || p.sel === "X2";
+    const backed = pickedHome ? rest.home.days : pickedAway ? rest.away.days : null;
+    const opp = pickedHome ? rest.away.days : pickedAway ? rest.home.days : null;
+    if (backed != null && opp != null && backed <= 2.1 && opp - backed >= 1.4) {
+      const old = lw.restWeight;
+      lw.restWeight = clamp(round4(old - 0.003 * err), 0.01, 0.036);
+      if (Math.round(old * 1000) !== Math.round(lw.restWeight * 1000)) {
         out.push({
-          component: `Вес формы (${cat})`,
-          from: Math.round(oldW * 100),
-          to: Math.round(nextW * 100),
-          reason: "стат-форма переоценила команду относительно линии букмекера",
+          component: "Вес отдыха команд",
+          from: Math.round(old * 1000) / 10,
+          to: Math.round(lw.restWeight * 1000) / 10,
+          reason: `короткий отдых (${f1(backed)}д против ${f1(opp)}д), ставка ${won ? "зашла" : "не зашла"}`,
         });
       }
-    } else if (won && p.pStat > p.noVigP + 0.04 && oldW < 0.58) {
-      const nextW = Math.min(0.58, Math.round((oldW + 0.006) * 1000) / 1000);
-      lw.statWeightByCat[cat] = nextW;
-      st.statWeight = avg(Object.values(lw.statWeightByCat));
+    }
+  }
+
+  // 3. Баланс «статистика или линия» по виду спорта: градиентный шаг по log-loss
+  if (p.pStat != null && p.noVigP != null) {
+    const old = lw.statWeightByCat[cat] ?? CONFIG.statWeight;
+    const gap = clamp(p.pStat - p.noVigP, -lw.sosGuard, lw.sosGuard);
+    const next = clamp(round4(old + (0.01 * err * gap) / (p.p * (1 - p.p))), CONFIG.statWeightMin, CONFIG.statWeightMax);
+    lw.statWeightByCat[cat] = next;
+    st.statWeight = avg(Object.values(lw.statWeightByCat));
+    if (Math.round(old * 100) !== Math.round(next * 100)) {
+      out.push({
+        component: `Вес формы (${cat})`,
+        from: Math.round(old * 100),
+        to: Math.round(next * 100),
+        reason: next < old ? "линия букмекера оказалась точнее статистики" : "статистика оказалась точнее линии букмекера",
+      });
     }
   }
 
