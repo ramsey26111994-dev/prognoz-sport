@@ -16,7 +16,8 @@ export const pool: Pool | null = databaseUrl
       max: 5,
       // Мёртвая БД не должна вешать функцию до таймаута Vercel: падаем за 5 с
       // и переходим на память (см. boot() в engine.ts).
-      connectionTimeoutMillis: 5000,
+      // Neon может просыпаться дольше 5 с: даём 8 с, дальше работаем в памяти
+      connectionTimeoutMillis: 8000,
       idleTimeoutMillis: 10_000,
     }))
   : null;

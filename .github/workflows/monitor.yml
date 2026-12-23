@@ -1,0 +1,79 @@
+name: Мониторинг сайта
+on:
+  schedule:
+    - cron: "5,35 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверить здоровье и данные, при пустом сайте — принудительный расчёт
+        env:
+          KEY: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -u
+          BASE="https://prognoz-sport.vercel.app"
+          probe() {
+            python3 - "$BASE" <<'PY'
+          import json, sys, urllib.request, urllib.error
+          base = sys.argv[1]
+          def get(path, timeout=60):
+              try:
+                  with urllib.request.urlopen(base + path, timeout=timeout) as r:
+                      return r.status, r.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")[:300]
+              except Exception as e:
+                  return 0, f"сеть: {e}"
+          hs, hb = get("/api/health", 30)
+          try: h = json.loads(hb)
+          except Exception: h = {"raw": hb[:200]}
+          ss, sb = get("/api/snapshot", 60)
+          try:
+              s = json.loads(sb)
+              snap = {
+                  "events": len(s.get("events") or []),
+                  "todayEvents": s.get("quota", {}).get("todayEvents"),
+                  "todayPreds": s.get("quota", {}).get("todayPreds"),
+                  "tomorrowEvents": s.get("quota", {}).get("tomorrowEvents"),
+                  "syncedAt": s.get("syncedAt"),
+              }
+          except Exception:
+              snap = {"error": sb[:200]}
+          print(f"health HTTP {hs}: {h}")
+          print(f"snapshot HTTP {ss}: {snap}")
+          print("VERDICT=GOOD" if hs == 200 and isinstance(snap, dict) and snap.get("events", 0) > 0 else "VERDICT=BAD")
+          PY
+          }
+          probe | tee /tmp/probe.txt
+          if ! grep -q "VERDICT=GOOD" /tmp/probe.txt; then
+            echo "Сайт пустой или недоступен — принудительный расчёт через /api/cron"
+            if [ -n "$KEY" ]; then
+              curl -sS --max-time 280 -w '\n>>> HTTP %{http_code} time %{time_total}s\n' -H "Authorization: Bearer $KEY" "$BASE/api/cron" -o /tmp/cron.out || true
+              echo "--- cron (первые 400 байт) ---"; head -c 400 /tmp/cron.out; echo
+              echo "Повторная проверка:"; probe | tee -a /tmp/probe.txt
+            fi
+          fi
+          mkdir -p diag
+          {
+            echo "Проверено: $(date -u +%FT%TZ)"
+            echo "URL: $BASE"
+            cat /tmp/probe.txt
+          } > diag/latest.txt
+          if grep -q "VERDICT=GOOD" /tmp/probe.txt; then
+            echo "Итог: сайт отвечает и есть данные"
+          else
+            echo "Итог: сайт пустой или БД недоступна — см. diag/latest.txt"
+            exit 1
+          fi
+      - name: Сохранить результат проверки
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diag/latest.txt
+          if git diff --cached --quiet; then echo "Результат не изменился"; else git commit -m "Мониторинг: $(date -u +%FT%TZ)" && git push; fi

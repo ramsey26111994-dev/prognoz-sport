@@ -381,14 +381,17 @@ async function setMeta(key: string, value: unknown) {
 }
 
 export function boot(): Promise<void> {
-  return (S.boot ??= (async () => {
+  let p: Promise<void> | undefined;
+  p = S.boot ??= (async () => {
     // Хранение — ускоритель, а не единственная опора: если БД недоступна (Neon спит,
     // нет DATABASE_URL, сеть упала), продолжаем в памяти и соберём данные заново.
     // Раньше исключение здесь роняло каждый маршрут, пока БД не оживёт.
+    let storageOk = true;
     try {
       await ensureSchema();
       await restore();
     } catch (e) {
+      storageOk = false;
       log("хранение недоступно, работаем в памяти:", String(e).slice(0, 160));
     }
     log(`восстановлено событий: ${S.events.size}, прогнозов: ${S.preds.size}`);
@@ -398,10 +401,14 @@ export function boot(): Promise<void> {
     const first = refreshDays([0, 1, 2, -1]).catch((e) => log("первый сбор:", String(e)));
     if (have < 20) await Promise.race([first, sleep(22_000)]);
     if (!SERVERLESS) void loops(first);
+    // БД была недоступна: не кэшируем boot навсегда, чтобы следующий запрос
+    // попытался восстановить архив заново, как только БД оживёт.
+    if (!storageOk && S.boot === p) S.boot = null;
   })().catch((e) => {
     S.boot = null;
     throw e;
-  }));
+  });
+  return p;
 }
 
 async function forever(name: string, pause: number, fn: () => Promise<unknown>) {
