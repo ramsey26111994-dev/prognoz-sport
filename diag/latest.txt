@@ -1,5 +1,5 @@
-Проверено: 2026-12-23T20:43:32Z
+Проверено: 2026-12-23T20:45:36Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'Error: Failed query: select 1\nparams: '}
-snapshot HTTP 200: {'events': 1340, 'todayEvents': 106, 'todayPreds': 0, 'tomorrowEvents': 242, 'syncedAt': 1798058611999}
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'Your account or project has exceeded the quota. Upgrade your plan to increase limits.'}
+snapshot HTTP 200: {'events': 1384, 'todayEvents': 103, 'todayPreds': 0, 'tomorrowEvents': 242, 'syncedAt': 1798058724921}
 VERDICT=GOOD
