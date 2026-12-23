@@ -1,5 +1,5 @@
-Проверено: 2026-12-23T23:08:22Z
+Проверено: 2026-12-23T23:14:21Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'ok'}
-snapshot HTTP 200: {'events': 999, 'todayEvents': 241, 'todayPreds': 234, 'tomorrowEvents': 166, 'syncedAt': 1798067273706}
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'password authentication failed for user "postgres"'}
+snapshot HTTP 200: {'events': 966, 'todayEvents': 241, 'todayPreds': 0, 'tomorrowEvents': 166, 'syncedAt': 1798067647437}
 VERDICT=GOOD
