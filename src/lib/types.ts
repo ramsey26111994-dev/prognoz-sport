@@ -1,0 +1,482 @@
+export type Day = "today" | "tomorrow" | "live" | "past";
+export type Cat = "football" | "hockey" | "basketball" | "tennis" | "volleyball" | "esports";
+export type Market = "ml" | "dc" | "total" | "hcp" | "btts";
+export type PickStatus = "pending" | "won" | "lost" | "void";
+export type MissTag = "variance" | "model_error" | "external_shock" | "fatigue_factor";
+export type ProbTier = "high" | "mid" | "low";
+
+export interface SourceTag {
+  name: string;
+  status: "ok" | "fallback" | "no_data";
+  note?: string;
+  chain?: string[];
+}
+
+export interface FactorItem {
+  name: string;
+  value: string;
+  impact: string;
+}
+
+export interface RestSide {
+  days: number | null;
+  hours: number | null;
+  lastTs: number | null;
+  lastOpp: string | null;
+  freshness: number; // 0..100
+  label: string;
+  tone: "danger" | "warn" | "optimal" | "good" | "rust" | "unknown";
+}
+
+export interface RestComparison {
+  home: RestSide;
+  away: RestSide;
+  diffDays: number | null;
+  /** Сдвиг вероятности в пользу хозяев (+) или гостей (-), в п.п. */
+  shiftPp: number;
+  summary: string;
+}
+
+export interface Pick {
+  market: Market;
+  /** 1 | 2 | 1X | X2 | over | under | yes | no */
+  sel: string;
+  label: string;
+  line: number | null;
+  /** Калиброванная вероятность модели p_model */
+  p: number;
+  /** Сырая вероятность стат-модели до калибровки */
+  pStat: number | null;
+  /** Вероятность букмекера без маржи (no-vig) */
+  noVigP: number | null;
+  /** Использованный кф (лучшая доступная книга) */
+  odds: number | null;
+  /** Кф открытия линии (для расчёта CLV) */
+  openOdds?: number | null;
+  book: string | null;
+  /** Справедливый модельный кф = 1 / p_model */
+  fair: number;
+  /** Перевес над линией без маржи: p_model - no_vig_p */
+  edge: number | null;
+  /** Математическое ожидание: p_model * odds - 1 */
+  ev: number | null;
+  /** Основной валуйный прогноз для банка */
+  published: boolean;
+  score: [number, number] | null;
+  factors: string[];
+  factorDetails?: FactorItem[];
+  restShiftPp?: number;
+  why: string;
+  verdict?: string;
+  modelName?: string;
+  modelVer?: string;
+  fixedAt?: number;
+  /** Рекомендации и оценка рынков по матчу */
+  recs?: {
+    market: Market;
+    sel: string;
+    label: string;
+    line: number | null;
+    p: number;
+    noVigP: number | null;
+    odds: number | null;
+    fair: number;
+    book: string | null;
+    edge: number | null;
+    ev: number | null;
+    safe: boolean;
+  }[];
+  pMarket: number | null;
+}
+
+export interface PredView extends Pick {
+  status: PickStatus;
+  retro: boolean;
+  clv?: number | null;
+}
+
+export interface TeamColors {
+  primary: string;
+  secondary: string;
+}
+
+export interface Ev {
+  key: string;
+  kind: "sport" | "esport";
+  cat: Cat;
+  game?: string;
+  sport: string;
+  league: string;
+  country: string;
+  leagueKey: string;
+  prio: number;
+  home: string;
+  away: string;
+  homeAbbr: string;
+  awayAbbr: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  homeFlag?: string | null;
+  awayFlag?: string | null;
+  homeCountry?: string | null;
+  awayCountry?: string | null;
+  colors?: { home: TeamColors; away: TeamColors };
+  surface?: string | null;
+  ts: number;
+  /** Момент фактического завершения матча для строгой сортировки «Прошедших» сверху вниз */
+  finishedAt?: number | null;
+  state: "pre" | "in" | "post" | "off";
+  status: string;
+  hs: number | null;
+  as: number | null;
+  periods?: [number, number][];
+  bo?: number | null;
+  line?: { h: number; d: number | null; a: number; book: string } | null;
+  rest?: { h: number | null; a: number | null } | null;
+  pred?: PredView | null;
+  source: string;
+  calcSource?: string;
+  fallbackNote?: string;
+}
+
+/** Служебные ссылки источника — на клиент не уходят. */
+export interface EvFull extends Ev {
+  ref?: {
+    id: string;
+    h: string;
+    a: string;
+    stage: string;
+    tour: string;
+    url: string;
+    hs: string;
+    as: string;
+    hCountry?: string;
+    aCountry?: string;
+  };
+  /** Счёт основного времени: по нему рассчитываются 1X2, тотал, обе забьют и фора. */
+  reg?: [number, number] | null;
+}
+
+export interface Game {
+  id: string;
+  ts: number;
+  opp: string;
+  oppLogo: string | null;
+  home: boolean;
+  gf: number;
+  ga: number;
+  r: "W" | "D" | "L";
+  league: string;
+  surface?: string | null;
+}
+
+export interface OddsBook1X2 {
+  book: string;
+  prio: number;
+  h: number;
+  d: number | null;
+  a: number;
+  openH?: number | null;
+  openD?: number | null;
+  openA?: number | null;
+}
+
+export interface Odds {
+  books: OddsBook1X2[];
+  /** победа с учётом овертайма (хоккей) */
+  ot: { book: string; prio: number; h: number; a: number; openH?: number | null; openA?: number | null }[];
+  dc: { book: string; prio: number; hx: number; xa: number }[];
+  btts: { book: string; prio: number; yes: number; no: number; openYes?: number | null; openNo?: number | null }[];
+  totals: { book: string; prio: number; line: number; over: number; under: number; openOver?: number | null; openUnder?: number | null }[];
+  hcps: { book: string; prio: number; line: number; h: number; a: number; openH?: number | null; openA?: number | null }[];
+  source?: SourceTag;
+}
+
+export interface Injury {
+  name: string;
+  flag: string | null;
+  nat: string | null;
+  photo: string | null;
+  pos?: string | null;
+  reason: string;
+  unsure: boolean;
+}
+
+export interface Enrich {
+  at: number;
+  home: Game[];
+  away: Game[];
+  h2h: Game[];
+  odds: Odds | null;
+  injuries: { home: Injury[]; away: Injury[] } | null;
+  injurySource: SourceTag;
+  rating?: { h: number; a: number } | null;
+  tennisRanks?: {
+    hRank: number | null;
+    hPts: number | null;
+    aRank: number | null;
+    aPts: number | null;
+    source: string;
+  } | null;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  number: string | null;
+  flag: string | null;
+  nat: string | null;
+  photo: string | null;
+  role: string | null;
+  rating: number | null;
+}
+
+export interface Lineup {
+  formation: string | null;
+  /** Звенья/группы; в каждом ряды от своих ворот/задней линии к атаке. */
+  units: { name: string; rows: Player[][] }[];
+  bench: Player[];
+  confirmed: boolean;
+  source: SourceTag;
+}
+
+export interface Leader {
+  name: string;
+  photo: string | null;
+  flag: string | null;
+  sub: string;
+  value: number;
+  text: string;
+}
+
+export interface TableRow {
+  pos: number;
+  team: string;
+  id: string;
+  logo: string | null;
+  played: number;
+  w: number;
+  d: number;
+  l: number;
+  goals: string;
+  pts: number;
+}
+
+export interface TennisProfile {
+  rank: number | null;
+  points: number | null;
+  country: string | null;
+  flag: string | null;
+  seasonWL: string;
+  surface: string;
+  surfaceWL: string;
+  winPct: number;
+  serveNote?: string;
+}
+
+export interface RecView {
+  market: Market;
+  sel: string;
+  label: string;
+  line: number | null;
+  p: number;
+  noVigP: number | null;
+  odds: number | null;
+  fair: number;
+  book: string | null;
+  edge: number | null;
+  ev: number | null;
+  safe: boolean;
+  status: PickStatus;
+}
+
+export interface Detail {
+  at: number;
+  enrich: Enrich | null;
+  rest: RestComparison;
+  recommendations: RecView[];
+  liveProb: { h: number; d: number | null; a: number; note: string } | null;
+  stats: { label: string; h: string; a: string; hv: number; av: number }[];
+  incidents: { side: 1 | 2; min: string; type: string; name: string }[];
+  table: { rows: TableRow[]; homeId: string; awayId: string; source: SourceTag } | null;
+  tennis: { surface: string; tour: string; home: TennisProfile; away: TennisProfile; source: SourceTag } | null;
+  lineups: { home: Lineup | null; away: Lineup | null; chain: string[] };
+  leaders: { home: Leader[]; away: Leader[]; label: string; source: SourceTag } | null;
+  leaderChain: string[];
+  tableChain: string[];
+  h2hChain: string[];
+  oddsChain: string[];
+  matrix: number[][] | null;
+  probs: { h: number; d: number | null; a: number } | null;
+  noVigProbs: { h: number; d: number | null; a: number; book: string } | null;
+  colors: { home: TeamColors; away: TeamColors };
+}
+
+export interface PlattParams {
+  a: number;
+  b: number;
+  n: number;
+}
+
+export interface LearnedWeights {
+  statWeightByCat: Record<Cat, number>;
+  goalScaleByCat: Record<Cat, number>;
+  homeModByCat: Record<Cat, number>;
+  restWeight: number;
+  sosGuard: number;
+  trainedCount: number;
+}
+
+export interface ModelState {
+  thr: Record<Market, number>;
+  statWeight: number;
+  recent: Record<Market, number[]>;
+  streak: number;
+  platt: Record<string, PlattParams>;
+  learned: LearnedWeights;
+}
+
+export interface Bucket {
+  n: number;
+  won: number;
+}
+
+export interface BankRow {
+  key: string;
+  home: string;
+  away: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  label: string;
+  score: string;
+  delta: number;
+  at: number;
+}
+
+export interface MissRow extends BankRow {
+  league: string;
+  p: number;
+  odds: number | null;
+  tag: MissTag;
+  tagLabel: string;
+  why: string;
+  lesson: string;
+  retro: boolean;
+}
+
+export interface OddsBucketStat {
+  range: string;
+  n: number;
+  won: number;
+  acc: number | null;
+  roi: number | null;
+}
+
+export interface RestBucketStat {
+  label: string;
+  sub: string;
+  n: number;
+  won: number;
+  acc: number | null;
+  color: string;
+}
+
+export interface RestMatchSample {
+  key: string;
+  league: string;
+  home: string;
+  away: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  homeDays: number;
+  awayDays: number;
+  shiftPp: number;
+}
+
+export interface QuotaReport {
+  target: number;
+  todayEvents: number;
+  todayPreds: number;
+  tomorrowEvents: number;
+  tomorrowPreds: number;
+  bySportToday: Record<Cat, { events: number; preds: number }>;
+  bySportTomorrow: Record<Cat, { events: number; preds: number }>;
+  withLine: number;
+  withH2H20: number;
+  withH2HAny: number;
+  noDataCount: number;
+  expandedWindow: boolean;
+  missingNotes: string[];
+}
+
+export interface StatsView {
+  at: number;
+  total: number;
+  won: number;
+  lost: number;
+  pending: number;
+  acc: number | null;
+  bank: { start: number; stake: number; now: number; byOdds: number; curve: number[]; last: BankRow[] };
+  metrics: {
+    brier: number | null;
+    logLoss: number | null;
+    avgClv: number | null;
+    avgEdge: number | null;
+    avgEv: number | null;
+  };
+  oddsBuckets: OddsBucketStat[];
+  restStats: {
+    weightPp: number;
+    buckets: RestBucketStat[];
+    notable: RestMatchSample[];
+  };
+  chart: { acc: number; thr: number; label: string; won: boolean }[];
+  chartRetro: boolean;
+  bySport: { name: string; cat: string; n: number; won: number }[];
+  byMarket: { market: Market; n: number; won: number; thr: number }[];
+  misses: MissRow[];
+  lessons: string[];
+  adjustments: { id: number; label: string; score: string; component: string; from: number; to: number; reason: string; at: number }[];
+  retro: { n: number; won: number; byOdds: number; bySport: { name: string; cat: string; n: number; won: number }[] };
+  model: ModelState;
+  config: Config;
+  impact: string[];
+  esports: Bucket & { total: number; avgOdds: number | null; retroN: number; retroWon: number };
+}
+
+export interface Config {
+  modelVersion: string;
+  statWeight: number;
+  statWeightMin: number;
+  h2hWeight: number;
+  injuryStep: number;
+  restBaseWeight: number;
+  formGames: number;
+  homeEdge: { football: number; hockey: number; basketball: number };
+  dixonColesRho: number;
+  hockeyNegBinR: number;
+  pMin: number;
+  oddsMin: number;
+  oddsMax: number;
+  edgeMin: number;
+  evMin: number;
+  thrBase: number;
+  thrMax: number;
+  noLineMinP: number;
+  missWindow: number;
+  missBelow: number;
+  missStreak: number;
+}
+
+export type Counts = Record<Day, Record<string, number>>;
+
+export interface Snapshot {
+  now: number;
+  syncedAt: number;
+  esportsAt: number;
+  events: Ev[];
+  counts: { sport: Counts; esport: Counts };
+  quota: QuotaReport;
+  partial?: boolean;
+  stats: StatsView;
+}

@@ -1,0 +1,274 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import type { Cat, PickStatus, SourceTag, TeamColors } from "@/lib/types";
+import { IconBasketball, IconFootball, IconGamepad, IconHockey, IconTennis, IconVolleyball } from "./icons";
+
+export const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+  <section className={`rounded-[14px] border border-line bg-panel ${className}`}>{children}</section>
+);
+
+export function Block({
+  title,
+  sub,
+  hint,
+  source,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  hint?: ReactNode;
+  source?: SourceTag | null;
+  children: ReactNode;
+}) {
+  return (
+    <Card className="mb-3 break-inside-avoid p-3">
+      <div className="mb-2.5 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          {sub && <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</div>}
+          <h2 className="text-[14px] font-bold leading-snug">{title}</h2>
+        </div>
+        {hint && <span className="text-right text-[11px] text-mut2">{hint}</span>}
+        {source && <Source tag={source} />}
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+export function Source({ tag, className = "" }: { tag: SourceTag; className?: string }) {
+  const c = tag.status === "ok" ? "bg-ok" : tag.status === "fallback" ? "bg-gold" : "bg-mut2";
+  const stLabel = tag.status === "ok" ? "OK" : tag.status === "fallback" ? "FALLBACK" : "NO_DATA";
+  return (
+    <span
+      title={tag.note ?? (tag.chain ? `Цепочка: ${tag.chain.join(" → ")}` : undefined)}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-panel2 px-2 py-0.5 text-[10.5px] font-medium text-mut ${className}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${c}`} />
+      <span className="max-w-[155px] truncate">{tag.name}</span>
+      <b className={`rounded px-1 py-[1px] text-[9.5px] ${tag.status === "ok" ? "bg-ok/15 text-ok" : tag.status === "fallback" ? "bg-gold/15 text-gold" : "bg-raise text-mut2"}`}>
+        {stLabel}
+      </b>
+    </span>
+  );
+}
+
+/** Аккуратный блок NO_DATA с явным списком проверенных источников вместо пустоты. */
+export function NoDataBox({ title, chain, note }: { title: string; chain?: string[]; note?: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-panel2 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span className="rounded bg-raise px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-mut2">NO_DATA</span>
+        <span className="text-[12px] font-semibold text-fg/90">{title}</span>
+      </div>
+      {note && <p className="mt-1 text-[11.5px] leading-relaxed text-mut">{note}</p>}
+      {chain && chain.length > 0 && (
+        <p className="mt-1 text-[11px] text-mut2">
+          Проверенная цепочка: <span className="text-mut">{chain.join(" → ")}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Логотип команды: тёмная подложка rgba(255,255,255,0.04) без белых ушей, либо монограмма. */
+export function Logo({
+  src,
+  abbr,
+  size = 28,
+  framed = true,
+  tint,
+}: {
+  src?: string | null;
+  abbr: string;
+  size?: number;
+  framed?: boolean;
+  tint?: string;
+}) {
+  const [bad, setBad] = useState<string | null>(null);
+  const ok = Boolean(src) && bad !== src;
+  const pad = size >= 56 ? 7 : size >= 28 ? 3 : 2;
+  const radius = size >= 56 ? "rounded-2xl" : "rounded-lg";
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden ${
+        framed ? `${radius} border border-white/[0.08] bg-white/[0.04]` : ""
+      }`}
+      style={{
+        width: size,
+        height: size,
+        padding: ok && framed ? pad : 0,
+        backgroundColor: !ok && tint ? `${tint}22` : undefined,
+      }}
+    >
+      {ok ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src!}
+          alt={abbr}
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setBad(src!)}
+          className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
+        />
+      ) : (
+        <span
+          className="flex h-full w-full items-center justify-center font-extrabold tracking-tight text-fg/90"
+          style={{ fontSize: Math.max(9, Math.round(size * 0.34)) }}
+        >
+          {abbr.slice(0, 3).toUpperCase()}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** SVG-джерси / свитер / майка клуба в цветах команды без белых прямоугольников. */
+export function JerseyBadge({
+  cat,
+  colors,
+  number,
+  logo,
+  abbr,
+  size = 40,
+}: {
+  cat: Cat;
+  colors: TeamColors;
+  number?: string | null;
+  logo?: string | null;
+  abbr: string;
+  size?: number;
+}) {
+  const gid = useId();
+  const isBasketball = cat === "basketball";
+  const isHockey = cat === "hockey";
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: Math.round(size * 0.94) }}>
+      <svg viewBox="0 0 44 40" className="h-full w-full drop-shadow-[0_3px_5px_rgba(0,0,0,0.5)]" aria-hidden>
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={colors.primary} />
+            <stop offset="1" stopColor={colors.primary} stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
+        {isBasketball ? (
+          // Баскетбольная майка без рукавов
+          <path
+            d="M14 3h4q4 6 8 0h4l3 10v24q0 1-1 1H12q-1 0-1-1V13l3-10Z"
+            fill={`url(#${gid})`}
+            stroke={colors.secondary}
+            strokeOpacity="0.7"
+            strokeWidth="1.3"
+          />
+        ) : (
+          // Хоккейный свитер / футбольная / волейбольная джерси
+          <>
+            <path
+              d="M14 2 3 8l4 10 5-2v21q0 1 1 1h18q1 0 1-1V16l5 2 4-10L30 2q-8 7-16 0Z"
+              fill={`url(#${gid})`}
+              stroke="rgba(255,255,255,0.5)"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+            {isHockey && <path d="M12 31h20" stroke={colors.secondary} strokeOpacity="0.75" strokeWidth="2.2" />}
+          </>
+        )}
+      </svg>
+      {logo ? (
+        <span className="absolute left-1/2 top-[55%] flex h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-ink/80 p-[2px] ring-1 ring-white/25">
+          <Logo src={logo} abbr={abbr} size={Math.max(13, Math.round(size * 0.36))} framed={false} />
+        </span>
+      ) : (
+        <b className="tnum absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 text-[10px] font-extrabold text-white drop-shadow">
+          {number || abbr.slice(0, 2)}
+        </b>
+      )}
+    </span>
+  );
+}
+
+/** Компактная пилюля исхода матча 18–20px: В (зелёная), Н (серая/жёлтая), П (красная). */
+export function FormPill({ r }: { r: "W" | "D" | "L" }) {
+  const map = {
+    W: ["В", "bg-ok/20 text-ok border-ok/30"],
+    D: ["Н", "bg-gold/15 text-gold border-gold/25"],
+    L: ["П", "bg-bad/20 text-bad border-bad/30"],
+  } as const;
+  const [label, cls] = map[r];
+  return (
+    <span className={`inline-flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md border text-[10px] font-extrabold ${cls}`}>
+      {label}
+    </span>
+  );
+}
+
+export function Flag({ src, title }: { src: string | null; title?: string | null }) {
+  const [bad, setBad] = useState(false);
+  if (!src || bad) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={title ?? ""}
+      title={title ?? undefined}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setBad(true)}
+      className="h-3.5 w-[18px] shrink-0 rounded-[2px] object-contain"
+    />
+  );
+}
+
+export function Photo({ src, name, number, size = 34 }: { src: string | null; name: string; number?: string | null; size?: number }) {
+  const [bad, setBad] = useState(false);
+  const parts = name.trim().split(/\s+/);
+  const mono = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-raise text-[10.5px] font-bold text-mut"
+      style={{ width: size, height: size }}
+    >
+      {src && !bad ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-cover object-top" />
+      ) : (
+        number ? `№${number}` : mono
+      )}
+    </span>
+  );
+}
+
+export const LiveDot = () => <span className="blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />;
+
+const ST: Record<PickStatus, [string, string]> = {
+  won: ["✓ зашёл", "bg-ok/15 text-ok border border-ok/25"],
+  lost: ["✗ мимо", "bg-bad/15 text-bad border border-bad/25"],
+  void: ["возврат", "bg-raise text-mut border border-line"],
+  pending: ["ожидается", "bg-raise text-mut border border-line"],
+};
+
+export function Status({ s, live }: { s: PickStatus; live?: boolean }) {
+  const [t, c] = ST[s];
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${c}`}>
+      {s === "pending" && live ? "зафиксирован" : t}
+    </span>
+  );
+}
+
+const CI: Record<Cat, typeof IconFootball> = {
+  football: IconFootball,
+  hockey: IconHockey,
+  basketball: IconBasketball,
+  tennis: IconTennis,
+  volleyball: IconVolleyball,
+  esports: IconGamepad,
+};
+
+export function CatIcon({ cat, size = 16 }: { cat: Cat; size?: number }) {
+  const I = CI[cat];
+  return <I size={size} />;
+}

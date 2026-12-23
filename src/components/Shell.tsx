@@ -1,0 +1,67 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import type { Snapshot } from "@/lib/types";
+import { DataProvider } from "./data";
+import { IconBookmark, IconChart, IconGamepad, IconPulse } from "./icons";
+
+const NAV = [
+  { href: "/", label: "Спорт", icon: IconPulse },
+  { href: "/esports", label: "Киберспорт", icon: IconGamepad },
+  { href: "/stats", label: "Статистика", icon: IconChart },
+  { href: "/saved", label: "Сохранённое", icon: IconBookmark },
+];
+
+function Header() {
+  const path = usePathname();
+  const on = (h: string) => (path.startsWith("/match") ? h === (path.includes("/fs-") ? "/" : "/esports") : h === path);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-ink/95 backdrop-blur">
+      <div className="mx-auto max-w-[1080px] px-3 md:flex md:h-14 md:items-center md:gap-6">
+        <div className="flex items-center gap-2 pt-2 md:pt-0">
+          <Link href="/" className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel text-lime">
+              <IconPulse size={16} />
+            </span>
+            <span className="text-[16px] font-extrabold tracking-[0.02em]">
+              ПРОГНОЗ<span className="text-lime">.</span>
+            </span>
+          </Link>
+        </div>
+        <nav
+          aria-label="Разделы"
+          className="no-bar -mx-3 flex justify-between gap-0.5 overflow-x-auto px-2 py-2 sm:justify-start sm:gap-1.5 md:mx-0 md:px-0"
+        >
+          {NAV.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={on(href) ? "page" : undefined}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold sm:px-3.5 sm:text-[13px] ${
+                on(href) ? "border-line2 bg-raise text-fg" : "border-transparent text-mut hover:text-fg"
+              }`}
+            >
+              <Icon size={15} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+export function Shell({ initial, children }: { initial: Snapshot; children: ReactNode }) {
+  return (
+    <DataProvider initial={initial}>
+      <Header />
+      <main className="mx-auto min-h-[70dvh] max-w-[1080px] px-3 py-3">{children}</main>
+      <footer className="mx-auto max-w-[1080px] px-3 pb-8 pt-4 text-[11.5px] text-mut2">
+        18+ · Прогнозы — аналитическая оценка самообучающейся модели, а не гарантия выигрыша.
+      </footer>
+    </DataProvider>
+  );
+}
