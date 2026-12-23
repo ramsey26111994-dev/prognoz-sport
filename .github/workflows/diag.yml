@@ -1,0 +1,30 @@
+name: Диагностика сайта
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Проверить маршруты прода
+        env:
+          KEY: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -u
+          BASE="https://prognoz-sport.vercel.app"
+          echo "== DNS =="; getent hosts prognoz-sport.vercel.app || true
+          for p in "/" "/api/health" "/esports" "/stats"; do
+            echo "== GET $p =="
+            curl -sS -i --max-time 60 -w '\n>>> HTTP %{http_code} time %{time_total}s size %{size_download}\n' "$BASE$p" -o /tmp/diag.out 2>&1 | head -n 15 || true
+            head -c 400 /tmp/diag.out 2>/dev/null; echo
+          done
+          echo "== GET /api/snapshot =="
+          curl -sS --max-time 90 -w '\n>>> HTTP %{http_code} time %{time_total}s size %{size_download}\n' "$BASE/api/snapshot" -o /tmp/snap.out 2>&1 | head -n 5 || true
+          head -c 400 /tmp/snap.out 2>/dev/null; echo
+          echo "== GET /api/cron (без секрета) =="
+          curl -sS --max-time 30 -w '\n>>> HTTP %{http_code} time %{time_total}s size %{size_download}\n' "$BASE/api/cron" || true
+          echo "== GET /api/cron (со секретом) =="
+          if [ -z "$KEY" ]; then echo "CRON_SECRET не задан в секретах репозитория"; else
+            curl -sS --max-time 120 -w '\n>>> HTTP %{http_code} time %{time_total}s size %{size_download}\n' -H "Authorization: Bearer $KEY" "$BASE/api/cron" -o /tmp/cron.out 2>&1 | head -n 5 || true
+            head -c 600 /tmp/cron.out 2>/dev/null; echo
+          fi
