@@ -9,7 +9,7 @@ const databaseUrl =
 // В serverless-рантайме sslmode=require трактуется как verify-full и падает
 // на проверке сертификата Neon. Для удалённой БД явно разрешаем TLS без жёсткой
 // проверки сертификата (шифрование остаётся включённым).
-const useSsl = Boolean(databaseUrl) && /neon\.tech|sslmode=/i.test(databaseUrl);
+const useSsl = databaseUrl ? /neon\.tech|sslmode=/i.test(databaseUrl) : false;
 
 export const hasDb = Boolean(databaseUrl);
 
