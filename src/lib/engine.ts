@@ -250,6 +250,8 @@ async function ensureSchema() {
     CREATE TABLE IF NOT EXISTS events_cache (
       key text PRIMARY KEY, commence timestamptz NOT NULL, payload jsonb NOT NULL, enrich jsonb, detail jsonb, updated_at timestamptz NOT NULL DEFAULT now());
     CREATE INDEX IF NOT EXISTS events_cache_commence_idx ON events_cache (commence);
+    CREATE INDEX IF NOT EXISTS predictions_commence_idx ON predictions (commence);
+    CREATE INDEX IF NOT EXISTS adjustments_created_at_idx ON adjustments (created_at);
     CREATE TABLE IF NOT EXISTS expresses (
       id text PRIMARY KEY, day integer NOT NULL, payload jsonb NOT NULL, status text NOT NULL DEFAULT 'pending',
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
