@@ -1,5 +1,5 @@
-Проверено: 2026-12-23T21:57:46Z
+Проверено: 2026-12-23T22:11:25Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'serverless-cache', 'db': 'disabled'}
-snapshot HTTP 200: {'events': 963, 'todayEvents': 246, 'todayPreds': 10, 'tomorrowEvents': 166, 'syncedAt': 1798063054354}
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'getaddrinfo ENOTFOUND db.oxbfiddvnolonkrcdqgh.supabase.co'}
+snapshot HTTP 200: {'events': 963, 'todayEvents': 242, 'todayPreds': 10, 'tomorrowEvents': 166, 'syncedAt': 1798063873254}
 VERDICT=GOOD
