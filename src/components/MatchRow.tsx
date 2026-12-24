@@ -163,7 +163,7 @@ export const MatchRow = memo(function MatchRow({
 
           {/* Счёт и ожидаемый счёт. На телефоне плашка прогноза уходит под команды во всю ширину, чтобы имена не обрезались */}
           <div className="min-w-0">
-            <div className="flex items-baseline justify-between gap-1">
+            <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-mut2">
                 {isLive ? "СЕЙЧАС" : "СЧЁТ"}
               </span>
@@ -176,8 +176,8 @@ export const MatchRow = memo(function MatchRow({
               )}
             </div>
 
-            <div className="mt-1 flex items-baseline justify-between gap-1">
-              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2"><span className="sm:hidden">{p ? "МОДЕЛЬ" : "СЕРИЯ"}</span><span className="hidden sm:inline">{!p ? "СЕРИЯ" : p.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span></span>
+            <div className="mt-1 flex flex-col items-end gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-1">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-mut2"><span className="sm:hidden">{p ? "МОДЕЛЬ" : "СЕРИЯ"}</span><span className="hidden sm:inline">{!p ? "СЕРИЯ" : p.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span></span>
               <b className="tnum shrink-0 text-[14px] font-extrabold leading-none text-sky">
                 {p?.score ? `${p.score[0]}:${p.score[1]}` : ev.bo ? `Bo${ev.bo}` : "—"}
               </b>
