@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
+import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { useData } from "./data";
@@ -364,6 +364,31 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
   );
 }
 
+
+/** Компактный чип ключевого игрока: эмблема клуба, фото, статус (не играет / под вопросом / в строю). */
+function PlayerChangeChip({ c, homeLogo, awayLogo, home, away }: { c: PlayerChange; homeLogo?: string | null; awayLogo?: string | null; home: string; away: string }) {
+  const out = c.status === "out";
+  const back = c.status === "back";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+        out ? "border-bad/40 bg-bad/10" : back ? "border-ok/40 bg-ok/10" : "border-gold/40 bg-gold/10"
+      }`}
+    >
+      {c.side === "h" ? (
+        <Logo src={homeLogo} abbr={home} size={16} framed={false} />
+      ) : c.side === "a" ? (
+        <Logo src={awayLogo} abbr={away} size={16} framed={false} />
+      ) : null}
+      <Photo src={c.photo} name={c.name} size={22} />
+      <span className="max-w-[130px] truncate font-semibold text-fg">{c.name}</span>
+      <b className={out ? "shrink-0 text-bad" : back ? "shrink-0 text-ok" : "shrink-0 text-gold"}>
+        {out ? "✕ не сыграет" : back ? "✓ в строю" : "? под вопросом"}
+      </b>
+    </span>
+  );
+}
+
 export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Detail; ready: boolean }; id: string }) {
   const m = useEventDetails(id, initial);
   const [showAllFactors, setShowAllFactors] = useState(false);
@@ -603,6 +628,16 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                   <b className="text-gold">Поздняя новость о составе.</b> Линия букмекера могла её ещё не учесть, прогноз пересчитан.
                 </div>
               )}
+              {p.superseded?.[0]?.changes?.length ? (
+                <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wide text-gold">⚡ Важные изменения состава</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {p.superseded[0].changes!.map((c) => (
+                      <PlayerChangeChip key={c.name} c={c} homeLogo={ev.homeLogo} awayLogo={ev.awayLogo} home={ev.home} away={ev.away} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {p.superseded?.map((x) => (
                 <div key={x.at} className="mt-2.5 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] leading-snug text-mut2">
                   <b className="text-mut">Архивный прогноз</b> ({fmtDay(x.at)}, {fmtTime(x.at)}): <s>{x.label}</s>, {pct(x.p)}
