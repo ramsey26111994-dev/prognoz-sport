@@ -285,6 +285,23 @@ function rates(games: Game[], mean: number) {
 const winRate = (g: Game[], prior = 2) =>
   (g.filter((x) => x.r === "W").length + 0.5 * g.filter((x) => x.r === "D").length + prior * 0.5) / (g.length + prior);
 
+/** H2H с затуханием по давности: последние 5 встреч (массив — от свежих к старым).
+ *  Плоское среднее по 20 давало 0, когда баланс 10:10, хотя команда могла
+ *  выиграть все 5 последних личных встреч — именно это и должно двигать модель. */
+const h2hRecent = (g: Game[]) => {
+  if (g.length < 3) return 0.5;
+  let w = 0;
+  let wins = 0;
+  g.slice(0, 5).forEach((x, i) => {
+    const k = 0.85 ** i;
+    w += k;
+    if (x.r === "W") wins += k;
+    else if (x.r === "D") wins += 0.5 * k;
+  });
+  return (wins + 1) / (w + 2); // априор — 2 условные встречи на 50/50
+};
+const h2hShiftPp = (g: Game[]) => (h2hRecent(g) - 0.5) * CONFIG.h2hWeight * 100;
+
 export interface StatModel {
   n: number;
   h: number;
@@ -523,6 +540,8 @@ function expectedScore(
   }
   if (cat === "basketball" && m?.mean) {
     let [h, a] = [Math.round(m.mean[0]), Math.round(m.mean[1])];
+    if (fav === "h" && h <= a) h = a + 2;
+    else if (fav === "a" && a <= h) a = h + 2;
     if (h === a) h += favHome ? 2 : -2;
     for (let i = 0; i < 60 && !ok(h, a); i++) {
       if (ok(h + 1, a - 1)) { h++; a--; break; }
@@ -564,7 +583,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   const restInfo = computeRest(ev.ts, homeG, awayG, lw.restWeight, ev.home, ev.away);
   let shift = restInfo.shiftPp / 100;
-  if (h2h.length >= 3) shift += (winRate(h2h, 2) - 0.5) * CONFIG.h2hWeight;
+  if (h2h.length >= 3) shift += h2hShiftPp(h2h) / 100;
   // В баскетболе вклад каждого игрока посчитан отдельно и уже внутри статистической модели (см. impact.ts)
   const imp = ev.cat === "basketball" ? (e.impact ?? null) : null;
   const inj = e.injuries && !imp ? [e.injuries.home ?? [], e.injuries.away ?? []].map((x) => x.filter((i) => !i.unsure).length) : [0, 0];
@@ -661,7 +680,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
         ok,
         ev.bo,
         sel !== "2" && sel !== "X2",
-        m && Math.abs(m.h - m.a) >= 0.08 ? (m.h > m.a ? "h" : "a") : null,
+        h2h.length >= 3 && Math.abs(h2hRecent(h2h) - 0.5) >= 0.22
+          ? h2hRecent(h2h) > 0.5
+            ? "h"
+            : "a"
+          : m && Math.abs(m.h - m.a) >= 0.08
+            ? m.h > m.a
+              ? "h"
+              : "a"
+            : null,
       ),
       restShiftPp: restInfo.shiftPp,
       factors: [],
@@ -885,7 +912,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     details.push({
       name: "Очные встречи (H2H)",
       value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}`,
-      impact: h2h.length >= 3 ? `сдвиг ${((winRate(h2h, 2) - 0.5) * CONFIG.h2hWeight * 100).toFixed(1)} п.п.` : "мало данных (вес 0)",
+      impact: h2h.length >= 3 ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)` : "мало данных (вес 0)",
     });
   }
 
