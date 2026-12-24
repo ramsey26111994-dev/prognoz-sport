@@ -160,6 +160,17 @@ export function StatsPage() {
               ))}
             </ul>
 
+            {Object.entries(m.learned?.edgeBumpByKey ?? {})
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => {
+                const [ck, mk] = k.split(":");
+                return (
+                  <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
+                    {CATS_RU[ck] ?? ck} · {MN[mk as Market] ?? mk}: требуемый edge +{Math.round(v * 100)} п.п. (промахи завышали шанс)
+                  </span>
+                );
+              })}
+
             {plattList.length > 0 && (
               <div className="tnum mt-1.5 flex min-w-0 flex-wrap gap-1 text-[10px]">
                 {plattList.map(([catKey, p]) => (

@@ -99,12 +99,14 @@ export const freshLearned = (): LearnedWeights => ({
   restWeight: CONFIG.restBaseWeight,
   sosGuard: 0.13,
   trainedCount: 0,
+  edgeBumpByKey: {},
 });
 
 export const freshModel = (): ModelState => ({
   thr: { ml: 68, dc: 68, total: 68, hcp: 68, btts: 68 },
   statWeight: CONFIG.statWeight,
   recent: { ml: [], dc: [], total: [], hcp: [], btts: [] },
+  keyRecent: {},
   streak: 0,
   platt: {},
   learned: freshLearned(),
@@ -620,14 +622,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
     const hasValidOdds = odds != null && odds >= CONFIG.oddsMin && odds <= CONFIG.oddsMax;
     const marketSupport = noVigP == null || noVigP >= 0.62;
+    // Адаптивная надбавка к требуемому edge: если по этому виду ставок модель
+    // уже систематически завышала шансы (см. learnFromOutcome), планку поднимаем.
+    const bump = lw.edgeBumpByKey?.[`${ev.cat}:${market}`] ?? 0;
     const valueOk =
       hasValidOdds &&
       marketSupport &&
       p >= Math.max(CONFIG.pMin, thrMarket) &&
       (uncertain
-        ? edge != null && edge >= CONFIG.edgeUncertain && evVal != null && evVal >= CONFIG.evUncertain
-        : (edge != null && edge >= CONFIG.edgeMin && evVal != null && evVal >= CONFIG.evMin) ||
-          (p >= CONFIG.pStrong && edge != null && edge >= CONFIG.edgeStrong && evVal != null && evVal >= CONFIG.evStrong));
+        ? edge != null && edge >= CONFIG.edgeUncertain + bump && evVal != null && evVal >= CONFIG.evUncertain
+        : (edge != null && edge >= CONFIG.edgeMin + bump && evVal != null && evVal >= CONFIG.evMin) ||
+          (p >= CONFIG.pStrong && edge != null && edge >= CONFIG.edgeStrong + bump && evVal != null && evVal >= CONFIG.evStrong));
     const modelLineOk = !uncertain && odds == null && p >= CONFIG.noLineMinP && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
 
     cands.push({
@@ -1192,6 +1197,33 @@ export function learnFromOutcome(
         from: Math.round(old * 100),
         to: Math.round(next * 100),
         reason: next < old ? "линия букмекера оказалась точнее статистики" : "статистика оказалась точнее линии букмекера",
+      });
+    }
+  }
+
+  // 4. Защитный отбор по виду ставок: если за последние 10 исходов модель
+  // систематически обещала больше, чем заходило (actual < promised − 10 п.п.),
+  // требуемый edge по этому виду ставок поднимаем на 1 п.п. (до +6 п.п.).
+  // Когда заходы вернулись к обещанному — планку плавно опускаем обратно.
+  st.keyRecent ??= {};
+  lw.edgeBumpByKey ??= {};
+  const key = `${cat}:${p.market}`;
+  const hist = [...(st.keyRecent[key] ?? []), { p: p.p, won }].slice(-10);
+  st.keyRecent[key] = hist;
+  if (hist.length >= 5) {
+    const promised = avg(hist.map((h) => h.p));
+    const actual = hist.filter((h) => h.won).length / hist.length;
+    const cur = lw.edgeBumpByKey[key] ?? 0;
+    let next = cur;
+    if (actual < promised - 0.1) next = Math.min(0.06, round4(cur + 0.01));
+    else if (actual >= promised - 0.03 && cur > 0) next = Math.max(0, round4(cur - 0.01));
+    if (next !== cur) {
+      lw.edgeBumpByKey[key] = next;
+      out.push({
+        component: `Требуемый edge: ${CAT_RU[cat]} · ${MARKET_NAME[p.market]}, п.п.`,
+        from: Math.round(cur * 1000) / 10,
+        to: Math.round(next * 1000) / 10,
+        reason: `за 10 исходов обещано ${Math.round(promised * 100)}%, зашло ${Math.round(actual * 100)}%`,
       });
     }
   }
