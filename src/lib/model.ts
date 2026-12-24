@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 5,
+  rulesRev: 6,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -868,6 +868,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
       if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
     }
+    // Иранская Премьер-лига: на 67-71% проигрывала сериями — берём только ≥83%.
+    if (ev.cat === "football" && /иран|iran/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) && c.p < 0.83) return false;
+    // Женский баскетбол: форы проигрывают чаще всего — главный прогноз без фор.
+    if (
+      ev.cat === "basketball" &&
+      /женщин|women|\(Ж\)/i.test(`${ev.league} ${ev.home} ${ev.away} ${ev.ref?.url ?? ""}`) &&
+      c.market === "hcp"
+    )
+      return false;
     return true;
   });
   if (!mainCands.length) return null;
