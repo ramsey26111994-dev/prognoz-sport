@@ -34,10 +34,15 @@ const write = (k: string, v: unknown) => {
 
 const mskDay = (t: number) => Math.floor((t + 10_800_000) / 86_400_000);
 export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
-  if (e.state === "in") return "live";
+  // Дублирует серверный dayOf в engine.ts: держать обе копии в синхроне,
+  // иначе просроченные матчи останутся на «Сегодня», а «Задержка» будет пустой.
+  if (e.state === "in" || (e.state === "pre" && e.hs != null && e.as != null && now > e.ts + 5 * 60_000)) return "live";
   const d = mskDay(e.ts) - mskDay(now);
   if (e.state === "post") return d >= -1 ? "past" : null;
   if (e.state !== "pre") return null;
+  // Старт давно пропущен, а фид всё ещё говорит «до матча»: это задержка,
+  // а не расписание — показываем отдельно, пока не узнаем исход
+  if (now - e.ts > 45 * 60_000) return "delayed";
   if (d === 0 || (d < 0 && now - e.ts < 3_600_000)) return "today";
   if (d === 1 || (expandTomorrow && d === 2)) return "tomorrow";
   return null;
