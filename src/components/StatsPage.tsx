@@ -397,11 +397,11 @@ export function StatsPage() {
           <div className="mt-1.5 space-y-1.5">
             {s.oddsBuckets.map((b) => (
               <div key={b.range} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[12px]">
-                <b className="w-[74px] shrink-0">{b.range}</b>
+                <b className="w-[64px] shrink-0 sm:w-[74px]">{b.range}</b>
                 <Bar won={b.won} n={b.n} />
                 <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
                 <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
-                <span className={`w-14 text-right text-[11px] font-semibold ${b.roi == null ? "text-mut2" : b.roi >= 0 ? "text-ok" : "text-bad"}`}>
+                <span className={`w-12 shrink-0 text-right text-[11px] font-semibold sm:w-14 ${b.roi == null ? "text-mut2" : b.roi >= 0 ? "text-ok" : "text-bad"}`}>
                   {b.roi != null ? `${b.roi >= 0 ? "+" : ""}${b.roi}%` : "—"}
                 </span>
               </div>
@@ -413,14 +413,14 @@ export function StatsPage() {
             {s.calibration.map((b) => (
               <div key={b.range} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[12px]">
                 <b className="w-[62px] shrink-0">{b.range}</b>
-                <span className="w-[92px] shrink-0 text-mut2">
+                <span className="hidden w-[92px] shrink-0 text-mut2 sm:block">
                   обещал {b.promised != null ? `${b.promised}%` : "—"}
                 </span>
                 <Bar won={b.won} n={b.n} />
                 <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
                 <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
                 <span
-                  className={`w-[104px] shrink-0 text-right text-[11px] font-semibold ${
+                  className={`w-[76px] shrink-0 text-right text-[11px] font-semibold sm:w-[104px] ${
                     b.verdict === "honest" ? "text-ok" : b.verdict === "few" ? "text-mut2" : "text-bad"
                   }`}
                 >
@@ -439,7 +439,7 @@ export function StatsPage() {
           <div className="space-y-2">
             {s.byMarket.map((x) => (
               <div key={x.market} className="tnum flex items-center gap-2 text-[12px]">
-                <span className="w-[98px] shrink-0 text-mut">{MN[x.market]}</span>
+                <span className="w-[80px] shrink-0 text-mut sm:w-[98px]">{MN[x.market]}</span>
                 <Bar won={x.won} n={x.n} />
                 <span className="w-12 text-right text-mut2">{x.n ? `${x.won}/${x.n}` : "0/0"}</span>
                 <b className="w-10 text-right">{x.n ? pct(x.won / x.n) : "—"}</b>
@@ -457,7 +457,7 @@ export function StatsPage() {
                   <span className="text-mut">
                     <CatIcon cat={x.cat as Cat} size={15} />
                   </span>
-                  <span className="w-[88px] shrink-0 truncate">{x.name}</span>
+                  <span className="w-[76px] shrink-0 truncate sm:w-[88px]">{x.name}</span>
                   <Bar won={x.won} n={x.n} />
                   <span className="w-12 text-right text-mut2">
                     {x.won}/{x.n}

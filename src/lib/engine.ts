@@ -1778,7 +1778,7 @@ const ALL_CATS: Cat[] = ["football", "hockey", "basketball", "tennis", "volleyba
 
 
 /** «Сенсация дня»: один сегодняшний прогноз, где модель сильнее всего расходится с линией.
- *  Только кф ≥ 1.7 (потом 1.5 как запасной уровень), шанс ≥ пола 65%, edge ≥ 3 п.п.;
+ *  Только кф ≥ 1.9, шанс ≥ пола 65%, edge ≥ 3 п.п.;
  *  берём максимальный edge, при равенстве — больший EV. Нет такого — честно null. */
 function pickSensational(events: Ev[], now: number): Ev | null {
   const cands = events.filter(
@@ -1792,7 +1792,7 @@ function pickSensational(events: Ev[], now: number): Ev | null {
       e.pred.p >= CONFIG.pFallback &&
       e.pred.edge != null,
   );
-  for (const minOdds of [1.7, 1.5]) {
+  for (const minOdds of [1.9]) {
     const pool = cands.filter((e) => e.pred!.odds! >= minOdds && e.pred!.edge! >= 0.03);
     if (pool.length)
       return [...pool].sort((a, b) => b.pred!.edge! - a.pred!.edge! || (b.pred!.ev ?? 0) - (a.pred!.ev ?? 0))[0];
