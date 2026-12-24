@@ -861,7 +861,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const [r, one] = [ev.ranks, (x?: (number | null)[]) => (x?.length && x.every((v) => v) ? Math.round(x.reduce<number>((t, v) => t + v!, 0) / x.length) : null)];
   let standing: Enrich["standing"] = null;
   const ref = ev.ref;
-  if (ref && (ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball")) {
+  if (ref && ev.cat !== "tennis") {
     const rows = await tableRowsFor(ev).catch(() => null);
     if (rows) {
       const hr = rows.find((x) => x.id === ref.h);
