@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 8,
+  rulesRev: 9,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -891,6 +891,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // рынком (no-vig ~75% на кэф 1.32) маскирует это. Главный прогноз должен
   // идти за фаворитом модели, а не против него.
   const mainCands = cands.filter((c) => {
+    // Футбол: коэффициенты ниже 1.2 не берём — ни букмекерские (они уже
+    // отсекаются по CONFIG.oddsMin), ни модельные (fair = 1/p при отсутствии линии).
+    if (ev.cat === "football" && (c.odds ?? c.fair) < 1.2) return false;
     if (ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5) return false;
     if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
       if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
