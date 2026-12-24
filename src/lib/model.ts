@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 2,
+  rulesRev: 3,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -849,11 +849,19 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   if (!cands.length) return null;
 
-  const pub = cands.filter((c) => c.published);
+  // ТМ 2.5 сетов в теннисе (матч закончится в два сета) — слишком рискованно
+  // для главного прогноза: на ITF аутсайдер регулярно выигрывает всухую.
+  // В «Рекомендациях» рынок остаётся, главным стать не может.
+  const mainCands = cands.filter(
+    (c) => !(ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5),
+  );
+  if (!mainCands.length) return null;
+
+  const pub = mainCands.filter((c) => c.published);
   const rankScore = (c: Pick) => c.p * 0.72 + clamp(c.ev ?? 0, -0.2, 0.25) * 0.9 + (c.odds ? 0.08 : 0);
   // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
   // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
-  const fair = cands.filter((c) => hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
+  const fair = mainCands.filter((c) => hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
   // Жёсткий пол 65%: ни одного кандидата не ниже него — прогноза нет.
   // Старый аварийный отбор из всех cands давал <65% и вредил статистике.
   if (!pub.length && !fair.length) return null;
