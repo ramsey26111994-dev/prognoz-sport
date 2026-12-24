@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import type { Snapshot } from "@/lib/types";
 import { DataProvider } from "./data";
@@ -55,6 +56,12 @@ function Header() {
 }
 
 export function Shell({ initial, children }: { initial: Snapshot; children: ReactNode }) {
+  const path = usePathname();
+  // Браузер восстанавливает горизонтальную прокрутку от прошлого (более широкого)
+  // состояния страницы — при смене раздела сбрасываем её в ноль.
+  useEffect(() => {
+    if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
+  }, [path]);
   return (
     <DataProvider initial={initial}>
       <Header />
