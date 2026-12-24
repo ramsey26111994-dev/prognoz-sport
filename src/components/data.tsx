@@ -34,6 +34,7 @@ const write = (k: string, v: unknown) => {
 
 const mskDay = (t: number) => Math.floor((t + 10_800_000) / 86_400_000);
 // Клиентская копия dayOf: после правок в engine.ts обязательно дублировать сюда.
+// Проверка деплоя после сброса build-rate-limit.
 export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
   // Дублирует серверный dayOf в engine.ts: держать обе копии в синхроне,
   // иначе просроченные матчи останутся на «Сегодня», а «Задержка» будет пустой.
