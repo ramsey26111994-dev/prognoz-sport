@@ -121,8 +121,8 @@ export function StatsPage() {
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-xl border border-line bg-panel2 p-2.5">
-            <div className="mb-1 flex items-center justify-between text-[12px]">
+          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2.5">
+            <div className="mb-1 flex min-w-0 items-center justify-between gap-2 text-[12px]">
               <b className="text-fg">Онлайн-динамика точности</b>
               <span className="text-[11px] text-mut2">
                 {s.chartRetro ? `последние ${s.chart.length} исходов · вкл. расчёт задним числом` : `последние ${s.chart.length} исходов`}
