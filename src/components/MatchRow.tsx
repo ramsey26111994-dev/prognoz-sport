@@ -7,6 +7,7 @@ import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { IconBookmark } from "./icons";
 import { useData } from "./data";
+import { warmEventDetails } from "./useEventDetails";
 import { Card, CatIcon, Flag, LiveDot, Logo } from "./ui";
 
 function TeamLine({
@@ -110,7 +111,14 @@ export const MatchRow = memo(function MatchRow({
         </div>
       )}
 
-      <Link href={`/match/${encodeURIComponent(ev.key)}`} prefetch={false} className="block px-3 py-3 hover:bg-white/[0.02]">
+      {/* prefetch={false} — массовый предзапрос забил бы внешние источники; прогреваем только по намерению (наведение/касание) */}
+      <Link
+        href={`/match/${encodeURIComponent(ev.key)}`}
+        prefetch={false}
+        onMouseEnter={() => warmEventDetails(ev.key)}
+        onTouchStart={() => warmEventDetails(ev.key)}
+        className="block px-3 py-3 hover:bg-white/[0.02]"
+      >
         <div className="grid grid-cols-[44px_minmax(0,1fr)_96px] items-start gap-x-2.5 sm:grid-cols-[54px_minmax(0,1fr)_208px] sm:grid-rows-[auto_1fr]">
           {/* Левая колонка: время и статус */}
           <div className="pt-1 text-[11.5px] leading-snug sm:row-span-2">

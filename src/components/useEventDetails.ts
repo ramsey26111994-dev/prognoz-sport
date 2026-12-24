@@ -16,13 +16,41 @@ function readCache(id: string): { etag: string | null; body: EventDetails | null
   }
 }
 
+const warmed = new Set<string>();
+
+/** Прогрев карточки по наведению: тянет /api/event/[id] в localStorage, чтобы клик открывал
+ *  уже готовую карточку. Один раз за сессию на событие; при 304 ничего не трогаем. */
+export function warmEventDetails(id: string) {
+  if (warmed.has(id)) return;
+  warmed.add(id);
+  const headers: Record<string, string> = {};
+  const { etag } = readCache(id);
+  if (etag) headers["If-None-Match"] = etag;
+  fetch(`/api/event/${encodeURIComponent(id)}`, { headers })
+    .then(async (r) => {
+      if (r.status !== 200) return;
+      const j = (await r.json()) as EventDetails;
+      try {
+        localStorage.setItem(`prognoz:event:${id}`, JSON.stringify({ etag: r.headers.get("etag"), body: j }));
+      } catch {
+        // хранилище переполнено — работаем без кэша
+      }
+    })
+    .catch(() => {});
+}
+
 /**
  * Карточка события: при повторном открытии сразу показывает кэш из localStorage,
  * опрашивает /api/event/[id] по статусу и с If-None-Match (при 304 состояние не трогаем).
  * Опрос ставится на паузу, когда вкладка скрыта, и форсится один раз при возврате.
  */
 export function useEventDetails(id: string, initial: EventDetails): EventDetails {
-  const [m, setM] = useState(initial);
+  // Повторное открытие / прогрев по наведению: сразу рендерим сохранённую карточку,
+  // а свежие данные догружает опрос ниже.
+  const [m, setM] = useState<EventDetails>(() => {
+    const cached = readCache(id).body;
+    return cached && cached.ev.key === id ? cached : initial;
+  });
   const etagRef = useRef<string | null>(null);
   const stateRef = useRef(initial.ev.state);
   stateRef.current = m.ev.state;
