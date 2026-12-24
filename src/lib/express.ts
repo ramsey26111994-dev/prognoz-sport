@@ -152,16 +152,17 @@ export function settleExpress(x: Express, find: (key: string) => { ev?: EvFull; 
   if (!changed) return null;
   const lost = legs.filter((l) => l.status === "lost");
   const waiting = legs.some((l) => l.status === "pending");
-  // Одно мимо, и экспресс не зашёл. Остальные события всё равно досчитываем, чтобы разбор был полным
-  const status: PickStatus = lost.length ? "lost" : waiting ? "pending" : legs.some((l) => l.status === "won") ? "won" : "void";
-  return { ...x, legs, status, settledAt: status === "pending" ? null : now, analysis: lost.length ? explain(lost, find) : undefined };
+  // Экспресс считаем закрытым только когда подсчитаны все три ноги: пока есть
+  // ожидающие, показываем «в игре» и индивидуальные исходы каждой ноги.
+  const status: PickStatus = waiting ? "pending" : lost.length ? "lost" : legs.some((l) => l.status === "won") ? "won" : "void";
+  return { ...x, legs, status, settledAt: status === "pending" ? null : now, analysis: !waiting && lost.length ? explain(lost, find) : undefined };
 }
 
-/** Проигравший экспресс с недосчитанными событиями: дополняем результаты, исход уже не изменится. */
+/** Экспресс, закрытый по старому правилу при ещё ожидающих ногах: досчитываем
+ *  остальные и возвращаем его в «в игре», пока все ноги не подсчитаны. */
 export function finishLegs(x: Express, find: (key: string) => { ev?: EvFull; pick?: Pick }, now: number): Express | null {
   if (x.status !== "lost" || !x.legs.some((l) => l.status === "pending")) return null;
-  const done = settleExpress({ ...x, status: "pending" }, find, now);
-  return done ? { ...done, status: "lost", settledAt: x.settledAt } : null;
+  return settleExpress({ ...x, status: "pending", settledAt: null }, find, now);
 }
 
 function explain(lost: ExpressLeg[], find: (key: string) => { ev?: EvFull; pick?: Pick }): Express["analysis"] {
