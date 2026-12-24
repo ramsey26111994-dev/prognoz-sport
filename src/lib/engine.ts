@@ -278,13 +278,20 @@ type PredRow = typeof predictions.$inferSelect;
 
 /** Ранг состояния события: pre < in < post/off. Состояние никогда не откатывается. */
 const stateRank = (s: EvFull["state"]) => (s === "in" ? 1 : s === "pre" ? 0 : 2);
+/** Суммарный счёт: голы/очки/результат никогда не уменьшаются — счёт не откатывается. */
+const scoreTotal = (e: EvFull) => (e.hs ?? -1) + (e.as ?? -1);
 
 function applyRows(evs: EventRow[], preds: PredRow[]) {
   for (const r of evs) {
     const cleanEv = sanitizeEv(r.payload as EvFull);
-    // Чужая запись из БД может быть старше локального лайва: не откатываем состояние
+    // Чужая запись из БД может быть старше локального лайва: не откатываем
+    // состояние и счёт (внутри одного состояния «in» старый 1:0 не должен
+    // затирать свежий 2:0 с другого экземпляра).
     const existing = S.events.get(r.key);
-    const stale = Boolean(existing) && stateRank(existing!.state) > stateRank(cleanEv.state);
+    const stale =
+      Boolean(existing) &&
+      (stateRank(existing!.state) > stateRank(cleanEv.state) ||
+        (stateRank(existing!.state) === stateRank(cleanEv.state) && scoreTotal(existing!) > scoreTotal(cleanEv)));
     const evForDetail = stale ? existing! : cleanEv;
     if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
@@ -1519,7 +1526,11 @@ async function flush() {
           },
           // Состояние в БД никогда не откатывается: устаревший «pre» с другого
           // экземпляра не должен затирать уже записанный лайв/финиш
-          setWhere: sql`(case excluded.payload->>'state' when 'in' then 1 when 'pre' then 0 else 2 end) >= (case ${eventsCache.payload}->>'state' when 'in' then 1 when 'pre' then 0 else 2 end)`,
+          // Состояние и счёт в БД никогда не откатываются: устаревший «pre» с другого
+          // экземпляра не должен затирать уже записанный лайв/финиш, а внутри
+          // одного состояния старый счёт (1:0) — свежий (2:0).
+          setWhere: sql`(case excluded.payload->>'state' when 'in' then 1 when 'pre' then 0 else 2 end) >= (case ${eventsCache.payload}->>'state' when 'in' then 1 when 'pre' then 0 else 2 end)
+            and (coalesce((excluded.payload->>'hs')::int, -1) + coalesce((excluded.payload->>'as')::int, -1)) >= (coalesce((${eventsCache.payload}->>'hs')::int, -1) + coalesce((${eventsCache.payload}->>'as')::int, -1))`,
         });
   } catch (e) {
     // Оставляем ключи в dirty: повторим сохранение, когда БД вернётся
@@ -1886,6 +1897,13 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
     }
   }
   if (!ev) return null;
+
+  if (ev.state === "in") {
+    // Страница матча сама подтягивает свежий счёт: иначе холодный экземпляр
+    // показывает состояние из БД, которое мог не обновить фоновый проход.
+    await Promise.race([refreshLive().catch(() => {}), sleep(8_000)]);
+    ev = S.events.get(key) ?? ev;
+  }
 
   let d = S.detail.get(key) ?? null;
   let ready = fresh(ev, d ?? undefined);
