@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 4,
+  rulesRev: 5,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -859,9 +859,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // ТМ 2.5 сетов в теннисе (матч закончится в два сета) — слишком рискованно
   // для главного прогноза: на ITF аутсайдер регулярно выигрывает всухую.
   // В «Рекомендациях» рынок остаётся, главным стать не может.
-  const mainCands = cands.filter(
-    (c) => !(ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5),
-  );
+  // Фора +1.5 сетов для слабой стороны — то же: если по статистике соперник
+  // выигрывает ≥65%, «+1.5» аутсайдера — ставка против счёта 2:0, а смесь с
+  // рынком (no-vig ~75% на кэф 1.32) маскирует это. Главный прогноз должен
+  // идти за фаворитом модели, а не против него.
+  const mainCands = cands.filter((c) => {
+    if (ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5) return false;
+    if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
+      if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
+    }
+    return true;
+  });
   if (!mainCands.length) return null;
 
   const pub = mainCands.filter((c) => c.published);
