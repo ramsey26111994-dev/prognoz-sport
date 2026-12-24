@@ -695,7 +695,16 @@ export async function fetchTable(ev: EvFull): Promise<TableRow[]> {
   }
   const has = (g: TableRow[], t: string) => g.some((r) => r.id === t);
   const { h, a } = ev.ref!;
-  return groups.find((g) => has(g, h) && has(g, a)) ?? groups.find((g) => has(g, h) || has(g, a)) ?? [];
+  const both = groups.find((g) => has(g, h) && has(g, a));
+  if (both) return both;
+  // Разные конференции/группы: карточка соперника пропадала. Собираем обе группы.
+  const hg = groups.find((g) => has(g, h));
+  const ag = groups.find((g) => has(g, a));
+  if (hg && ag) {
+    const seen = new Set<string>();
+    return [...hg, ...ag].filter((r) => r.id && !seen.has(r.id) && seen.add(r.id));
+  }
+  return hg ?? ag ?? [];
 }
 
 export async function fetchStats(ev: EvFull) {
