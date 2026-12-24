@@ -422,12 +422,17 @@ export interface LearnedWeights {
   restWeight: number;
   sosGuard: number;
   trainedCount: number;
+  /** Доп. требуемый edge (доля) по ключу «вид спорта:рынок»: растёт, когда модель
+   *  систематически завышает шансы именно этого вида ставок (промахи завышали обещание). */
+  edgeBumpByKey: Record<string, number>;
 }
 
 export interface ModelState {
   thr: Record<Market, number>;
   statWeight: number;
   recent: Record<Market, number[]>;
+  /** Скользящая история исходов по ключу «вид спорта:рынок» для правила edgeBump. */
+  keyRecent: Record<string, { p: number; won: boolean }[]>;
   streak: number;
   platt: Record<string, PlattParams>;
   learned: LearnedWeights;
