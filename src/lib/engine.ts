@@ -2098,8 +2098,11 @@ function buildStats(now: number): StatsView {
   }
   notableRest.sort((a, b) => Math.abs(b.shiftPp) - Math.abs(a.shiftPp));
 
-  const chartRetro = settled.length < 5;
-  const src = (chartRetro ? retro : settled).slice(-39);
+  // Достартовых завершённых мало (большинство анализируется в лайве/после
+  // финиша — retro), поэтому при settled < 20 график строим по всем исходам:
+  // иначе линия «висела» на 3–5 точках, хотя истории 700+ матчей.
+  const chartRetro = settled.length < 20;
+  const src = (chartRetro ? [...settled, ...retro].sort(byTime) : settled).slice(-39);
   const chart = src
     .map((r, i) => {
       // Скользящее окно из 10 матчей: на пяти линия прыгает от каждого результата
