@@ -1966,6 +1966,13 @@ function view(e: EvFull, full = false): Ev {
   const { ref: _r, reg: _g, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
   delete rest.jb;
+  // Как в merge(): счёт уже есть и старт прошёл — это лайв, даже если
+  // экземпляр ещё не подтянул новое состояние из фида. Иначе карточка
+  // показывает VS и «до матча» у матча, который уже идёт.
+  if (rest.state === "pre" && rest.hs != null && rest.as != null && Date.now() > rest.ts + 5 * 60_000) {
+    rest.state = "in";
+    rest.status = rest.status || "Идёт";
+  }
   if (rest.ranks) rest.ranks = { ...rest.ranks, img: undefined };
   const p = S.preds.get(e.key);
   const en = S.enrich.get(e.key);
