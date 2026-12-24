@@ -2160,7 +2160,7 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
       missingNotes,
     };
 
-    S.snap = { at: now, full: { now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now), sensational: pickSensational(events, now) } };
+    S.snap = { at: now, full: { buildId: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev", now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now), sensational: pickSensational(events, now) } };
   }
 
   const { full } = S.snap;

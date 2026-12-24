@@ -672,6 +672,8 @@ export interface Config {
 export type Counts = Record<Day, Record<string, number>>;
 
 export interface Snapshot {
+  /** Сборка сервера (VERCEL_GIT_COMMIT_SHA): клиент перезагружается при смене, чтобы не жить на старом бандле */
+  buildId?: string;
   now: number;
   syncedAt: number;
   esportsAt: number;
