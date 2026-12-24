@@ -21,6 +21,9 @@ import { clamp } from "./http";
 /** Единственный источник базовых параметров модели: страница «Статистика» читает их напрямую. */
 export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
+  /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
+   *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
+  rulesRev: 2,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -890,6 +893,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const modelTitle = MODEL_BY_CAT[ev.cat];
   best.modelName = modelTitle;
   best.modelVer = CONFIG.modelVersion;
+  best.rulesRev = CONFIG.rulesRev;
   best.fixedAt = Date.now();
 
   const details: FactorItem[] = [

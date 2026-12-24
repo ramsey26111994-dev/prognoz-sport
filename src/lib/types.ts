@@ -87,6 +87,8 @@ export interface Pick {
   verdict?: string;
   modelName?: string;
   modelVer?: string;
+  /** Ревизия правил отбора, с которыми посчитан прогноз */
+  rulesRev?: number;
   fixedAt?: number;
   /** Рекомендации и оценка рынков по матчу */
   recs?: {
@@ -624,6 +626,7 @@ export interface Config {
   pFallback: number;
   quoteSpread: number;
   modelVersion: string;
+  rulesRev: number;
   statWeight: number;
   statWeightMin: number;
   statWeightMax: number;
