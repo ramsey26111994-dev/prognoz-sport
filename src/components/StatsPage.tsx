@@ -386,6 +386,12 @@ export function StatsPage() {
               c="text-ok"
             />
           </div>
+          {metrics.clvToday != null && (
+            <p className="tnum mt-2 text-[12px] text-mut">
+              Ср. CLV сегодня: <b className={metrics.clvToday >= 0 ? "text-ok" : "text-bad"}>{metrics.clvToday >= 0 ? "+" : ""}{metrics.clvToday}%</b>
+              {metrics.clvToday >= 0 ? " — заходим раньше рынка" : " — рынок уходит от нас"}
+            </p>
+          )}
 
           <div className="mt-2.5 text-[12px] font-semibold">Точность по диапазонам коэффициентов</div>
           <div className="mt-1.5 space-y-1.5">
@@ -401,6 +407,31 @@ export function StatsPage() {
               </div>
             ))}
           </div>
+
+          <div className="mt-3 text-[12px] font-semibold">Калибровка: обещанный шанс → фактическая проходимость</div>
+          <div className="mt-1.5 space-y-1.5">
+            {s.calibration.map((b) => (
+              <div key={b.range} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[12px]">
+                <b className="w-[62px] shrink-0">{b.range}</b>
+                <span className="w-[92px] shrink-0 text-mut2">
+                  обещал {b.promised != null ? `${b.promised}%` : "—"}
+                </span>
+                <Bar won={b.won} n={b.n} />
+                <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
+                <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
+                <span
+                  className={`w-[104px] shrink-0 text-right text-[11px] font-semibold ${
+                    b.verdict === "honest" ? "text-ok" : b.verdict === "few" ? "text-mut2" : "text-bad"
+                  }`}
+                >
+                  {b.verdict === "honest" ? "честно" : b.verdict === "over" ? "завышает" : b.verdict === "under" ? "занижает" : "мало данных"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-mut2">
+            Если бакет «завышает», калибровка (Platt) снижает шансы таких прогнозов в будущих расчётах; если «занижает» — наоборот.
+          </p>
         </Block>
 
         {/* ПОРОГИ И РЫНКИ */}
