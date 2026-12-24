@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "fs";
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import { adjustments, eventSnapshots, eventsCache, expresses, meta, predictions } from "@/db/schema";
 import type {
@@ -18,6 +18,7 @@ import type {
   Injury,
   Leader,
   Lineup,
+  LineUnit,
   Market,
   ModelState,
   Odds,
@@ -262,7 +263,11 @@ async function ensureSchema() {
   `);
 }
 
-type EventRow = typeof eventsCache.$inferSelect;
+// restore() не качает колонку detail: тяжёлые карточки пересобираются лениво
+// через loadDetail, а не таскаются при каждом холодном старте.
+type EventRow = Omit<typeof eventsCache.$inferSelect, "detail" | "updatedAt"> & {
+  detail?: typeof eventsCache.$inferSelect["detail"];
+};
 type PredRow = typeof predictions.$inferSelect;
 
 function applyRows(evs: EventRow[], preds: PredRow[]) {
@@ -320,14 +325,16 @@ async function pullChangesInner() {
   const keys = evs.map((e) => e.key);
   const [preds, adj, m, exp] = await Promise.all([
     keys.length ? db.select().from(predictions).where(inArray(predictions.eventKey, keys)) : Promise.resolve([] as PredRow[]),
-    db.select().from(adjustments),
+    db.select().from(adjustments).where(gt(adjustments.createdAt, since)),
     db.select().from(meta).where(inArray(meta.key, ["model_v6", "sync"])),
     db.select().from(expresses).where(gt(expresses.updatedAt, since)),
   ]);
   for (const x of exp) S.express.set(x.id, x.payload as Express);
   // Ещё не сохранённые собственные изменения не затираем
   applyRows(evs.filter((e) => !S.dirty.has(e.key)), preds);
-  S.adj = adj;
+  // Adjustments — журнал: подтягиваем только новые, а не всю таблицу каждые 25 с
+  const adjIds = new Set(S.adj.map((a) => a.id));
+  for (const a of adj) if (!adjIds.has(a.id)) S.adj.push(a);
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
   const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
   if (sync) applySync(sync);
@@ -359,14 +366,66 @@ async function restore() {
     }
     return;
   }
-  const [evs, preds, adj, m, exp] = await Promise.all([
-    db.select().from(eventsCache).where(gt(eventsCache.commence, new Date(Date.now() - 8 * DAY))),
-    db.select().from(predictions),
-    db.select().from(adjustments),
+  const since = new Date(Date.now() - 8 * DAY);
+  const [evs, preds, adj, m, exp, oldPreds] = await Promise.all([
+    db
+      .select({ key: eventsCache.key, commence: eventsCache.commence, payload: eventsCache.payload, enrich: eventsCache.enrich })
+      .from(eventsCache)
+      .where(gt(eventsCache.commence, since)),
+    db.select().from(predictions).where(gt(predictions.commence, since)),
+    db.select().from(adjustments).orderBy(desc(adjustments.createdAt)).limit(20),
     db.select().from(meta),
     db.select().from(expresses),
+    // Старые прогнозы нужны только для накопительной статистики: качаем тонкую
+    // проекцию без тяжёлого pick JSONB (recs, факторы, superseded). Остальные
+    // поля pick (label, sel, edge, ev, firstOdds…) сохранены для buildStats.
+    db
+      .select({
+        eventKey: predictions.eventKey, kind: predictions.kind, cat: predictions.cat, sport: predictions.sport,
+        league: predictions.league, home: predictions.home, away: predictions.away,
+        homeLogo: predictions.homeLogo, awayLogo: predictions.awayLogo, commence: predictions.commence,
+        market: predictions.market, probability: predictions.probability, odds: predictions.odds,
+        closeOdds: predictions.closeOdds, published: predictions.published, retro: predictions.retro,
+        status: predictions.status, scoreHome: predictions.scoreHome, scoreAway: predictions.scoreAway,
+        settledAt: predictions.settledAt, createdAt: predictions.createdAt,
+        pickSel: sql<string>`${predictions.pick} ->> 'sel'`,
+        pickLabel: sql<string>`${predictions.pick} ->> 'label'`,
+        pickLine: sql<number | null>`(${predictions.pick} ->> 'line')::double precision`,
+        pickUnit: sql<string | null>`${predictions.pick} ->> 'unit'`,
+        pickP: sql<number>`(${predictions.pick} ->> 'p')::double precision`,
+        pickPStat: sql<number | null>`(${predictions.pick} ->> 'pStat')::double precision`,
+        pickNoVigP: sql<number | null>`(${predictions.pick} ->> 'noVigP')::double precision`,
+        pickOdds: sql<number | null>`(${predictions.pick} ->> 'odds')::double precision`,
+        pickOpenOdds: sql<number | null>`(${predictions.pick} ->> 'openOdds')::double precision`,
+        pickFirstOdds: sql<number | null>`(${predictions.pick} ->> 'firstOdds')::double precision`,
+        pickBook: sql<string | null>`${predictions.pick} ->> 'book'`,
+        pickFair: sql<number>`(${predictions.pick} ->> 'fair')::double precision`,
+        pickEdge: sql<number | null>`(${predictions.pick} ->> 'edge')::double precision`,
+        pickEv: sql<number | null>`(${predictions.pick} ->> 'ev')::double precision`,
+        pickScore: sql`${predictions.pick} -> 'score'`,
+      })
+      .from(predictions)
+      .where(lt(predictions.commence, since)),
   ]);
   applyRows(evs, preds);
+  for (const o of oldPreds) {
+    S.preds.set(o.eventKey, {
+      eventKey: o.eventKey, kind: o.kind, cat: o.cat, sport: o.sport, league: o.league,
+      home: o.home, away: o.away, homeLogo: o.homeLogo, awayLogo: o.awayLogo,
+      commence: o.commence, market: o.market as Market, probability: o.probability,
+      odds: o.odds, closeOdds: o.closeOdds, published: o.published, retro: o.retro,
+      status: o.status as PickStatus, scoreHome: o.scoreHome, scoreAway: o.scoreAway,
+      settledAt: o.settledAt, createdAt: o.createdAt,
+      pick: {
+        market: o.market as Market, sel: o.pickSel, label: o.pickLabel, line: o.pickLine,
+        unit: (o.pickUnit as LineUnit | null) ?? null, p: o.pickP, pStat: o.pickPStat,
+        noVigP: o.pickNoVigP, odds: o.pickOdds, openOdds: o.pickOpenOdds, firstOdds: o.pickFirstOdds,
+        book: o.pickBook, fair: o.pickFair, edge: o.pickEdge, ev: o.pickEv,
+        published: o.published, score: (o.pickScore as [number, number] | null) ?? null,
+        factors: [], why: "", pMarket: o.pickNoVigP,
+      },
+    });
+  }
   for (const x of exp) S.express.set(x.id, x.payload as Express);
   S.adj = adj;
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
