@@ -7,8 +7,9 @@ import { fmtLong, fmtTime, pct, plural } from "@/lib/format";
 import { ExpressBlock } from "./Express";
 import { dayOf, useData } from "./data";
 import { MatchRow } from "./MatchRow";
+import { warmEventDetails } from "./useEventDetails";
 import { IconGamepad, IconGrid, IconRefresh } from "./icons";
-import { Card, CatIcon, LiveDot } from "./ui";
+import { Card, CatIcon, LiveDot, Logo } from "./ui";
 
 const DAYS: [Day, string][] = [
   ["today", "Сегодня"],
@@ -125,6 +126,74 @@ function HighlightLegend() {
   );
 }
 
+
+/** «Сенсация дня»: одно событие, где модель сильнее всего расходится с коэффициентом. */
+function SensationalCard({ ev }: { ev: Ev }) {
+  const p = ev.pred!;
+  const marketP = p.noVigP ?? (p.odds ? 1 / p.odds : null);
+  const gap = marketP != null ? Math.round((p.p - marketP) * 100) : null;
+  return (
+    <Link
+      href={`/match/${encodeURIComponent(ev.key)}`}
+      prefetch={false}
+      onMouseEnter={() => warmEventDetails(ev.key)}
+      onTouchStart={() => warmEventDetails(ev.key)}
+      className="relative mb-3 block overflow-hidden rounded-2xl border border-gold/50 bg-gradient-to-br from-gold/20 via-panel to-bad/10 p-3 shadow-[0_0_24px_rgba(245,165,36,0.12)] hover:border-gold/70"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-md bg-gold px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-ink">
+          💥 Сенсация дня
+        </span>
+        <span className="text-[11.5px] font-semibold text-mut">
+          {ev.league} · {fmtTime(ev.ts)} МСК
+        </span>
+        <span className="tnum ml-auto text-[11px] text-mut2">самое выгодное пари сегодня</span>
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-2.5">
+        <Logo src={ev.homeLogo} abbr={ev.home} size={30} />
+        <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold leading-tight">{ev.home}</span>
+        <span className="text-[13px] font-bold text-mut2">—</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[15px] font-extrabold leading-tight">{ev.away}</span>
+        <Logo src={ev.awayLogo} abbr={ev.away} size={30} />
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-xl bg-ink/40 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-bold text-fg">
+            <span className="text-gold">★</span> {p.label}
+          </div>
+          <div className="tnum mt-0.5 text-[11.5px] text-mut">
+            {marketP != null
+              ? `модель ${pct(p.p)} · рынок ${pct(marketP)}`
+              : `модель ${pct(p.p)}`}
+            {gap != null && gap >= 3 ? ` · расхождение +${gap} п.п.` : ""}
+            {p.score ? ` · счёт ${p.score.join(":")}` : ""}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="tnum text-[22px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</div>
+          <div className="mt-0.5 text-[10.5px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</div>
+        </div>
+        <div className="flex gap-3 text-[11.5px]">
+          {p.edge != null && (
+            <span className="text-mut">
+              edge <b className="text-ok">+{(p.edge * 100).toFixed(1).replace(".", ",")}%</b>
+            </span>
+          )}
+          {p.ev != null && (
+            <span className="text-mut">
+              EV <b className="text-ok">+{(p.ev * 100).toFixed(1).replace(".", ",")}%</b>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-2 text-right text-[12px] font-semibold text-gold">Открыть событие →</div>
+    </Link>
+  );
+}
+
 export function Feed({ kind }: { kind: "sport" | "esport" }) {
   const { snap, busy, refresh } = useData();
   const sport = kind === "sport";
@@ -185,11 +254,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
       <HighlightLegend />
 
-      {snap.quota.updatedToday > 0 && (
-        <div className="mb-3 rounded-xl border border-gold/35 bg-gold/10 px-3 py-2 text-[12px] font-medium leading-snug text-fg/90">
-          ⚠ Сегодня обновлено {snap.quota.updatedToday} {plural(snap.quota.updatedToday, "прогноз", "прогноза", "прогнозов")} из-за травм и движения линии — старые версии сохранены в карточках матчей.
-        </div>
-      )}
+      {day === "today" && snap.sensational ? <SensationalCard ev={snap.sensational} /> : null}
 
       <div role="group" aria-label="Период" className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">
         {DAYS.map(([d, t]) => (

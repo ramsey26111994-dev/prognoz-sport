@@ -1776,6 +1776,30 @@ export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
 const emptyCounts = (): Counts => ({ today: {}, tomorrow: {}, live: {}, past: {} });
 const ALL_CATS: Cat[] = ["football", "hockey", "basketball", "tennis", "volleyball", "esports"];
 
+
+/** «Сенсация дня»: один сегодняшний прогноз, где модель сильнее всего расходится с линией.
+ *  Только кф ≥ 1.7 (потом 1.5 как запасной уровень), шанс ≥ пола 65%, edge ≥ 3 п.п.;
+ *  берём максимальный edge, при равенстве — больший EV. Нет такого — честно null. */
+function pickSensational(events: Ev[], now: number): Ev | null {
+  const cands = events.filter(
+    (e) =>
+      e.kind === "sport" &&
+      e.state === "pre" &&
+      dayOf(e, now) === "today" &&
+      e.pred?.status === "pending" &&
+      !e.pred.retro &&
+      e.pred.odds != null &&
+      e.pred.p >= CONFIG.pFallback &&
+      e.pred.edge != null,
+  );
+  for (const minOdds of [1.7, 1.5]) {
+    const pool = cands.filter((e) => e.pred!.odds! >= minOdds && e.pred!.edge! >= 0.03);
+    if (pool.length)
+      return [...pool].sort((a, b) => b.pred!.edge! - a.pred!.edge! || (b.pred!.ev ?? 0) - (a.pred!.ev ?? 0))[0];
+  }
+  return null;
+}
+
 export async function getSnapshot(partial = false): Promise<Snapshot> {
   await boot();
   await pullChanges().catch((e) => log("подгрузка:", String(e).slice(0, 200)));
@@ -1855,10 +1879,6 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
       missingNotes.push(`Завтра сформировано ${tomorrowPreds} из ${QUOTA_TARGET} прогнозов (доступно ${tomorrowEvents} матчей)`);
     for (const f of S.failedFeeds) missingNotes.push(`Не отдал данные: ${f}`);
 
-    const todayMsk = mskDay(now);
-    const updatedToday = [...S.preds.values()].filter(
-      (r) => !r.retro && r.pick.superseded?.some((x) => mskDay(x.at) === todayMsk),
-    ).length;
     const quota: QuotaReport = {
       target: QUOTA_TARGET,
       todayEvents,
@@ -1873,10 +1893,9 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
       noDataCount,
       expandedWindow: expandTomorrow,
       missingNotes,
-      updatedToday,
     };
 
-    S.snap = { at: now, full: { now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now) } };
+    S.snap = { at: now, full: { now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now), sensational: pickSensational(events, now) } };
   }
 
   const { full } = S.snap;

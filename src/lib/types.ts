@@ -560,8 +560,6 @@ export interface QuotaReport {
   noDataCount: number;
   expandedWindow: boolean;
   missingNotes: string[];
-  /** Сколько прогнозов пересчитано сегодня из-за травм/движения линии */
-  updatedToday: number;
 }
 
 export interface CalibrationBucket {
@@ -659,4 +657,6 @@ export interface Snapshot {
   partial?: boolean;
   express: Express[];
   stats: StatsView;
+  /** «Сенсация дня»: один прогноз, где модель сильнее всего расходится с коэффициентом */
+  sensational: Ev | null;
 }
