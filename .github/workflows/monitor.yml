@@ -38,6 +38,8 @@ jobs:
               st = s.get("stats") or {}
               snap = {
                   "events": len(s.get("events") or []),
+                  "delayedCount": (s.get("counts", {}).get("sport", {}).get("delayed", {}) or {}).get("all"),
+                  "stalePre": sum(1 for e in (s.get("events") or []) if e.get("state") == "pre" and s.get("now") and s["now"] - e.get("ts", 0) > 45 * 60_000),
                   "todayEvents": s.get("quota", {}).get("todayEvents"),
                   "todayPreds": s.get("quota", {}).get("todayPreds"),
                   "tomorrowEvents": s.get("quota", {}).get("tomorrowEvents"),
