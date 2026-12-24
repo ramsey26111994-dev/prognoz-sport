@@ -1,4 +1,4 @@
-import type { Cat, EvFull, Injury, Leader, Lineup, Odds, Player, SourceTag, TeamColors } from "./types";
+import type { Cat, EvFull, Injury, Leader, Lineup, Odds, Player, SourceTag, TableRow, TeamColors } from "./types";
 import { countryFlagUrl, getJson, getText, norm, teamPalette } from "./http";
 
 /**
@@ -492,6 +492,48 @@ interface RankEntry {
   points: number;
   lastName: string;
   full: string;
+}
+
+/** Запасной источник турнирной таблицы: ESPN Standings API (НБА, НХЛ, NCAA, WNBA,
+ *  АПЛ, Ла Лига, Серия А, Бундеслига, Лига 1, ЛЧ/ЛЕ). Карточки команд привязываем
+ *  к Flashscore-id по имени, чтобы StandingsSection их находила. */
+export async function fetchStandingsEspn(ev: EvFull): Promise<TableRow[] | null> {
+  const slug = espnSlugFor(ev);
+  if (!slug) return null;
+  const d = await cached(`espn-st-${slug}`, 3600e3, () =>
+    getJson<any>(`${ESPN}${slug}/standings`, { timeout: 12000, retries: 0 }),
+  ).catch(() => null);
+  if (!d?.groups) return null;
+  const entries: any[] = [];
+  for (const g of d.groups) for (const e of g.standings?.entries ?? []) entries.push(e);
+  if (!entries.length) return null;
+  const stat = (e: any, ...names: string[]) => {
+    const s = (e.stats ?? []).find((x: any) => names.includes(x.name));
+    return s ? Number(s.value) || 0 : 0;
+  };
+  const rows: TableRow[] = entries.map((e: any) => ({
+    pos: Number(e.rankDisplay) || 0,
+    team: e.team?.displayName ?? "",
+    id: String(e.team?.id ?? ""),
+    logo: e.team?.logo ?? null,
+    played: stat(e, "gamesPlayed"),
+    w: stat(e, "wins"),
+    d: stat(e, "ties", "draws"),
+    l: stat(e, "losses"),
+    goals: `${stat(e, "pointDifferential") >= 0 ? "+" : ""}${stat(e, "pointDifferential")}`,
+    pts: stat(e, "points"),
+  }));
+  if (ev.ref) {
+    const match = (want: string) => {
+      const n = norm(want);
+      return rows.find((r) => norm(r.team) === n) ?? rows.find((r) => norm(r.team).includes(n) || n.includes(norm(r.team)));
+    };
+    const h = match(ev.home);
+    if (h) h.id = ev.ref.h;
+    const a = match(ev.away);
+    if (a) a.id = ev.ref.a;
+  }
+  return rows;
 }
 
 export async function fetchTennisRanks(ev: EvFull): Promise<{
