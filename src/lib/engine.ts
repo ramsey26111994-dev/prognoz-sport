@@ -478,14 +478,19 @@ async function claimPass(every: number, hold = 0): Promise<boolean> {
 /** Один ограниченный по времени проход конвейера для Vercel/Netlify: счёт, расписание, киберспорт, анализ матчей. */
 /** После обновления модели ещё не начавшиеся матчи пересчитываем сразу по собранным данным, не дожидаясь их очереди. */
 async function repickOutdated(deadline: number) {
-  const list = [...S.preds.values()].filter((r) => r.status === "pending" && r.pick.modelVer !== CONFIG.modelVersion && +r.commence > Date.now());
+  // Пересчёт всех ожидающих прогнозов, посчитанных до смены версии или
+  // ревизии правил: старые дыры (котировка вместо статистики, тоталы сетов
+  // по рынку) должны исчезнуть, а не жить до старта матча.
+  const list = [...S.preds.values()].filter(
+    (r) => r.status === "pending" && +r.commence > Date.now() && (r.pick.modelVer !== CONFIG.modelVersion || (r.pick.rulesRev ?? 0) < CONFIG.rulesRev),
+  );
   let i = 0;
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       while (i < list.length && Date.now() < deadline) {
         const key = list[i++].eventKey;
         const [ev, en] = [S.events.get(key), S.enrich.get(key)];
-        if (ev && en) await applyPick(ev, en).catch((e) => log("пересчёт:", String(e).slice(0, 120)));
+        if (ev && en) await applyPick(ev, en, undefined, true).catch((e) => log("пересчёт:", String(e).slice(0, 120)));
       }
     }),
   );
@@ -1058,7 +1063,7 @@ function keepSuperseded(old: Pick, next: Pick, same: boolean, prevEn?: Enrich | 
   ].slice(0, 3);
 }
 
-async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null) {
+async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDrop = false) {
   const now = Date.now();
   const old = S.preds.get(ev.key);
   const pre = ev.state === "pre" && ev.ts > now;
@@ -1066,7 +1071,17 @@ async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null) {
   if (old && old.status !== "pending") return;
 
   const pick = predict(ev, en, S.model);
-  if (!pick) return;
+  if (!pick) {
+    // При пересчёте по новым правилам отсечённый прогноз убираем, а не
+    // оставляем старый «перетянутый» до старта матча.
+    if (allowDrop && old && old.status === "pending") {
+      S.preds.delete(ev.key);
+      if (hasDb)
+        await db.delete(predictions).where(and(eq(predictions.eventKey, ev.key), eq(predictions.status, "pending"))).catch(() => {});
+      touch();
+    }
+    return;
+  }
   if (old?.pick?.openOdds && !pick.openOdds) pick.openOdds = old.pick.openOdds;
   if (!pick.openOdds && pick.odds) pick.openOdds = pick.odds;
   const same = old && old.pick.market === pick.market && old.pick.sel === pick.sel && old.pick.line === pick.line && (old.pick.unit ?? null) === (pick.unit ?? null);

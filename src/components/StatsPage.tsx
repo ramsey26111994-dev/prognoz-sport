@@ -63,6 +63,7 @@ export function StatsPage() {
   const n = s.won + s.lost;
   const ex = s.express;
   const [allEx, setAllEx] = useState(false);
+  const [missShown, setMissShown] = useState(6);
   const profit = bank.now - bank.start;
   const sports = n >= 5 ? s.bySport : retro.bySport;
 
@@ -502,8 +503,9 @@ export function StatsPage() {
         </div>
 
         {s.misses.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {s.misses.map((x) => (
+            {s.misses.slice(0, missShown).map((x) => (
               <Card key={x.key} className="p-3">
                 <Link href={`/match/${encodeURIComponent(x.key)}`} prefetch={false} className="block">
                   <div className="flex items-center gap-2">
@@ -527,6 +529,15 @@ export function StatsPage() {
               </Card>
             ))}
           </div>
+          {s.misses.length > missShown && (
+            <button
+              onClick={() => setMissShown((v) => v + 6)}
+              className="mt-2 w-full rounded-xl border border-line bg-panel2 px-3 py-2 text-[12px] font-semibold text-fg hover:border-line2"
+            >
+              Показать ещё 6 из архива ({s.misses.length - missShown} осталось)
+            </button>
+          )}
+          </>
         ) : (
           <Card className="p-4 text-[12.5px] text-mut">
             Промахов по текущему пулу пока нет. После первого незахода здесь появятся причина и то, что изменилось в модели.
