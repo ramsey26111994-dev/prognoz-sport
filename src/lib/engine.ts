@@ -274,10 +274,18 @@ type EventRow = Omit<typeof eventsCache.$inferSelect, "detail" | "updatedAt"> & 
 };
 type PredRow = typeof predictions.$inferSelect;
 
+
+/** Ранг состояния события: pre < in < post/off. Состояние никогда не откатывается. */
+const stateRank = (s: EvFull["state"]) => (s === "in" ? 1 : s === "pre" ? 0 : 2);
+
 function applyRows(evs: EventRow[], preds: PredRow[]) {
   for (const r of evs) {
     const cleanEv = sanitizeEv(r.payload as EvFull);
-    S.events.set(r.key, cleanEv);
+    // Чужая запись из БД может быть старше локального лайва: не откатываем состояние
+    const existing = S.events.get(r.key);
+    const stale = Boolean(existing) && stateRank(existing!.state) > stateRank(cleanEv.state);
+    const evForDetail = stale ? existing! : cleanEv;
+    if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
     if (cleanEn) S.enrich.set(r.key, cleanEn);
     if (r.detail) {
@@ -285,7 +293,7 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
       // Пересобираем недостающие поля detail (rest, chains, sanitizeEnrich), чтобы старые записи никогда не вызывали ошибок
       if (rawDet.rest && Array.isArray(rawDet.recommendations) && rawDet.colors) {
         S.detail.set(r.key, {
-          ...baseDetail(cleanEv, cleanEn),
+          ...baseDetail(evForDetail, cleanEn),
           ...rawDet,
           enrich: cleanEn,
         });
@@ -669,6 +677,13 @@ function merge(list: EvFull[]) {
       e.line ??= old.line;
       e.ranks ??= old.ranks;
       tennisFaces(e);
+      // Флаг фида запаздывает, но счёт уже есть и старт прошёл — это лайв
+      if (e.state === "pre" && e.hs != null && e.as != null && Date.now() > e.ts + 5 * 60_000) {
+        e.state = "in";
+        e.status = e.status || "Идёт";
+      }
+      // Состояние никогда не откатывается: устаревший «pre» не стирает лайв
+      if (stateRank(e.state) < stateRank(old.state)) continue;
       // Фиксируем точный момент завершения матча в онлайне для вывода сверху вниз в «Прошедших»
       if (e.state === "post") {
         const recentLiveFinish = old.state !== "post" && Date.now() - e.ts < 5 * HOUR;
