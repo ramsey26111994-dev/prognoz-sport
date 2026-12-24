@@ -104,6 +104,7 @@ export const freshLearned = (): LearnedWeights => ({
   trainedCount: 0,
   edgeBumpByKey: {},
   edgeBumpByLeague: {},
+  edgeBumpLeagueMeta: {},
 });
 
 export const freshModel = (): ModelState => ({
@@ -1349,6 +1350,8 @@ export function learnFromOutcome(
       else if (lactual >= lpromised - 0.03 && lcur > 0) lnext = Math.max(0, round4(lcur - 0.01));
       if (lnext !== lcur) {
         lw.edgeBumpByLeague[lkey] = lnext;
+        lw.edgeBumpLeagueMeta ??= {};
+        lw.edgeBumpLeagueMeta[lkey] = { label: leagueLabel ?? leagueKey, at: Date.now() };
         out.push({
           component: `Требуемый edge: ${leagueLabel ?? leagueKey}, п.п.`,
           from: Math.round(lcur * 1000) / 10,

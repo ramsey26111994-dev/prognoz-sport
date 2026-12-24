@@ -2317,7 +2317,7 @@ function buildStats(now: number): StatsView {
     };
   });
 
-  const adj = [...S.adj].sort((a, b) => +b.createdAt - +a.createdAt).slice(0, 5);
+  const adj = [...S.adj].sort((a, b) => +b.createdAt - +a.createdAt).slice(0, 15);
   const m = S.model;
   const lw = m.learned ?? freshLearned();
   const plattEntries = Object.entries(m.platt);

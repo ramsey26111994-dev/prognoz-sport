@@ -433,6 +433,8 @@ export interface LearnedWeights {
   /** Доп. требуемый edge (доля) по ключу «вид спорта:leagueKey»: лига систематически
    *  завышала шансы (Иран, женский баскетбол Китая и т.п.) — планку для неё поднимаем. */
   edgeBumpByLeague: Record<string, number>;
+  /** Подпись и время последнего изменения лиговой надбавки (для отображения чипов). */
+  edgeBumpLeagueMeta: Record<string, { label: string; at: number }>;
 }
 
 export interface ModelState {

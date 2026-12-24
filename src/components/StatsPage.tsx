@@ -64,6 +64,8 @@ export function StatsPage() {
   const ex = s.express;
   const [allEx, setAllEx] = useState(false);
   const [missShown, setMissShown] = useState(6);
+  const [showAllLeagues, setShowAllLeagues] = useState(false);
+  const [showAllAdj, setShowAllAdj] = useState(false);
   const [visitors, setVisitors] = useState<{ days: { date: string; unique: number; views: number }[]; today: { unique: number; views: number } } | null>(null);
   useEffect(() => {
     fetch("/api/visitors").then((r) => (r.ok ? r.json() : null)).then((j) => j && setVisitors(j)).catch(() => {});
@@ -186,16 +188,30 @@ export function StatsPage() {
               ))}
             </ul>
 
-            {Object.entries(m.learned?.edgeBumpByLeague ?? {})
-              .filter(([, v]) => v > 0)
-              .map(([k, v]) => {
-                const [ck] = k.split(":");
-                return (
-                  <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
-                    {CATS_RU[ck] ?? ck} · лига: требуемый edge +{Math.round(v * 100)} п.п. (лига завышала шанс)
-                  </span>
-                );
-              })}
+            {(() => {
+              const meta = m.learned?.edgeBumpLeagueMeta ?? {};
+              const leagues = Object.entries(m.learned?.edgeBumpByLeague ?? {})
+                .filter(([, v]) => v > 0)
+                .sort((a, b) => (meta[b[0]]?.at ?? 0) - (meta[a[0]]?.at ?? 0) || b[1] - a[1]);
+              const shown = showAllLeagues ? leagues : leagues.slice(0, 15);
+              return (
+                <>
+                  {shown.map(([k, v]) => {
+                    const [ck] = k.split(":");
+                    return (
+                      <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
+                        {CATS_RU[ck] ?? ck} · {meta[k]?.label ?? "лига"}: требуемый edge +{Math.round(v * 100)} п.п. (лига завышала шанс)
+                      </span>
+                    );
+                  })}
+                  {leagues.length > 15 && (
+                    <button type="button" onClick={() => setShowAllLeagues(!showAllLeagues)} className="mt-1.5 block text-[11px] font-semibold text-mut hover:text-fg">
+                      {showAllLeagues ? "Свернуть" : `Показать ещё ${leagues.length - 15} лиг (архив)`}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
 
             {Object.entries(m.learned?.edgeBumpByKey ?? {})
               .filter(([, v]) => v > 0)
@@ -220,7 +236,7 @@ export function StatsPage() {
 
             {s.adjustments.length > 0 && (
               <div className="mt-1.5 min-w-0 space-y-1">
-                {s.adjustments.slice(0, 4).map((a) => (
+                {(showAllAdj ? s.adjustments : s.adjustments.slice(0, 4)).map((a) => (
                   <div key={a.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-bad/10 px-2 py-1 text-[11px]">
                     <span className="tnum shrink-0 rounded bg-bad/20 px-1.5 py-0.5 text-[11px] font-bold text-bad">{a.score}</span>
                     <div className="min-w-0 flex-1 truncate">
@@ -231,6 +247,11 @@ export function StatsPage() {
                     </b>
                   </div>
                 ))}
+                {s.adjustments.length > 4 && (
+                  <button type="button" onClick={() => setShowAllAdj(!showAllAdj)} className="block pt-1 text-[11px] font-semibold text-mut hover:text-fg">
+                    {showAllAdj ? "Свернуть" : `Показать ещё ${s.adjustments.length - 4} исправлений (архив)`}
+                  </button>
+                )}
               </div>
             )}
           </div>
