@@ -666,6 +666,11 @@ function merge(list: EvFull[]) {
     const e = sanitizeEv(raw);
     const dupKey = e.kind === "sport" ? bySig.get(dedupSig(e)) : undefined;
     const key = dupKey ?? e.key;
+    // Флаг фида запаздывает, но счёт уже есть и старт прошёл — это лайв
+    if (e.state === "pre" && e.hs != null && e.as != null && Date.now() > e.ts + 5 * 60_000) {
+      e.state = "in";
+      e.status = e.status || "Идёт";
+    }
     const old = S.events.get(key);
     if (old) {
       e.key = key;
@@ -677,11 +682,6 @@ function merge(list: EvFull[]) {
       e.line ??= old.line;
       e.ranks ??= old.ranks;
       tennisFaces(e);
-      // Флаг фида запаздывает, но счёт уже есть и старт прошёл — это лайв
-      if (e.state === "pre" && e.hs != null && e.as != null && Date.now() > e.ts + 5 * 60_000) {
-        e.state = "in";
-        e.status = e.status || "Идёт";
-      }
       // Состояние никогда не откатывается: устаревший «pre» не стирает лайв
       if (stateRank(e.state) < stateRank(old.state)) continue;
       // Фиксируем точный момент завершения матча в онлайне для вывода сверху вниз в «Прошедших»
@@ -1943,7 +1943,7 @@ function view(e: EvFull, full = false): Ev {
 }
 
 export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
-  if (e.state === "in") return "live";
+  if (e.state === "in" || (e.state === "pre" && e.hs != null && e.as != null && now > e.ts + 5 * 60_000)) return "live";
   const d = mskDay(e.ts) - mskDay(now);
   if (e.state === "post") return d >= -1 ? "past" : null;
   if (e.state !== "pre") return null;
