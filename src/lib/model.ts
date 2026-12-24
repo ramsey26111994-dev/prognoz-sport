@@ -637,12 +637,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     // полный допуск guard оставляем.
     const guardedStat =
       noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, pS > noVigP ? guard * 0.7 : guard) : pS;
+    // Тоталы по сетам/играм (теннис, волейбол, киберспорт): вероятность третьего
+    // сета рынок систематически занижает, а стат-модель считает её по форме и
+    // рейтингу напрямую. Поэтому здесь вес статистики минимум 35%, а не 5–12%:
+    // иначе «ТМ 2.5 сетов 78%» при реальной оценке ~65% повторяет только котировку.
+    const wsEff = market === "total" && (unit === "sets" || unit === "games") ? Math.max(ws, 0.35) : ws;
     const rawBlend =
       noVigP == null
         ? 0.5 + (guardedStat! - 0.5) * 0.88
         : guardedStat == null
           ? noVigP
-          : (1 - ws) * noVigP + ws * guardedStat;
+          : (1 - wsEff) * noVigP + wsEff * guardedStat;
     const news = noVigP == null ? 0 : market === "total" ? (sel === "over" ? lateTotal : -lateTotal) : dir * late;
     const known = clamp(rawBlend + dir * shift * (noVigP == null ? 1 : 0.78) + news, 0.03, 0.96);
     // Массовые потери: кто выйдет и сколько сыграет, неизвестно, поэтому стягиваем оценку к середине
@@ -660,6 +665,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const valueOk =
       hasValidOdds &&
       marketSupport &&
+      // Тотал сетов/игр без стат-оценки — чистая котировка, публиковать нельзя.
+      (unit !== "sets" && unit !== "games" || pS != null) &&
       p >= Math.max(CONFIG.pMin, thrMarket) &&
       (uncertain
         ? edge != null && edge >= CONFIG.edgeUncertain + bump && evVal != null && evVal >= CONFIG.evUncertain
