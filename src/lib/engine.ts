@@ -49,6 +49,7 @@ import {
   espnSlugFor,
   espnInjuries,
   espnOddsFallback,
+  espnStates,
   fetchStandingsEspn,
   fetchTennisRanks,
   isKhl,
@@ -739,9 +740,51 @@ export function refreshLive(): Promise<void> {
       (e) => e.kind === "sport" && mskDay(e.ts) === today - 1 && (e.state === "in" || (e.state === "pre" && e.ts > Date.now() - 6 * HOUR)),
     );
     await refreshDays(tail ? [0, -1] : [0]);
+    await verifyEspnStates().catch((err) => log("проверка ESPN:", String(err).slice(0, 120)));
   })().finally(() => {
     S.liveJob = null;
   }));
+}
+
+/** Второй источник: ESPN scoreboard подтверждает финиш/старт матча для покрываемых
+ *  лиг. Состояние только вперёд: pre → in → post. Счёт берём из ESPN. */
+async function verifyEspnStates() {
+  const bySlug = new Map<string, EvFull[]>();
+  for (const e of S.events.values()) {
+    if (e.kind !== "sport" || (e.state !== "pre" && e.state !== "in")) continue;
+    const slug = espnSlugFor(e);
+    if (slug) bySlug.set(slug, [...(bySlug.get(slug) ?? []), e]);
+  }
+  for (const [slug, events] of bySlug) {
+    const states = await espnStates(slug).catch(() => null);
+    if (!states?.size) continue;
+    const match = (e: EvFull) => {
+      const hn = norm(e.home);
+      const an = norm(e.away);
+      for (const [k, v] of states) {
+        const [h, a] = k.split("|");
+        if (Math.abs(v.date - e.ts) > 12 * 3_600_000) continue;
+        if ((h === hn || h.includes(hn) || hn.includes(h)) && (a === an || a.includes(an) || an.includes(a))) return v;
+      }
+      return null;
+    };
+    for (const e of events) {
+      const v = match(e);
+      if (!v) continue;
+      if (v.state === "in" && e.state === "pre") {
+        e.state = "in";
+        e.status = e.status || "Идёт";
+        S.dirty.add(e.key);
+      } else if (v.state === "post" && v.hs != null && v.as != null && e.state !== "post") {
+        e.state = "post";
+        e.hs = v.hs;
+        e.as = v.as;
+        e.status = "Завершён";
+        e.finishedAt = Date.now() - e.ts < 5 * 3_600_000 ? Date.now() : e.ts + sportDurationMs(e.cat);
+        S.dirty.add(e.key);
+      }
+    }
+  }
 }
 
 async function refreshEsports(wikis = LP_WIKIS) {
@@ -1474,6 +1517,9 @@ async function flush() {
             detail: sql`coalesce(excluded.detail, ${eventsCache.detail})`,
             updatedAt: new Date(),
           },
+          // Состояние в БД никогда не откатывается: устаревший «pre» с другого
+          // экземпляра не должен затирать уже записанный лайв/финиш
+          setWhere: sql`(case excluded.payload->>'state' when 'in' then 1 when 'pre' then 0 else 2 end) >= (case ${eventsCache.payload}->>'state' when 'in' then 1 when 'pre' then 0 else 2 end)`,
         });
   } catch (e) {
     // Оставляем ключи в dirty: повторим сохранение, когда БД вернётся

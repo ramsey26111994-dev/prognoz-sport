@@ -309,6 +309,30 @@ export async function espnLeagueMeta(slug: string): Promise<EspnSnap> {
   });
 }
 
+/** Состояния и счета из ESPN scoreboard — второй источник проверки, матч ли
+ *  закончился (или уже идёт). Только для покрываемых ESPN лиг. */
+export async function espnStates(slug: string): Promise<Map<string, { state: "pre" | "in" | "post" | "off"; hs: number | null; as: number | null; date: number }>> {
+  return cached(`espn-state-${slug}`, 60_000, async () => {
+    const out = new Map<string, { state: "pre" | "in" | "post" | "off"; hs: number | null; as: number | null; date: number }>();
+    const d = await getJson<any>(`${ESPN}${slug}/scoreboard`, { timeout: 10000, retries: 0 }).catch(() => null);
+    for (const ev of d?.events ?? []) {
+      const comp = ev?.competitions?.[0];
+      const cs: any[] = comp?.competitors ?? [];
+      const homeC = cs.find((c) => c.homeAway === "home");
+      const awayC = cs.find((c) => c.homeAway === "away");
+      if (!homeC || !awayC) continue;
+      const hk = norm(homeC.team?.displayName ?? "");
+      const ak = norm(awayC.team?.displayName ?? "");
+      if (!hk || !ak) continue;
+      const type = String(comp?.status?.type?.name ?? "");
+      const state = type.includes("FINAL") ? "post" : type.includes("IN_PROGRESS") || type.includes("HALFTIME") ? "in" : type.includes("POSTPONED") || type.includes("CANCELED") ? "off" : "pre";
+      const num = (v: unknown) => (v == null || v === "" || !isFinite(+String(v)) ? null : +String(v));
+      out.set(`${hk}|${ak}`, { state, hs: num(homeC.score), as: num(awayC.score), date: Date.parse(ev.date ?? "") || 0 });
+    }
+    return out;
+  });
+}
+
 export async function resolveTeamColors(ev: EvFull): Promise<{ home: TeamColors; away: TeamColors }> {
   const def = { home: teamPalette(ev.home, false), away: teamPalette(ev.away, true) };
   const slug = espnSlugFor(ev);
