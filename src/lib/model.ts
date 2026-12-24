@@ -535,20 +535,28 @@ function expectedScore(
   fav: "h" | "a" | null = null,
 ): [number, number] {
   if (m?.matrix) {
-    let best: [number, number] | null = null;
-    let bp = -1;
-    m.matrix.forEach((r, h) =>
-      r.forEach((p, a) => {
-        // Заметный перевес одной стороны (класс + H2H): «ожидаемый счёт» не
-        // показываем ничьёй (2:2), даже если ничья — самая вероятная ячейка
-        // при рынке 1X/X2, где ok() допускает равенство.
-        if (fav && h === a) return;
-        if (p > bp && ok(h, a)) {
-          bp = p;
-          best = [h, a];
-        }
-      }),
-    );
+    const matrix = m.matrix;
+    // Счёт должен отражать фаворита по аналитике (смесь линии и статистики),
+    // а не только стат-матрицу: первый проход — только победы фаворита.
+    // Если такой ячейки под рынок нет (ставка на аутсайдера), второй проход —
+    // как раньше: самая вероятная ячейка рынка, без ничьих при явном фаворите.
+    const scan = (favWinOnly: boolean) => {
+      let best: [number, number] | null = null;
+      let bp = -1;
+      matrix.forEach((r, h) =>
+        r.forEach((p, a) => {
+          if (fav && h === a) return;
+          if (favWinOnly && fav && ((fav === "h" && h <= a) || (fav === "a" && h >= a))) return;
+          if (p > bp && ok(h, a)) {
+            bp = p;
+            best = [h, a];
+          }
+        }),
+      );
+      return best;
+    };
+    const first = fav ? scan(true) : null;
+    const best = first ?? scan(false);
     if (best) return best;
   }
   if (cat === "basketball" && m?.mean) {
@@ -563,14 +571,18 @@ function expectedScore(
       if (ok(h, a + i)) { a += i; break; }
       if (ok(h - i, a - i)) { h -= i; a -= i; break; }
     }
+    // Счёт не должен показывать победу нефаворита при явном перевесе смеси
+    if (fav === "h" && h <= a) h = a + 2;
+    else if (fav === "a" && a <= h) a = h + 2;
     return [h, a];
   }
-  if (cat === "football") return favHome ? [2, 1] : [1, 2];
-  if (cat === "hockey") return favHome ? [3, 2] : [2, 3];
-  if (cat === "basketball") return favHome ? [86, 79] : [79, 86];
+  const fh = fav ?? (favHome ? "h" : "a");
+  if (cat === "football") return fh === "h" ? [2, 1] : [1, 2];
+  if (cat === "hockey") return fh === "h" ? [3, 2] : [2, 3];
+  if (cat === "basketball") return fh === "h" ? [86, 79] : [79, 86];
   const need = Math.ceil((bo && bo > 0 ? bo : cat === "volleyball" ? 5 : 3) / 2);
   const opts: [number, number][] = [];
-  const mh = m ? m.h >= 0.5 : favHome;
+  const mh = fav ? fav === "h" : m ? m.h >= 0.5 : favHome;
   for (let k = 0; k < need; k++)
     opts.push(...((mh ? [[need, k], [k, need]] : [[k, need], [need, k]]) as [number, number][]));
   return opts.find(([h, a]) => ok(h, a)) ?? [mh ? need : Math.max(0, need - 1), mh ? Math.max(0, need - 1) : need];
@@ -716,7 +728,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
         ok,
         ev.bo,
         sel !== "2" && sel !== "X2",
-        h2h.length >= 3 && Math.abs(h2hRecent(h2h) - 0.5) >= 0.22
+        favBlend ??
+          (h2h.length >= 3 && Math.abs(h2hRecent(h2h) - 0.5) >= 0.22
           ? h2hRecent(h2h) > 0.5
             ? "h"
             : "a"
@@ -728,7 +741,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
             ? m.h > m.a
               ? "h"
               : "a"
-            : null,
+            : null),
       ),
       restShiftPp: restInfo.shiftPp,
       factors: [],
@@ -741,6 +754,14 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const two = ev.cat === "hockey" ? (o?.ot ?? []) : (o?.books ?? []).filter((b) => !b.d);
   const p3 = three.length ? [0, 1, 2].map((i) => avg(three.slice(0, 2).map((b) => noVig(b.h, b.d!, b.a)[i]))) : null;
   const pOt = m ? m.h + m.d / 2 : null;
+  // Фаворит по смешанной аналитике (линия без маржи + стат-модель), а не по
+  // одной стат-матрице: счёт не должен показывать победу нефаворита при 90% на П1.
+  const favBlend: "h" | "a" | null = (() => {
+    const p2 = two.length ? avg(two.slice(0, 2).map((b) => noVig(b.h, b.a)[0])) : null;
+    const hp = p3 ? (1 - ws) * p3[0] + ws * (m?.h ?? p3[0]) : p2 != null ? (1 - ws) * p2 + ws * (m?.h ?? p2) : m?.h;
+    const ap = p3 ? (1 - ws) * p3[2] + ws * (m?.a ?? p3[2]) : p2 != null ? (1 - ws) * (1 - p2) + ws * (m?.a ?? 1 - p2) : m?.a;
+    return hp != null && ap != null && Math.abs(hp - ap) >= 0.08 ? (hp > ap ? "h" : "a") : null;
+  })();
 
   const bestQuote = <T extends { book: string }>(all: T[], getV: (x: T) => number, getOpen?: (x: T) => number | null | undefined) => {
     if (!all.length) return { odds: null, open: null, book: null };
