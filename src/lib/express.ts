@@ -43,7 +43,7 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
   return events
     // Только уверенные (опубликованные) прогнозы с полом 65% — экспресс не
     // собираем из слабых оценок, иначе общий шанс захода не держится.
-    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.published && pick.p >= minP)
+    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.published && pick.pStat != null && pick.p >= minP)
     .map(({ ev, pick }) => {
       const odds = pick.odds ?? pick.fair;
       const p = pick.p * (k.get(`${ev.cat}:${pick.market}`) ?? 1);

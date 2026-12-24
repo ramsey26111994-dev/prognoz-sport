@@ -65,7 +65,6 @@ import {
   classifyMiss,
   computeLiveProb,
   computeRest,
-  fallbackInstantPick,
   fitPlatt,
   freshLearned,
   freshModel,
@@ -1747,10 +1746,9 @@ function view(e: EvFull, full = false): Ev {
         retro: e.state === "post",
         clv: null,
       };
-    } else {
-      const quick = fallbackInstantPick(e, S.model);
-      predView = quick ? { ...quick, clv: null } : null;
     }
+    // Чисто котировочной «предварительной» оценки больше нет: без независимых
+    // данных (статистика/рейтинги) прогноза не показываем вообще.
   }
 
   // В списке матчей не храним весь архив superseded, но помечаем пересчитанные сегодня

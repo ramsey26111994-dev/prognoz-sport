@@ -554,6 +554,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const catStatW = lw.statWeightByCat[ev.cat] ?? st.statWeight;
   const sampleScale = m ? clamp(m.n / 6, 0.35, 1) : 0;
   const ws = m ? catStatW * sampleScale : 0;
+  // Независимая от котировки база: не меньше трёх игр у более слабой стороны,
+  // либо Elo-рейтинг, либо оба теннисных рейтинга. Без неё оценка — это почти
+  // чистая котировка букмекера, и такие события прогнозом не берём.
+  const hasData = Boolean(m && ((m.n ?? 0) >= 3 || e.rating || (e.tennisRanks?.hRank && e.tennisRanks?.aRank)));
 
   const restInfo = computeRest(ev.ts, homeG, awayG, lw.restWeight, ev.home, ev.away);
   let shift = restInfo.shiftPp / 100;
@@ -642,7 +646,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       fair: Math.round((1 / p) * 100) / 100,
       edge,
       ev: evVal,
-      published: valueOk || modelLineOk,
+      published: hasData && (valueOk || modelLineOk),
       // Фаворит по модели: перевес ≥ 8 п.п. по победам в основное время —
       // счёт должен это отражать, а не выглядеть как ничья 2:2.
       score: expectedScore(
@@ -789,7 +793,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const rankScore = (c: Pick) => c.p * 0.72 + clamp(c.ev ?? 0, -0.2, 0.25) * 0.9 + (c.odds ? 0.08 : 0);
   // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
   // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
-  const fair = cands.filter((c) => (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
+  const fair = cands.filter((c) => hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
   // Жёсткий пол 65%: ни одного кандидата не ниже него — прогноза нет.
   // Старый аварийный отбор из всех cands давал <65% и вредил статистике.
   if (!pub.length && !fair.length) return null;
@@ -801,7 +805,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
   const sortedForRecs = [...cands]
-    .filter((c) => c.p >= CONFIG.pFallback && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
+    .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
     .sort((a, b) => b.p - a.p);
   for (const c of sortedForRecs) {
     const mKey = `${c.market}:${c.sel}`;
@@ -933,51 +937,6 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   return best;
 }
-
-/** Предварительная оценка по реальной линии букмекера, пока матч ждёт анализа. Без линии прогноза нет: выдуманные проценты не показываем. */
-export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallback | null {
-  if (ev.line) {
-    const { h, d, a, book } = ev.line;
-    const nv = d ? noVig(h, d, a) : noVig(h, a);
-    const pH = nv[0];
-    const pA = d ? nv[2] : nv[1];
-    const favHome = pH >= pA;
-    const pRaw = favHome ? pH : pA;
-    const odds = favHome ? h : a;
-    const p = plattCalibrate(pRaw, st.platt[ev.cat]);
-    // Тот же пол 65%: предварительная оценка слабее — прогноза не показываем,
-    // иначе карточка обещала бы исход, который модель не берёт.
-    if (p < CONFIG.pFallback) return null;
-    const label = `П${favHome ? "1" : "2"}${ev.cat === "hockey" && !d ? " (с ОТ)" : ""} · ${favHome ? ev.home : ev.away}`;
-    return {
-      market: "ml",
-      sel: favHome ? "1" : "2",
-      label,
-      line: null,
-      p,
-      pStat: null,
-      noVigP: pRaw,
-      pMarket: pRaw,
-      odds,
-      openOdds: odds,
-      book,
-      fair: Math.round((1 / p) * 100) / 100,
-      edge: 0,
-      ev: Math.round((p * odds - 1) * 1000) / 1000,
-      published: false,
-      score: expectedScore(ev.cat, null, () => true, ev.bo, favHome),
-      factors: [`Линия ${book}`],
-      why: "Предварительная рыночная оценка; конвейер догружает H2H и отдых команд.",
-      modelName: MODEL_BY_CAT[ev.cat],
-      modelVer: CONFIG.modelVersion,
-      status: ev.state === "post" ? "void" : "pending",
-      retro: ev.state === "post",
-    };
-  }
-  return null;
-}
-
-type PredViewFallback = Pick & { status: PickStatus; retro: boolean };
 
 export function computeLiveProb(ev: EvFull, en: Enrich | null): { h: number; d: number | null; a: number; note: string } | null {
   if (ev.state !== "in" || ev.hs == null || ev.as == null) return null;
