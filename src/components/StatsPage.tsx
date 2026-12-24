@@ -186,6 +186,17 @@ export function StatsPage() {
               ))}
             </ul>
 
+            {Object.entries(m.learned?.edgeBumpByLeague ?? {})
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => {
+                const [ck] = k.split(":");
+                return (
+                  <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
+                    {CATS_RU[ck] ?? ck} · лига: требуемый edge +{Math.round(v * 100)} п.п. (лига завышала шанс)
+                  </span>
+                );
+              })}
+
             {Object.entries(m.learned?.edgeBumpByKey ?? {})
               .filter(([, v]) => v > 0)
               .map(([k, v]) => {

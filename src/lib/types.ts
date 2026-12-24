@@ -430,6 +430,9 @@ export interface LearnedWeights {
   /** Доп. требуемый edge (доля) по ключу «вид спорта:рынок»: растёт, когда модель
    *  систематически завышает шансы именно этого вида ставок (промахи завышали обещание). */
   edgeBumpByKey: Record<string, number>;
+  /** Доп. требуемый edge (доля) по ключу «вид спорта:leagueKey»: лига систематически
+   *  завышала шансы (Иран, женский баскетбол Китая и т.п.) — планку для неё поднимаем. */
+  edgeBumpByLeague: Record<string, number>;
 }
 
 export interface ModelState {
@@ -438,6 +441,8 @@ export interface ModelState {
   recent: Record<Market, number[]>;
   /** Скользящая история исходов по ключу «вид спорта:рынок» для правила edgeBump. */
   keyRecent: Record<string, { p: number; won: boolean }[]>;
+  /** Скользящая история исходов по ключу «вид спорта:leagueKey» для лигового edgeBump. */
+  keyRecentLeague: Record<string, { p: number; won: boolean }[]>;
   streak: number;
   platt: Record<string, PlattParams>;
   learned: LearnedWeights;

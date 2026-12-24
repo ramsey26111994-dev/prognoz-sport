@@ -103,6 +103,7 @@ export const freshLearned = (): LearnedWeights => ({
   sosGuard: 0.13,
   trainedCount: 0,
   edgeBumpByKey: {},
+  edgeBumpByLeague: {},
 });
 
 export const freshModel = (): ModelState => ({
@@ -110,6 +111,7 @@ export const freshModel = (): ModelState => ({
   statWeight: CONFIG.statWeight,
   recent: { ml: [], dc: [], total: [], hcp: [], btts: [] },
   keyRecent: {},
+  keyRecentLeague: {},
   streak: 0,
   platt: {},
   learned: freshLearned(),
@@ -671,7 +673,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const marketSupport = noVigP == null || noVigP >= 0.62;
     // Адаптивная надбавка к требуемому edge: если по этому виду ставок модель
     // уже систематически завышала шансы (см. learnFromOutcome), планку поднимаем.
-    const bump = lw.edgeBumpByKey?.[`${ev.cat}:${market}`] ?? 0;
+    const bump = Math.max(
+      lw.edgeBumpByKey?.[`${ev.cat}:${market}`] ?? 0,
+      ev.leagueKey ? (lw.edgeBumpByLeague?.[`${ev.cat}:${ev.leagueKey}`] ?? 0) : 0,
+    );
     const valueOk =
       hasValidOdds &&
       marketSupport &&
@@ -1237,6 +1242,8 @@ export function learnFromOutcome(
   as: number,
   won: boolean,
   rest?: RestComparison | null,
+  leagueKey?: string,
+  leagueLabel?: string,
 ): Change[] {
   const out: Change[] = [];
   st.learned ??= freshLearned();
@@ -1321,6 +1328,34 @@ export function learnFromOutcome(
         to: Math.round(next * 1000) / 10,
         reason: `за 10 исходов обещано ${Math.round(promised * 100)}%, зашло ${Math.round(actual * 100)}%`,
       });
+    }
+  }
+
+  // 5. Защитный отбор по лиге: та же логика, что в правиле 4, но окно по leagueKey.
+  // Лиги с завышенными шансами (Иран, женский баскетбол Китая) сами поднимают
+  // планку edge, без хардкода названий — и опускают, когда заходы вернулись.
+  if (leagueKey) {
+    st.keyRecentLeague ??= {};
+    lw.edgeBumpByLeague ??= {};
+    const lkey = `${cat}:${leagueKey}`;
+    const lhist = [...(st.keyRecentLeague[lkey] ?? []), { p: p.p, won }].slice(-10);
+    st.keyRecentLeague[lkey] = lhist;
+    if (lhist.length >= 5) {
+      const lpromised = avg(lhist.map((h) => h.p));
+      const lactual = lhist.filter((h) => h.won).length / lhist.length;
+      const lcur = lw.edgeBumpByLeague[lkey] ?? 0;
+      let lnext = lcur;
+      if (lactual < lpromised - 0.1) lnext = Math.min(0.06, round4(lcur + 0.01));
+      else if (lactual >= lpromised - 0.03 && lcur > 0) lnext = Math.max(0, round4(lcur - 0.01));
+      if (lnext !== lcur) {
+        lw.edgeBumpByLeague[lkey] = lnext;
+        out.push({
+          component: `Требуемый edge: ${leagueLabel ?? leagueKey}, п.п.`,
+          from: Math.round(lcur * 1000) / 10,
+          to: Math.round(lnext * 1000) / 10,
+          reason: `за 10 исходов обещано ${Math.round(lpromised * 100)}%, зашло ${Math.round(lactual * 100)}%`,
+        });
+      }
     }
   }
 
