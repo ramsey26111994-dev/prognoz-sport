@@ -76,7 +76,7 @@ export const freshLearned = (): LearnedWeights => ({
     football: 0.15,
     hockey: 0.3,
     basketball: 0.25,
-    tennis: 0.05,
+    tennis: 0.12,
     volleyball: 0.2,
     esports: 0.3,
   },
@@ -573,7 +573,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const homeG = e.home ?? [];
   const awayG = e.away ?? [];
   const h2h = (e.h2h ?? []).slice(0, 20);
-  const catStatW = lw.statWeightByCat[ev.cat] ?? st.statWeight;
+  // Теннис: статистика (форма + рейтинги) не должна быть декорацией — минимум
+  // 12% веса, иначе прогноз повторяет только котировку (рейтинг 413 против 1079
+  // давал 64%, а модель печатала 74% из рынка).
+  const catStatW = Math.max(lw.statWeightByCat[ev.cat] ?? st.statWeight, ev.cat === "tennis" ? 0.12 : 0);
   const sampleScale = m ? clamp(m.n / 6, 0.35, 1) : 0;
   const ws = m ? catStatW * sampleScale : 0;
   // Независимая от котировки база: не меньше трёх игр у более слабой стороны,
