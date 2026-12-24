@@ -60,7 +60,7 @@ jobs:
           try:
               with urllib.request.urlopen(base + "/", timeout=60) as r:
                   html = r.read().decode("utf-8", "replace")
-              print(f"home HTML: delayedSection={'Задержка матча' in html}")
+              print(f"home HTML: delayedSection={'Задержка матча' in html}, feedHeader={'Расписание и прогнозы' in html or 'Идут сейчас' in html}, header={'ПРОГНОЗ' in html}, len={len(html)}")
           except Exception as e:
               print(f"home HTML: ошибка {e}")
           print("VERDICT=GOOD" if hs == 200 and isinstance(snap, dict) and snap.get("events", 0) > 0 else "VERDICT=BAD")
