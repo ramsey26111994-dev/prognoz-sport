@@ -508,7 +508,8 @@ async function trainFromArchive() {
     for (const r of doneRows) {
       const en = S.enrich.get(r.eventKey);
       const rest = en ? computeRest(+r.commence, en.home, en.away, S.model.learned.restWeight) : null;
-      learnFromOutcome(S.model, r.cat as Cat, r.pick, r.scoreHome ?? 0, r.scoreAway ?? 0, r.status === "won", rest);
+      const ev = S.events.get(r.eventKey);
+      learnFromOutcome(S.model, r.cat as Cat, r.pick, r.scoreHome ?? 0, r.scoreAway ?? 0, r.status === "won", rest, ev?.leagueKey, ev?.league ?? r.league);
     }
     if (doneRows.length > 0) await setMeta("model_v6", S.model);
   }
@@ -1341,6 +1342,8 @@ function settleAll(): Promise<void> {
           ev?.as ?? 0,
           status === "won",
           rest,
+          ev?.leagueKey,
+          ev?.league ?? row.league,
         );
 
         if (row.retro) continue;
