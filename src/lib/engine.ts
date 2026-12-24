@@ -4,6 +4,7 @@ import { db, hasDb } from "@/db";
 import { adjustments, eventSnapshots, eventsCache, expresses, meta, predictions } from "@/db/schema";
 import type {
   BankRow,
+  CalibrationBucket,
   Cat,
   Counts,
   Day,
@@ -1720,6 +1721,8 @@ function view(e: EvFull, full = false): Ev {
     }
   }
 
+  // В списке матчей не храним весь архив superseded, но помечаем пересчитанные сегодня
+  if (!full && predView?.superseded?.some((x) => mskDay(x.at) === mskDay(Date.now()))) predView.updatedToday = true;
   return {
     ...rest,
     line: rest.line ?? (b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
@@ -1820,6 +1823,10 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
       missingNotes.push(`Завтра сформировано ${tomorrowPreds} из ${QUOTA_TARGET} прогнозов (доступно ${tomorrowEvents} матчей)`);
     for (const f of S.failedFeeds) missingNotes.push(`Не отдал данные: ${f}`);
 
+    const todayMsk = mskDay(now);
+    const updatedToday = [...S.preds.values()].filter(
+      (r) => !r.retro && r.pick.superseded?.some((x) => mskDay(x.at) === todayMsk),
+    ).length;
     const quota: QuotaReport = {
       target: QUOTA_TARGET,
       todayEvents,
@@ -1834,6 +1841,7 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
       noDataCount,
       expandedWindow: expandTomorrow,
       missingNotes,
+      updatedToday,
     };
 
     S.snap = { at: now, full: { now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now) } };
@@ -1921,6 +1929,29 @@ function buildStats(now: number): StatsView {
 
   const clvVals = evalPool.map(calcClv).filter((v): v is number => v != null);
   const avgClv = clvVals.length ? Math.round((clvVals.reduce((a, b) => a + b, 0) / clvVals.length) * 1000) / 10 : null;
+  const clvTodayVals = settledAll
+    .filter((r) => mskDay(finishedAt(r)) === mskDay(now))
+    .map(calcClv)
+    .filter((v): v is number => v != null);
+  const clvToday = clvTodayVals.length ? Math.round((clvTodayVals.reduce((a, b) => a + b, 0) / clvTodayVals.length) * 1000) / 10 : null;
+
+  // Калибровка: обещанный шанс против фактической проходимости по бакетам
+  const CAL: [string, number, number][] = [
+    ["65–70%", 0.65, 0.7],
+    ["70–75%", 0.7, 0.75],
+    ["75–80%", 0.75, 0.8],
+    ["80–85%", 0.8, 0.85],
+    ["85%+", 0.85, 1.01],
+  ];
+  const calibration: CalibrationBucket[] = CAL.map(([range, lo, hi]) => {
+    const sub = evalPool.filter((r) => r.probability >= lo && r.probability < hi);
+    const w = wins(sub);
+    const acc = sub.length ? Math.round((w / sub.length) * 100) : null;
+    const promised = sub.length ? Math.round((sub.reduce((s, r) => s + r.probability, 0) / sub.length) * 100) : null;
+    const verdict: CalibrationBucket["verdict"] =
+      sub.length < 5 || acc == null || promised == null ? "few" : Math.abs(acc - promised) <= 5 ? "honest" : acc < promised ? "over" : "under";
+    return { range, n: sub.length, won: w, acc, promised, verdict };
+  });
   const edgeVals = valueRows.map((p) => p.pick.edge).filter((v): v is number => v != null);
   const evVals = valueRows.map((p) => p.pick.ev).filter((v): v is number => v != null);
   const avgEdge = edgeVals.length ? Math.round((edgeVals.reduce((a, b) => a + b, 0) / edgeVals.length) * 1000) / 10 : null;
@@ -2105,7 +2136,8 @@ function buildStats(now: number): StatsView {
     },
     value: { n: valueRows.filter(done).length, won: wins(valueRows), pending: valueRows.filter((r) => r.status === "pending").length },
     express: expressStats([...S.express.values()], expressFactors()),
-    metrics: { brier, logLoss, avgClv, avgEdge, avgEv },
+    metrics: { brier, logLoss, avgClv, clvToday, avgEdge, avgEv },
+    calibration,
     oddsBuckets,
     restStats: {
       weightPp: Math.round(lw.restWeight * 1000) / 10,

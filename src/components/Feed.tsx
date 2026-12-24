@@ -185,6 +185,12 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
       <HighlightLegend />
 
+      {snap.quota.updatedToday > 0 && (
+        <div className="mb-3 rounded-xl border border-gold/35 bg-gold/10 px-3 py-2 text-[12px] font-medium leading-snug text-fg/90">
+          ⚠ Сегодня обновлено {snap.quota.updatedToday} {plural(snap.quota.updatedToday, "прогноз", "прогноза", "прогнозов")} из-за травм и движения линии — старые версии сохранены в карточках матчей.
+        </div>
+      )}
+
       <div role="group" aria-label="Период" className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">
         {DAYS.map(([d, t]) => (
           <button

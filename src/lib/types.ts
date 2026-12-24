@@ -116,6 +116,8 @@ export interface PredView extends Pick {
   status: PickStatus;
   retro: boolean;
   clv?: number | null;
+  /** Прогноз был пересчитан сегодня (травма/линия) — для бейджа в списке матчей */
+  updatedToday?: boolean;
 }
 
 export interface TeamColors {
@@ -550,6 +552,18 @@ export interface QuotaReport {
   noDataCount: number;
   expandedWindow: boolean;
   missingNotes: string[];
+  /** Сколько прогнозов пересчитано сегодня из-за травм/движения линии */
+  updatedToday: number;
+}
+
+export interface CalibrationBucket {
+  range: string;
+  n: number;
+  won: number;
+  acc: number | null;
+  promised: number | null;
+  /** honest — заходит как обещано; over — модель завышает шанс; under — занижает; few — мало данных */
+  verdict: "honest" | "over" | "under" | "few";
 }
 
 export interface StatsView {
@@ -567,9 +581,11 @@ export interface StatsView {
     brier: number | null;
     logLoss: number | null;
     avgClv: number | null;
+    clvToday: number | null;
     avgEdge: number | null;
     avgEv: number | null;
   };
+  calibration: CalibrationBucket[];
   oddsBuckets: OddsBucketStat[];
   restStats: {
     weightPp: number;

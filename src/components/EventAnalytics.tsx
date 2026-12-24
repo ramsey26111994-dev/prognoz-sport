@@ -547,6 +547,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     <div className="mt-0.5 text-[17px] font-extrabold leading-tight text-fg">
                       <span className={`mr-1 ${mainTier.textCls}`}>★</span>
                       {p.label}
+                      {p.superseded?.length ? (
+                        <span className="ml-2 align-middle rounded-md bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">обновлён</span>
+                      ) : null}
                     </div>
                   </div>
                   {p.modelName && (
@@ -578,6 +581,18 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               </div>
 
+              {p.clv != null && p.firstOdds != null && p.odds != null && (
+                <div className="tnum mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] text-mut">
+                  <span className="font-semibold text-mut2">Движение линии:</span>
+                  <span>
+                    открытие {p.firstOdds.toFixed(2)} → сейчас {p.odds.toFixed(2)}
+                  </span>
+                  <span className={`font-bold ${p.clv >= 0 ? "text-ok" : "text-bad"}`}>
+                    CLV {p.clv >= 0 ? "+" : ""}
+                    {(p.clv * 100).toFixed(1).replace(".", ",")}% — {p.clv >= 0 ? "линия в нашу пользу" : "линия против"}
+                  </span>
+                </div>
+              )}
               {p.uncertain && (
                 <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
                   <b className="text-gold">Много потерь в составе.</b> Ротация непредсказуема, поэтому уверенность снижена, а ставка отбирается только при перевесе от 4%.

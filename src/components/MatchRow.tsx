@@ -188,6 +188,9 @@ export const MatchRow = memo(function MatchRow({
                   <span className="font-bold">
                     <span className={`mr-1 ${tier.textCls}`}>★</span>
                     {p.label}
+                    {p.updatedToday && (
+                      <span className="ml-1.5 rounded bg-gold/15 px-1 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-gold">обновлён</span>
+                    )}
                   </span>
                   <span className="tnum font-extrabold">
                     {" · "}
