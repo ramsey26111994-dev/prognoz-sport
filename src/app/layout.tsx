@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "./globals.css";
 import { Shell } from "@/components/Shell";
+import { VisitBeacon } from "@/components/VisitBeacon";
 import { getSnapshot } from "@/lib/engine";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="ru">
       <body className="font-sans antialiased">
+        <VisitBeacon />
         <Shell initial={initial}>{children}</Shell>
       </body>
     </html>

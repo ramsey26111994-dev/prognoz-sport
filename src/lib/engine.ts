@@ -260,6 +260,10 @@ async function ensureSchema() {
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS source_cache (key text PRIMARY KEY, value jsonb NOT NULL, expires timestamptz NOT NULL);
     CREATE TABLE IF NOT EXISTS event_snapshots (event_id text PRIMARY KEY, status text NOT NULL, payload jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE IF NOT EXISTS visits (
+      day integer NOT NULL, ip_hash text NOT NULL, views integer NOT NULL DEFAULT 1,
+      first_seen timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (day, ip_hash));
+    CREATE INDEX IF NOT EXISTS visits_day_idx ON visits (day);
   `);
 }
 
