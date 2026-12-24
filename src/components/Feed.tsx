@@ -194,14 +194,18 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
   // В «Прошедших» сортируем СТРОГО сверху вниз от только что завершившихся новых к более старым!
   const list = useMemo(() => {
+    // Чип «Задержка матча»: только просроченные события, независимо от дня
+    if (cat === "delayed") {
+      return snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed");
+    }
     const filtered = bucket.filter((e) => cat === "all" || (sport ? e.cat : e.game) === cat);
     if (day === "past") {
       return [...filtered].sort((a, b) => (b.finishedAt ?? b.ts) - (a.finishedAt ?? a.ts) || b.ts - a.ts);
     }
     return filtered;
-  }, [bucket, cat, sport, day]);
+  }, [bucket, cat, sport, day, snap, kind, expand]);
 
-  const total = counts[day][cat] ?? list.length;
+  const total = cat === "delayed" ? list.length : counts[day][cat] ?? list.length;
 
   const groups = useMemo(() => {
     if (day === "past") return [];
@@ -213,6 +217,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча»
   const delayedGroups = useMemo(() => {
     if (day !== "live" && day !== "today") return [];
+    if (cat === "delayed") return []; // список уже показывает только задержанные
     const m = new Map<string, Ev[]>();
     for (const e of snap.events) {
       if (e.kind !== kind || dayOf(e, snap.now, expand) !== "delayed") continue;
@@ -221,6 +226,11 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     }
     return [...m.values()];
   }, [snap, kind, day, cat, sport, expand]);
+
+  const delayedTotal = useMemo(
+    () => snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed").length,
+    [snap, kind, expand],
+  );
 
   const es = snap.stats.esports;
   const esN = Object.values(snap.counts.esport).reduce((s, c) => s + (c.all ?? 0), 0);
@@ -290,6 +300,23 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 })}
           />
         ))}
+        {sport && day === "live" && (
+          <Tile
+            label="Задержка матча"
+            n={delayedTotal}
+            icon={
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            }
+            on={cat === "delayed"}
+            onClick={() => {
+              setCat("delayed");
+              setLimit(40);
+            }}
+          />
+        )}
       </div>
 
       {sport ? (
