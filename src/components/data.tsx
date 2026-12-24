@@ -63,6 +63,7 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
   const [saved, setSaved] = useState<Ev[]>([]);
   const [busy, setBusy] = useState(false);
   const last = useRef(initial.now);
+  const buildRef = useRef(initial.buildId);
 
   const load = useCallback(async (fresh = false) => {
     if (document.visibilityState !== "visible") return;
@@ -80,6 +81,27 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
     if (r.status === 304) return; // ответ не изменился — состояние не трогаем
     if (!r.ok) return;
     const s = (await r.json()) as Snapshot;
+    // Сервер уже на новой сборке, а бандл в этой вкладке — старый: перезагружаемся,
+    // иначе фиксы (архив, счёт, чипы) не появятся, пока вкладку не закроют вручную.
+    if (s.buildId && buildRef.current && s.buildId !== buildRef.current) {
+      let lastReload = 0;
+      try {
+        const v = sessionStorage.getItem("prognoz-build-reload");
+        lastReload = v ? +v : 0;
+      } catch {
+        /* хранилище недоступно — полагаемся на сам факт перезагрузки */
+      }
+      if (Date.now() - lastReload > 10 * 60_000) {
+        try {
+          sessionStorage.setItem("prognoz-build-reload", String(Date.now()));
+        } catch {
+          /* ignore */
+        }
+        window.location.reload();
+        return;
+      }
+    }
+    buildRef.current = s.buildId;
     const nextEtag = r.headers.get("etag");
     if (nextEtag) {
       try {
