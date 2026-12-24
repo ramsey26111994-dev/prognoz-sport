@@ -512,7 +512,7 @@ async function trainFromArchive() {
   recalibratePlatt();
   if ((S.model.learned?.trainedCount ?? 0) === 0) {
     const doneRows = [...S.preds.values()]
-      .filter((r) => r.status === "won" || r.status === "lost")
+      .filter((r) => (r.status === "won" || r.status === "lost") && !r.pick.lowConf)
       .sort((a, b) => +a.commence - +b.commence);
     for (const r of doneRows) {
       const en = S.enrich.get(r.eventKey);
@@ -1090,7 +1090,7 @@ function nextTarget(workerIdx: number): EvFull | null {
 /** Возвращает число обработанных матчей: 0 означает, что очередь пуста. */
 async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> {
   let done = 0;
-  for (let batch = 0; batch < 12; batch++) {
+  for (let batch = 0; batch < 20; batch++) {
     if (Date.now() > deadline) break;
     const ev = nextTarget(workerIdx);
     if (!ev) break;
@@ -1389,7 +1389,7 @@ function settleAll(): Promise<void> {
         S.preds.set(row.eventKey, next);
         changed = true;
 
-        if (status === "void") continue;
+        if (status === "void" || row.pick.lowConf) continue;
         const en = S.enrich.get(row.eventKey);
         const rest = en ? computeRest(+row.commence, en.home, en.away, S.model.learned.restWeight) : null;
         const changes = learnFromOutcome(
@@ -1964,6 +1964,7 @@ function view(e: EvFull, full = false): Ev {
     : p
       ? ({ ...p.pick, status: p.status, retro: p.retro, clv: calcClv(p) } as PredView)
       : null;
+  let noCalc = false;
   if (!predView && !isSuppressedPick(e)) {
     const computed = en ? predict(e, en, S.model) : null;
     if (computed) {
@@ -1973,6 +1974,10 @@ function view(e: EvFull, full = false): Ev {
         retro: e.state === "post",
         clv: null,
       };
+    } else if (en && e.state === "pre") {
+      // Данные уже дотянуты, но прогноза построить нельзя: не обещаем
+      // «расчёт готовится» бесконечно — карточка честно показывает причину.
+      noCalc = true;
     }
     // Чисто котировочной «предварительной» оценки больше нет: без независимых
     // данных (статистика/рейтинги) прогноза не показываем вообще.
@@ -1982,6 +1987,7 @@ function view(e: EvFull, full = false): Ev {
   if (!full && predView?.superseded?.some((x) => mskDay(x.at) === mskDay(Date.now()))) predView.updatedToday = true;
   return {
     ...rest,
+    ...(noCalc ? { noCalc: true } : {}),
     line: rest.line ?? (b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
     rest: restObj,
     pred: predView && !full ? slim(predView) : predView,
@@ -2158,7 +2164,8 @@ function expressList(now: number): Express[] {
 
 function buildStats(now: number): StatsView {
   // Общий счёт ведём по главному прогнозу каждого матча, сделанному до старта. Отобранные ставки с перевесом — отдельной строкой
-  const conf = [...S.preds.values()];
+  // Fallback-пики по слабым данным (lowConf) — только показ: не счёт, не банк.
+  const conf = [...S.preds.values()].filter((r) => !r.pick.lowConf);
   const pub = conf;
   const done = (r: Row) => r.status === "won" || r.status === "lost";
   const byTime = (a: Row, b: Row) => finishedAt(a) - finishedAt(b);

@@ -913,12 +913,24 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
   // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
   const fair = mainCands.filter((c) => hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
-  // Жёсткий пол 65%: ни одного кандидата не ниже него — прогноза нет.
-  // Старый аварийный отбор из всех cands давал <65% и вредил статистике.
-  if (!pub.length && !fair.length) return null;
+  // Fallback для слабых данных (товарищеские матчи, ITF/M15, юниоры): независимого
+  // сигнала мало (1–2 игры, только рейтинги), но он есть — стат-модель построена
+  // не на одной котировке. Показываем самый вероятный исход как display-only
+  // (published=false: вне банка, статистики и экспрессов) с пометкой
+  // «низкая уверенность». События без m (только котировка) сюда не попадают.
+  const fallback =
+    !hasData && m
+      ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
+      : [];
+  // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
+  // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
+  if (!pub.length && !fair.length && !fallback.length) return null;
   const best = pub.length
     ? pub.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-    : fair.reduce((a, b) => (b.p > a.p ? b : a));
+    : fair.length
+      ? fair.reduce((a, b) => (b.p > a.p ? b : a))
+      : fallback.reduce((a, b) => (b.p > a.p ? b : a));
+  if (!pub.length && !fair.length) best.lowConf = true;
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
