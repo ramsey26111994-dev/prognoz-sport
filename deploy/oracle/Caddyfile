@@ -1,0 +1,5 @@
+# DOMAIN=localhost (по умолчанию) — только HTTP на localhost, удобно для smoke-теста.
+# Реальный домен — автоматический Let's Encrypt HTTPS.
+{$DOMAIN} {
+	reverse_proxy app:3000
+}
