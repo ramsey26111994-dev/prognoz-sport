@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 6,
+  rulesRev: 7,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -897,6 +897,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
     // Иранская Премьер-лига: на 67-71% проигрывала сериями — берём только ≥83%.
     if (ev.cat === "football" && /иран|iran/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) && c.p < 0.83) return false;
+    // Суперлига России (баскетбол): серия поражений на 66–73% — главный прогноз
+    // только при ≥83%. Отличаем от Суперлиги Замбии и других по стране/URL.
+    if (
+      ev.cat === "basketball" &&
+      /суперлига|superliga/i.test(ev.league) &&
+      /росси|russia/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) &&
+      c.p < 0.83
+    )
+      return false;
     // Женский баскетбол: форы проигрывают чаще всего — главный прогноз без фор.
     if (
       ev.cat === "basketball" &&
