@@ -1512,7 +1512,7 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
 function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
   const en = sanitizeEnrich(rawEn);
   const row = S.preds.get(ev.key);
-  const pick = row?.pick ?? (en ? predict(ev, en, S.model) : null);
+  const pick = isSuppressedPick(ev) ? null : (row?.pick ?? (en ? predict(ev, en, S.model) : null));
   const m = en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
   let probs: Detail["probs"] = m ? { h: m.h, d: ev.cat === "football" || ev.cat === "hockey" ? m.d : null, a: m.a } : null;
   let noVigProbs: Detail["noVigProbs"] = null;
@@ -1809,6 +1809,14 @@ function slim(p: PredView): PredView {
   return { ...rest, factors: [], why: "" };
 }
 
+// Матчи, чей прогноз снимаем с показа (ошибка до исправления правил): только
+// они, остальные не трогаем. Исход в статистику по-прежнему честно считается.
+const SUPPRESSED_PICKS: { home: string[]; away: string[] }[] = [
+  { home: ["зайдель", "seidel"], away: ["ямадзаки", "yamazaki"] },
+];
+const isSuppressedPick = (ev: EvFull) =>
+  SUPPRESSED_PICKS.some((s) => s.home.some((h) => norm(ev.home).startsWith(norm(h))) && s.away.some((a) => norm(ev.away).startsWith(norm(a))));
+
 function view(e: EvFull, full = false): Ev {
   const { ref: _r, reg: _g, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
@@ -1824,8 +1832,12 @@ function view(e: EvFull, full = false): Ev {
       })()
     : null;
 
-  let predView: PredView | null = p ? ({ ...p.pick, status: p.status, retro: p.retro, clv: calcClv(p) } as PredView) : null;
-  if (!predView) {
+  let predView: PredView | null = isSuppressedPick(e)
+    ? null
+    : p
+      ? ({ ...p.pick, status: p.status, retro: p.retro, clv: calcClv(p) } as PredView)
+      : null;
+  if (!predView && !isSuppressedPick(e)) {
     const computed = en ? predict(e, en, S.model) : null;
     if (computed) {
       predView = {
