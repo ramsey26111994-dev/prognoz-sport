@@ -187,7 +187,7 @@ export const MatchRow = memo(function MatchRow({
           <div className="col-span-3 min-w-0 sm:col-span-1 sm:col-start-3">
             {!p && (
               <div className="mt-1.5 rounded-xl border border-dashed border-line2 px-2.5 py-1.5 text-[11.5px] leading-snug text-mut">
-                {ev.state === "pre" ? "Расчёт готовится" : "Прогноза до матча не было"}
+                {ev.state === "pre" ? (ev.noCalc ? "Нет данных для расчёта" : "Расчёт готовится") : "Прогноза до матча не было"}
               </div>
             )}
             {p && (
@@ -198,6 +198,9 @@ export const MatchRow = memo(function MatchRow({
                     {p.label}
                     {p.updatedToday && (
                       <span className="ml-1.5 rounded bg-gold/15 px-1 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-gold">обновлён</span>
+                    )}
+                    {p.lowConf && (
+                      <span className="ml-1.5 rounded bg-sky/15 px-1 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-sky">низкая уверенность</span>
                     )}
                   </span>
                   <span className="tnum font-extrabold">

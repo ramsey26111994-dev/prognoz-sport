@@ -77,6 +77,8 @@ export interface Pick {
   ev: number | null;
   /** Основной валуйный прогноз для банка */
   published: boolean;
+  /** Fallback по слабым данным (1–2 игры / только рейтинги): только для показа, вне банка и экспрессов */
+  lowConf?: boolean;
   score: [number, number] | null;
   factors: string[];
   factorDetails?: FactorItem[];
@@ -171,6 +173,8 @@ export interface Ev {
   ranks?: { tour: string; h: (number | null)[]; a: (number | null)[]; at: number; img?: (string | null)[] } | null;
   rest?: { h: number | null; a: number | null } | null;
   pred?: PredView | null;
+  /** Данные дотянуты, но прогноза построить нельзя (нет формы, рейтингов и линии) */
+  noCalc?: boolean;
   source: string;
   fallbackNote?: string;
 }
