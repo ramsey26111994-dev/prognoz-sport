@@ -787,6 +787,34 @@ async function rankWorker(deadline = Date.now() + 5 * 60_000) {
 
 const filled = (r: { home: Injury[]; away: Injury[] }) => r.home.length + r.away.length > 0;
 
+const streakOf = (gs: { r: string }[]): number => {
+  let k = 0;
+  for (const g of gs) {
+    if (g.r === "W") k++;
+    else if (g.r === "L") { k = -1; break; }
+    else break;
+  }
+  if (k >= 0) return k;
+  // Первая игра проиграна: считаем серию поражений
+  let l = 0;
+  for (const g of gs) {
+    if (g.r === "L") l++;
+    else break;
+  }
+  return -l;
+};
+
+async function tableRowsFor(ev: EvFull): Promise<TableRow[] | null> {
+  const ref = ev.ref;
+  if (!ref) return null;
+  const tk = `${ref.tour}_${ref.stage}`;
+  const c = S.tables.get(tk);
+  if (c && Date.now() - c.at < HOUR && c.rows.some((x) => x.id === ref.h) && c.rows.some((x) => x.id === ref.a)) return c.rows;
+  const rows = await fetchTable(ev);
+  if (rows.length) S.tables.set(tk, { at: Date.now(), rows });
+  return rows.length ? rows : null;
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
   const team = ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball";
@@ -831,9 +859,28 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   }
 
   const [r, one] = [ev.ranks, (x?: (number | null)[]) => (x?.length && x.every((v) => v) ? Math.round(x.reduce<number>((t, v) => t + v!, 0) / x.length) : null)];
+  let standing: Enrich["standing"] = null;
+  const ref = ev.ref;
+  if (ref && (ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball")) {
+    const rows = await tableRowsFor(ev).catch(() => null);
+    if (rows) {
+      const hr = rows.find((x) => x.id === ref.h);
+      const ar = rows.find((x) => x.id === ref.a);
+      if (hr && ar)
+        standing = {
+          hPos: hr.pos,
+          aPos: ar.pos,
+          hWinPct: hr.played ? hr.w / hr.played : 0.5,
+          aWinPct: ar.played ? ar.w / ar.played : 0.5,
+          hStreak: streakOf(games.home),
+          aStreak: streakOf(games.away),
+        };
+    }
+  }
   return {
     at: Date.now(),
     ...games,
+    standing,
     odds,
     oddsChecks,
     injuries,

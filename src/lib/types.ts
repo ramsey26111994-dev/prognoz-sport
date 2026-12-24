@@ -304,6 +304,9 @@ export interface Enrich {
   injuryChecks?: SourceCheck[];
   impact?: Impact | null;
   rating?: { h: number; a: number } | null;
+  /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
+   *  влиять на фаворита, а не только на последние 10 игр и линию. */
+  standing?: { hPos: number; aPos: number; hWinPct: number; aWinPct: number; hStreak: number; aStreak: number } | null;
   tennisRanks?: {
     hRank: number | null;
     hPts: number | null;

@@ -584,6 +584,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const restInfo = computeRest(ev.ts, homeG, awayG, lw.restWeight, ev.home, ev.away);
   let shift = restInfo.shiftPp / 100;
   if (h2h.length >= 3) shift += h2hShiftPp(h2h) / 100;
+  // Сила по сезону: доля побед, место в таблице и живая серия. Лидер конференции
+  // с серией побед не должен уступать фаворита середняку только из-за 10 игр.
+  const stg = e.standing;
+  let standingShift = 0;
+  if (stg && stg.hPos != null && stg.aPos != null) {
+    standingShift = clamp(stg.hWinPct - stg.aWinPct, -0.12, 0.12) * 0.5
+      + clamp(stg.aPos - stg.hPos, -10, 10) * 0.002
+      + clamp(stg.hStreak - stg.aStreak, -3, 3) * 0.01;
+    shift += clamp(standingShift, -0.08, 0.08);
+  }
   // В баскетболе вклад каждого игрока посчитан отдельно и уже внутри статистической модели (см. impact.ts)
   const imp = ev.cat === "basketball" ? (e.impact ?? null) : null;
   const inj = e.injuries && !imp ? [e.injuries.home ?? [], e.injuries.away ?? []].map((x) => x.filter((i) => !i.unsure).length) : [0, 0];
@@ -684,6 +694,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
           ? h2hRecent(h2h) > 0.5
             ? "h"
             : "a"
+          : stg && stg.hPos != null && stg.aPos != null && ((stg.hWinPct - stg.aWinPct >= 0.12 && stg.hPos < stg.aPos) || (stg.aWinPct - stg.hWinPct >= 0.12 && stg.aPos < stg.hPos))
+            ? stg.hWinPct > stg.aWinPct
+              ? "h"
+              : "a"
           : m && Math.abs(m.h - m.a) >= 0.08
             ? m.h > m.a
               ? "h"
@@ -913,6 +927,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       name: "Очные встречи (H2H)",
       value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}`,
       impact: h2h.length >= 3 ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)` : "мало данных (вес 0)",
+    });
+  }
+
+  if (stg && stg.hPos != null && stg.aPos != null) {
+    best.factors.push(`Таблица #${stg.hPos} / #${stg.aPos}`);
+    details.push({
+      name: "Турнирная таблица и серия",
+      value: `${ev.home}: #${stg.hPos}, ${Math.round(stg.hWinPct * 100)}% побед${stg.hStreak !== 0 ? `, серия ${stg.hStreak > 0 ? `+${stg.hStreak}` : stg.hStreak}` : ""} · ${ev.away}: #${stg.aPos}, ${Math.round(stg.aWinPct * 100)}% побед${stg.aStreak !== 0 ? `, серия ${stg.aStreak > 0 ? `+${stg.aStreak}` : stg.aStreak}` : ""}`,
+      impact: standingShift === 0 ? "баланс 0,0 п.п." : `${standingShift >= 0 ? "+" : ""}${f1(standingShift * 100)} п.п. к хозяевам`,
     });
   }
 
