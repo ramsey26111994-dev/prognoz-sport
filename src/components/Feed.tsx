@@ -138,58 +138,44 @@ function SensationalCard({ ev }: { ev: Ev }) {
       prefetch={false}
       onMouseEnter={() => warmEventDetails(ev.key)}
       onTouchStart={() => warmEventDetails(ev.key)}
-      className="relative mb-3 block overflow-hidden rounded-2xl border border-gold/50 bg-gradient-to-br from-gold/20 via-panel to-bad/10 p-3 shadow-[0_0_24px_rgba(245,165,36,0.12)] hover:border-gold/70"
+      className="relative mb-3 block overflow-hidden rounded-xl border border-gold/50 bg-gradient-to-br from-gold/15 via-panel to-bad/5 px-3 py-2.5 hover:border-gold/70"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1 rounded-md bg-gold px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-ink">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-1 rounded-md bg-gold px-1.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-ink">
           💥 Сенсация дня
         </span>
-        <span className="text-[11.5px] font-semibold text-mut">
+        <span className="text-[11px] font-semibold text-mut">
           {ev.league} · {fmtTime(ev.ts)} МСК
         </span>
-        <span className="tnum ml-auto text-[11px] text-mut2">самое выгодное пари сегодня</span>
+        <span className="tnum ml-auto hidden text-[10.5px] text-mut2 sm:inline">кф ≥ 1.9 · макс. расхождение с линией</span>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-2.5">
-        <Logo src={ev.homeLogo} abbr={ev.home} size={30} />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold leading-tight">{ev.home}</span>
-        <span className="text-[13px] font-bold text-mut2">—</span>
-        <span className="min-w-0 flex-1 truncate text-right text-[15px] font-extrabold leading-tight">{ev.away}</span>
-        <Logo src={ev.awayLogo} abbr={ev.away} size={30} />
+      <div className="mt-2 flex items-center gap-2">
+        <Logo src={ev.homeLogo} abbr={ev.home} size={24} />
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-extrabold">{ev.home}</span>
+        <span className="text-[12px] font-bold text-mut2">—</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[13.5px] font-extrabold">{ev.away}</span>
+        <Logo src={ev.awayLogo} abbr={ev.away} size={24} />
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-xl bg-ink/40 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-bold text-fg">
-            <span className="text-gold">★</span> {p.label}
-          </div>
-          <div className="tnum mt-0.5 text-[11.5px] text-mut">
-            {marketP != null
-              ? `модель ${pct(p.p)} · рынок ${pct(marketP)}`
-              : `модель ${pct(p.p)}`}
-            {gap != null && gap >= 3 ? ` · расхождение +${gap} п.п.` : ""}
-            {p.score ? ` · счёт ${p.score.join(":")}` : ""}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="tnum text-[22px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</div>
-          <div className="mt-0.5 text-[10.5px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</div>
-        </div>
-        <div className="flex gap-3 text-[11.5px]">
-          {p.edge != null && (
-            <span className="text-mut">
-              edge <b className="text-ok">+{(p.edge * 100).toFixed(1).replace(".", ",")}%</b>
-            </span>
-          )}
-          {p.ev != null && (
-            <span className="text-mut">
-              EV <b className="text-ok">+{(p.ev * 100).toFixed(1).replace(".", ",")}%</b>
-            </span>
-          )}
-        </div>
+      <div className="mt-2 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
+          <span className="text-gold">★</span> {p.label}
+        </span>
+        <span className="tnum shrink-0 text-[19px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</span>
+        <span className="shrink-0 text-[10.5px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</span>
       </div>
 
-      <div className="mt-2 text-right text-[12px] font-semibold text-gold">Открыть событие →</div>
+      <div className="tnum mt-1 text-[11px] leading-snug text-mut">
+        модель {pct(p.p)}
+        {marketP != null ? ` · рынок ${pct(marketP)}` : ""}
+        {gap != null && gap >= 3 ? ` · расхождение +${gap} п.п.` : ""}
+        {p.score ? ` · счёт ${p.score.join(":")}` : ""}
+        {p.edge != null ? ` · edge +${(p.edge * 100).toFixed(1).replace(".", ",")}%` : ""}
+        {p.ev != null ? ` · EV +${(p.ev * 100).toFixed(1).replace(".", ",")}%` : ""}
+      </div>
+
+      <div className="mt-1.5 text-right text-[11.5px] font-semibold text-gold">Открыть событие →</div>
     </Link>
   );
 }
