@@ -1858,6 +1858,9 @@ function pickSensational(events: Ev[], now: number): Ev | null {
 export async function getSnapshot(partial = false): Promise<Snapshot> {
   await boot();
   await pullChanges().catch((e) => log("подгрузка:", String(e).slice(0, 200)));
+  // Свежезавершённые матчи считаем прямо здесь: разбор ошибок, банк и самообучение
+  // должны появляться онлайн, а не ждать следующий фоновый проход.
+  await settleAll().catch((e) => log("расчёт завершённых:", String(e).slice(0, 120)));
   if (!S.snap || Date.now() - S.snap.at > 20_000) {
     const now = Date.now();
     const strictTomorrow = [...S.events.values()].filter((e) => e.kind === "sport" && e.state === "pre" && mskDay(e.ts) - mskDay(now) === 1).length;

@@ -1091,7 +1091,7 @@ function lessonOf(cat: Cat, p: Pick, rest: RestComparison | null | undefined, re
   if (tiredBacked(p, rest)) out.push("вес короткого отдыха увеличен");
   if (p.pStat != null && p.noVigP != null && Math.abs(p.pStat - p.noVigP) >= 0.005)
     out.push(p.pStat > p.noVigP ? `вес статистики против линии (${name}) уменьшен` : `вес статистики против линии (${name}) увеличен: она была осторожнее букмекера`);
-  const text = retro ? "расчёт задним числом веса модели не меняет" : out.length ? out.join("; ") : "веса не менялись, у этого рынка нет линии букмекера для сравнения";
+  const text = out.length ? out.join("; ") : "веса не менялись, у этого рынка нет линии букмекера для сравнения";
   return `${text[0].toUpperCase()}${text.slice(1)}. Промах учтён в отборе экспрессов по виду «${CAT_RU[cat]} · ${MARKET_NAME[p.market]}».`;
 }
 
