@@ -154,7 +154,7 @@ export const MatchRow = memo(function MatchRow({
           </div>
 
           {/* Счёт и ожидаемый счёт. На телефоне плашка прогноза уходит под команды во всю ширину, чтобы имена не обрезались */}
-          <div className={`min-w-0 ${standalone ? "" : "pr-5"}`}>
+          <div className="min-w-0">
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-mut2">
                 {isLive ? "СЕЙЧАС" : "СЧЁТ"}
@@ -176,7 +176,7 @@ export const MatchRow = memo(function MatchRow({
             </div>
           </div>
 
-          <div className={`col-span-3 min-w-0 sm:col-span-1 sm:col-start-3 ${standalone ? "" : "sm:pr-5"}`}>
+          <div className="col-span-3 min-w-0 sm:col-span-1 sm:col-start-3">
             {!p && (
               <div className="mt-1.5 rounded-xl border border-dashed border-line2 px-2.5 py-1.5 text-[11.5px] leading-snug text-mut">
                 {ev.state === "pre" ? "Расчёт готовится" : "Прогноза до матча не было"}
@@ -222,28 +222,29 @@ export const MatchRow = memo(function MatchRow({
           </div>
         </div>
 
-        {/* Нижняя подпись расчёта модели (как на референсе) + краткий индикатор отдыха */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mut2">
-          <span className="truncate">{calcCaption}</span>
-          {ev.rest && ev.rest.h != null && ev.rest.a != null && (
-            <span className="tnum shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-mut">
-              отдых {ev.rest.h.toFixed(0)}д / {ev.rest.a.toFixed(0)}д
-            </span>
-          )}
-        </div>
       </Link>
 
-      <button
-        type="button"
-        onClick={() => toggle(ev)}
-        aria-pressed={on}
-        aria-label={on ? "Убрать из сохранённого" : "Сохранить матч"}
-        className={`absolute right-1.5 ${verdict || refund ? "top-9" : "top-1.5"} flex h-7 w-7 items-center justify-center rounded-lg ${
-          on ? "text-gold" : "text-mut2 hover:text-fg"
-        }`}
-      >
-        <IconBookmark size={14} filled={on} />
-      </button>
+      {/* Нижняя строка в потоке: подпись расчёта, отдых и избранное — кнопка не
+          накладывается на счёт/цифры в лайве, как раньше при absolute-позиции */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 text-[11px] text-mut2">
+        <span className="min-w-0 flex-1 truncate">{calcCaption}</span>
+        {ev.rest && ev.rest.h != null && ev.rest.a != null && (
+          <span className="tnum shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-mut">
+            отдых {ev.rest.h.toFixed(0)}д / {ev.rest.a.toFixed(0)}д
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => toggle(ev)}
+          aria-pressed={on}
+          aria-label={on ? "Убрать из сохранённого" : "Сохранить матч"}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+            on ? "text-gold" : "text-mut2 hover:text-fg"
+          }`}
+        >
+          <IconBookmark size={14} filled={on} />
+        </button>
+      </div>
     </div>
   );
 
