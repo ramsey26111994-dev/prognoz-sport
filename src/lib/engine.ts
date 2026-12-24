@@ -1302,11 +1302,26 @@ function settleAll(): Promise<void> {
       // аналитики, чтобы банк и разбор промахов обновились без ожидания.
       // predict() вернёт null, если ничего не дотягивает до 65% — слабой
       // оценки после финиша не показываем.
+      let retroBuilt = 0;
       for (const ev of S.events.values()) {
         if (ev.kind !== "sport" || ev.state !== "post" || S.preds.has(ev.key)) continue;
         if (ev.ts < now - 24 * HOUR) continue;
-        const en = S.enrich.get(ev.key);
-        if (!en) continue;
+        let en = S.enrich.get(ev.key);
+        if (!en) {
+          // Воркер не успел до финиша: собираем аналитику прямо здесь, иначе
+          // проигрыш не попадёт ни в банк, ни в разбор ошибок. Лимит на проход —
+          // остальные догонят следующие вызовы (кэш снимка 60 с).
+          if (retroBuilt >= 4 || now - (S.tried.get(`retro-en-${ev.key}`) ?? 0) < 10 * 60_000) continue;
+          retroBuilt++;
+          try {
+            en = await buildEnrich(ev);
+            S.enrich.set(ev.key, en);
+          } catch (e) {
+            S.tried.set(`retro-en-${ev.key}`, now);
+            log("retro-аналитика:", String(e).slice(0, 120));
+            continue;
+          }
+        }
         try {
           await applyPick(ev, en);
           changed = true;
