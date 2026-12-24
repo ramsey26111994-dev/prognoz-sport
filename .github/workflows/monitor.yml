@@ -35,11 +35,19 @@ jobs:
           ss, sb = get("/api/snapshot", 60)
           try:
               s = json.loads(sb)
+              st = s.get("stats") or {}
               snap = {
                   "events": len(s.get("events") or []),
                   "todayEvents": s.get("quota", {}).get("todayEvents"),
                   "todayPreds": s.get("quota", {}).get("todayPreds"),
                   "tomorrowEvents": s.get("quota", {}).get("tomorrowEvents"),
+                  "statsWon": st.get("won"),
+                  "statsLost": st.get("lost"),
+                  "statsPending": st.get("pending"),
+                  "chartPoints": len(st.get("chart") or []),
+                  "chartRetro": st.get("chartRetro"),
+                  "bank": (st.get("bank") or {}).get("now"),
+                  "retroN": (st.get("retro") or {}).get("n"),
                   "syncedAt": s.get("syncedAt"),
               }
           except Exception:
