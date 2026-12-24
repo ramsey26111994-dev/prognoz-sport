@@ -212,7 +212,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
   // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча»
   const delayedGroups = useMemo(() => {
-    if (day !== "live") return [];
+    if (day !== "live" && day !== "today") return [];
     const m = new Map<string, Ev[]>();
     for (const e of snap.events) {
       if (e.kind !== kind || dayOf(e, snap.now, expand) !== "delayed") continue;
@@ -321,7 +321,35 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </span>
       </div>
 
-      {!list.length ? (
+      {(day === "live" || day === "today") && delayedGroups.length > 0 && (
+        <div className="mb-4">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-[15px] font-bold">Задержка матча</span>
+            <span className="tnum rounded-full border border-gold/35 bg-gold/12 px-2 py-0.5 text-[11px] font-bold text-gold">
+              {delayedGroups.reduce((n, g) => n + g.length, 0)}
+            </span>
+            <span className="text-[11px] text-mut">старт пропущен, фид ещё не обновил статус</span>
+          </div>
+          <div className="gap-3 md:columns-2">
+            {delayedGroups.map((g) => (
+              <Card key={`delayed-${g[0].leagueKey}`} className="mb-3 break-inside-avoid overflow-hidden border-gold/25">
+                <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+                  <span className="text-mut">
+                    <CatIcon cat={g[0].cat} size={15} />
+                  </span>
+                  <span className="truncate text-[13.5px] font-bold">{g[0].league}</span>
+                  <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
+                </div>
+                {g.map((e) => (
+                  <MatchRow key={e.key} ev={e} />
+                ))}
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!list.length && !delayedGroups.length ? (
         <Card className="px-4 py-8 text-center text-[13px] text-mut">
           {day === "live"
             ? "В выбранной категории сейчас нет идущих матчей."
@@ -363,34 +391,6 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
               ))}
             </Card>
           ))}
-        </div>
-      )}
-
-      {day === "live" && delayedGroups.length > 0 && (
-        <div className="mt-4">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="text-[15px] font-bold">Задержка матча</span>
-            <span className="tnum rounded-full border border-gold/35 bg-gold/12 px-2 py-0.5 text-[11px] font-bold text-gold">
-              {delayedGroups.reduce((n, g) => n + g.length, 0)}
-            </span>
-            <span className="text-[11px] text-mut">старт пропущен, фид ещё не обновил статус</span>
-          </div>
-          <div className="gap-3 md:columns-2">
-            {delayedGroups.map((g) => (
-              <Card key={`delayed-${g[0].leagueKey}`} className="mb-3 break-inside-avoid overflow-hidden border-gold/25">
-                <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-                  <span className="text-mut">
-                    <CatIcon cat={g[0].cat} size={15} />
-                  </span>
-                  <span className="truncate text-[13.5px] font-bold">{g[0].league}</span>
-                  <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
-                </div>
-                {g.map((e) => (
-                  <MatchRow key={e.key} ev={e} />
-                ))}
-              </Card>
-            ))}
-          </div>
         </div>
       )}
 
