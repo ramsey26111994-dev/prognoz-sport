@@ -32,6 +32,15 @@ function Leg({ l }: { l: ExpressLeg }) {
           {fmtDay(l.ts)} {fmtTime(l.ts)} · {l.home} — {l.away}
           {l.score ? ` · ${l.score}` : ""}
         </span>
+        {l.status === "won" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-ok/18 px-1.5 py-px text-[10px] font-extrabold text-ok">✓ зашло</span>
+        )}
+        {l.status === "lost" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-bad/18 px-1.5 py-px text-[10px] font-extrabold text-bad">✗ не зашло</span>
+        )}
+        {l.status === "void" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-raise px-1.5 py-px text-[10px] font-extrabold text-mut">↺ возврат</span>
+        )}
       </span>
       <span className="tnum shrink-0 text-right">
         <b className="block text-[12px]">{l.odds.toFixed(2)}</b>
@@ -55,7 +64,11 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
         ) : x.status === "void" ? (
           <span className="rounded-full bg-raise px-2 py-0.5 text-[11px] font-bold text-mut">возврат</span>
         ) : (
-          <span className="text-[11px] text-mut">{started ? "в игре" : `старт в ${fmtTime(x.legs[0].ts)}`}</span>
+          <span className="text-[11px] text-mut">
+            {started
+              ? `в игре${x.legs.some((l) => l.status !== "pending") ? ` · зашло ${x.legs.filter((l) => l.status === "won").length} из ${x.legs.filter((l) => l.status !== "pending").length}` : ""}`
+              : `старт в ${fmtTime(x.legs[0].ts)}`}
+          </span>
         )}
       </div>
       <div className="p-1">
