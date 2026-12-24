@@ -718,10 +718,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               <div className="space-y-1.5">
                 {recs.map((r) => {
                   const rt = probTier(r.p);
+                  const decided = r.status === "won" || r.status === "lost" || r.status === "void";
                   return (
                     <div
                       key={`${r.market}-${r.sel}-${r.line}`}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls}`}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls} ${decided ? "opacity-90" : ""}`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="break-words font-bold leading-snug text-fg">
@@ -734,7 +735,15 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         </div>
                       </div>
                       <b className={`tnum shrink-0 text-[14px] font-extrabold ${rt.textCls}`}>{pct(r.p)}</b>
-                      <Status s={r.status} live={ev.state === "in"} />
+                      {r.status === "won" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-ok/20 px-2 py-1 text-[11px] font-extrabold text-ok border border-ok/40">✓ зашло</span>
+                      ) : r.status === "lost" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-bad/20 px-2 py-1 text-[11px] font-extrabold text-bad border border-bad/40">✗ мимо</span>
+                      ) : r.status === "void" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-raise px-2 py-1 text-[11px] font-bold text-mut border border-line">↺ возврат</span>
+                      ) : (
+                        <Status s={r.status} live={ev.state === "in"} />
+                      )}
                     </div>
                   );
                 })}

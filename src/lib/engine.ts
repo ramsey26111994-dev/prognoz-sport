@@ -1435,7 +1435,8 @@ function fresh(ev: EvFull, d?: Detail): boolean {
   if (ev.kind === "esport") return d.enrich?.at === S.enrich.get(ev.key)?.at;
   const age = Date.now() - d.at;
   if (ev.state === "in") return age < 60_000;
-  if (ev.state === "post") return d.at > ev.ts + 90 * 60_000 && age < DAY;
+  // Карточка, построенная до финиша, не свежая: в ней рекомендации ещё «ожидаются»
+  if (ev.state === "post") return d.at > (ev.finishedAt ?? ev.ts) && age < DAY;
   // Пересчитали прогноз — обновляем и страницу матча
   if ((S.enrich.get(ev.key)?.at ?? 0) > d.at) return false;
   return age < (ev.ts - Date.now() < 95 * 60_000 ? 10 * 60_000 : 3 * HOUR);
