@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
@@ -64,6 +64,10 @@ export function StatsPage() {
   const ex = s.express;
   const [allEx, setAllEx] = useState(false);
   const [missShown, setMissShown] = useState(6);
+  const [visitors, setVisitors] = useState<{ days: { date: string; unique: number; views: number }[]; today: { unique: number; views: number } } | null>(null);
+  useEffect(() => {
+    fetch("/api/visitors").then((r) => (r.ok ? r.json() : null)).then((j) => j && setVisitors(j)).catch(() => {});
+  }, []);
   const profit = bank.now - bank.start;
   const sports = n >= 5 ? s.bySport : retro.bySport;
 
@@ -81,6 +85,27 @@ export function StatsPage() {
   return (
     <div>
       <h1 className="sr-only">Статистика, самообучение, отдых команд и банк</h1>
+
+      {visitors && (visitors.today.unique > 0 || visitors.days.length > 0) && (
+        <Card className="mb-3 p-3 sm:p-4">
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">Посетители сайта</div>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="tnum text-[18px] font-bold">
+              Сегодня: {visitors.today.unique} {plural(visitors.today.unique, "посетитель", "посетителя", "посетителей")}
+              <span className="ml-1.5 text-[12px] font-semibold text-mut">· просмотров: {visitors.today.views}</span>
+            </span>
+            {visitors.days.length > 1 && (
+              <span className="tnum text-[12px] text-mut">
+                {visitors.days
+                  .slice(0, -1)
+                  .reverse()
+                  .map((d) => `${d.date.slice(5)}: ${d.unique}`)
+                  .join(" · ")}
+              </span>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* ВЕРХНИЙ БЛОК: Актуальная формула, самообучение и онлайн-график */}
       <Card className="mb-3 p-3 sm:p-4">
