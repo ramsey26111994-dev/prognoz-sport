@@ -109,7 +109,15 @@ export interface Pick {
   /** Отпечаток кадровых новостей, с которыми посчитан прогноз */
   newsSig?: string;
   /** Прогнозы, снятые из-за новостей о составе: показываются как архивные */
-  superseded?: { label: string; p: number; odds: number | null; at: number; reason: string }[];
+  superseded?: { label: string; p: number; odds: number | null; at: number; reason: string; changes?: PlayerChange[] }[];
+}
+
+/** Важное изменение по ключевому игроку (tier 1): не играет / под вопросом / вернулся в строй */
+export interface PlayerChange {
+  name: string;
+  side: "h" | "a" | null;
+  status: "out" | "unsure" | "back";
+  photo: string | null;
 }
 
 export interface PredView extends Pick {

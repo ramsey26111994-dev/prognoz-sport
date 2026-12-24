@@ -24,6 +24,7 @@ import type {
   OddsBucketStat,
   Pick,
   PickStatus,
+  PlayerChange,
   Player,
   PredView,
   QuotaReport,
@@ -912,12 +913,13 @@ async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> 
     S.tried.set(ev.key, Date.now());
     try {
       const en = await buildEnrich(ev);
+      const prevEn = S.enrich.get(ev.key);
       S.enrich.set(ev.key, en);
       const cur = S.events.get(ev.key) ?? ev;
       const b = en.odds?.books[0] ?? (en.odds?.ot[0] ? { ...en.odds.ot[0], d: null } : null);
       if (b) cur.line = { h: b.h, d: b.d, a: b.a, book: b.book };
       S.dirty.add(ev.key);
-      await applyPick(cur, en);
+      await applyPick(cur, en, prevEn);
       touch();
     } catch (e) {
       log(`анализ ${ev.home} — ${ev.away}: ${String(e).slice(0, 100)}`);
@@ -953,7 +955,7 @@ async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> 
 }
 
 /** Прогноз изменился из-за состава: прежний не стираем, а показываем как архивный. */
-function keepSuperseded(old: Pick, next: Pick, same: boolean) {
+function keepSuperseded(old: Pick, next: Pick, same: boolean, prevEn?: Enrich | null, en?: Enrich | null) {
   next.superseded = old.superseded;
   if (old.newsSig == null || next.newsSig == null || old.newsSig === next.newsSig) return;
   if (same && Math.abs(old.p - next.p) < 0.03) return;
@@ -962,13 +964,43 @@ function keepSuperseded(old: Pick, next: Pick, same: boolean) {
   const say = (x: string) => `${x.slice(0, x.lastIndexOf(":"))}: ${RU[x.slice(x.lastIndexOf(":") + 1)] ?? "статус изменился"}`;
   const fresh = now.filter((x) => !was.includes(x)).map(say);
   const back = was.filter((x) => !now.some((y) => y.startsWith(x.slice(0, x.lastIndexOf(":") + 1)))).map((x) => `${x.slice(0, x.lastIndexOf(":"))}: снова в строю`);
+
+  // Структурированные изменения только по звёздам (impact.tier === 1): для чипов
+  // с фото и эмблемой клуба. Свежие потери берём из новой аналитики, вернувшихся — из предыдущей.
+  const findInj = (list: Enrich["injuries"] | undefined, name: string) => {
+    if (!list) return null;
+    for (const [side, arr] of [["h", list.home], ["a", list.away]] as const) {
+      const inj = arr.find((i) => i.name === name || i.name.toLowerCase() === name.toLowerCase());
+      if (inj) return { inj, side };
+    }
+    return null;
+  };
+  const nameOf = (x: string) => x.slice(0, x.lastIndexOf(":"));
+  const changes: PlayerChange[] = [];
+  for (const x of now.filter((y) => !was.includes(y))) {
+    const found = findInj(en?.injuries, nameOf(x));
+    if (found?.inj.impact?.tier === 1)
+      changes.push({ name: found.inj.name, side: found.side, status: found.inj.status === "Out" ? "out" : "unsure", photo: found.inj.photo });
+  }
+  for (const x of was.filter((y) => !now.some((z) => z.startsWith(nameOf(y) + ":")))) {
+    const found = findInj(prevEn?.injuries, nameOf(x));
+    if (found?.inj.impact?.tier === 1) changes.push({ name: found.inj.name, side: found.side, status: "back", photo: found.inj.photo });
+  }
+
   next.superseded = [
-    { label: old.label, p: old.p, odds: old.odds, at: old.fixedAt ?? Date.now(), reason: [...fresh, ...back].slice(0, 4).join("; ") || "изменился состав" },
+    {
+      label: old.label,
+      p: old.p,
+      odds: old.odds,
+      at: old.fixedAt ?? Date.now(),
+      reason: [...fresh, ...back].slice(0, 4).join("; ") || "изменился состав",
+      ...(changes.length ? { changes } : {}),
+    },
     ...(old.superseded ?? []),
   ].slice(0, 3);
 }
 
-async function applyPick(ev: EvFull, en: Enrich) {
+async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null) {
   const now = Date.now();
   const old = S.preds.get(ev.key);
   const pre = ev.state === "pre" && ev.ts > now;
@@ -981,7 +1013,7 @@ async function applyPick(ev: EvFull, en: Enrich) {
   if (!pick.openOdds && pick.odds) pick.openOdds = pick.odds;
   const same = old && old.pick.market === pick.market && old.pick.sel === pick.sel && old.pick.line === pick.line && (old.pick.unit ?? null) === (pick.unit ?? null);
   pick.newsSig = en.impact?.sig;
-  if (old) keepSuperseded(old.pick, pick, Boolean(same));
+  if (old) keepSuperseded(old.pick, pick, Boolean(same), prevEn, en);
   pick.firstOdds = (same ? (old.pick.firstOdds ?? old.odds) : null) ?? pick.odds;
 
   const status: PickStatus = pre ? "pending" : settle(ev, pick);
