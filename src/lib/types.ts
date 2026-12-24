@@ -634,6 +634,8 @@ export interface Config {
   /** Второй путь отбора: уверенный исход с меньшим перевесом */
   pStrong: number;
   evStrong: number;
+  /** Но и здесь модель обязана быть выше рынка хотя бы на 2 п.п. */
+  edgeStrong: number;
   /** Пороги при массовых потерях в составе */
   edgeUncertain: number;
   evUncertain: number;

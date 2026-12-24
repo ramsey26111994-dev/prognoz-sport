@@ -40,6 +40,7 @@ export const CONFIG: Config = {
   evMin: 0.03,
   pStrong: 0.72,
   evStrong: 0.02,
+  edgeStrong: 0.02,
   edgeUncertain: 0.045,
   evUncertain: 0.045,
   thrBase: 68,
@@ -626,7 +627,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       (uncertain
         ? edge != null && edge >= CONFIG.edgeUncertain && evVal != null && evVal >= CONFIG.evUncertain
         : (edge != null && edge >= CONFIG.edgeMin && evVal != null && evVal >= CONFIG.evMin) ||
-          (p >= CONFIG.pStrong && evVal != null && evVal >= CONFIG.evStrong));
+          (p >= CONFIG.pStrong && edge != null && edge >= CONFIG.edgeStrong && evVal != null && evVal >= CONFIG.evStrong));
     const modelLineOk = !uncertain && odds == null && p >= CONFIG.noLineMinP && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
 
     cands.push({
