@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 3,
+  rulesRev: 4,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -459,8 +459,15 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
       }
       const rk = e?.tennisRanks;
       if (rk?.hRank && rk?.aRank) {
-        const rankP = 1 / (1 + (rk.hRank / rk.aRank) ** 0.62);
-        h = n >= 3 ? 0.65 * h + 0.35 * rankP : 0.4 * h + 0.6 * rankP;
+        // ITF-уровень (оба рейтинга ниже топ-300): разрыв в рейтинге — слабый
+        // сигнал, он отражает очки прошлого года, а не текущую форму (игрок
+        // может расти и уже быть сильнее своего рейтинга). Сжимаем rankP к 0.5
+        // и снижаем вес рейтинга в смеси — форма и покрытие говорят громче.
+        const itf = rk.hRank > 300 && rk.aRank > 300;
+        const rankP0 = 1 / (1 + (rk.hRank / rk.aRank) ** 0.62);
+        const rankP = itf ? 0.5 + (rankP0 - 0.5) * 0.55 : rankP0;
+        const rankW = itf ? (n >= 3 ? 0.25 : 0.4) : n >= 3 ? 0.35 : 0.6;
+        h = (1 - rankW) * h + rankW * rankP;
       }
     } else if (cat === "volleyball") {
       const setShare = (gs: Game[]) => {
