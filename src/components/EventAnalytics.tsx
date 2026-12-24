@@ -224,6 +224,10 @@ function rankLong(tour: string, r: (number | null)[]) {
 }
 
 function goalDiff(goals: string): number {
+  if (!(goals ?? "").includes(":")) {
+    const v = parseInt(goals ?? "", 10);
+    return isFinite(v) ? v : 0;
+  }
   const [gf, ga] = (goals ?? "").split(":").map((x) => parseInt(x, 10));
   return isFinite(gf) && isFinite(ga) ? gf - ga : 0;
 }

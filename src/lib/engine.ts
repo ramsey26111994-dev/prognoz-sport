@@ -48,6 +48,7 @@ import {
   espnSlugFor,
   espnInjuries,
   espnOddsFallback,
+  fetchStandingsEspn,
   fetchTennisRanks,
   isKhl,
   isNba,
@@ -91,7 +92,7 @@ interface State {
   adj: (typeof adjustments.$inferSelect)[];
   model: ModelState;
   dirty: Set<string>;
-  tables: Map<string, { at: number; rows: TableRow[] }>;
+  tables: Map<string, { at: number; rows: TableRow[]; source?: string }>;
   syncedAt: number;
   esportsAt: number;
   worldAt: number;
@@ -804,15 +805,25 @@ const streakOf = (gs: { r: string }[]): number => {
   return -l;
 };
 
-async function tableRowsFor(ev: EvFull): Promise<TableRow[] | null> {
+async function tableRowsFor(ev: EvFull): Promise<{ rows: TableRow[]; source: string } | null> {
   const ref = ev.ref;
   if (!ref) return null;
   const tk = `${ref.tour}_${ref.stage}`;
   const c = S.tables.get(tk);
-  if (c && Date.now() - c.at < HOUR && c.rows.some((x) => x.id === ref.h) && c.rows.some((x) => x.id === ref.a)) return c.rows;
-  const rows = await fetchTable(ev);
-  if (rows.length) S.tables.set(tk, { at: Date.now(), rows });
-  return rows.length ? rows : null;
+  if (c && Date.now() - c.at < HOUR && c.rows.some((x) => x.id === ref.h) && c.rows.some((x) => x.id === ref.a))
+    return { rows: c.rows, source: c.source ?? "Flashscore Standings" };
+  const rows = await fetchTable(ev).catch(() => [] as TableRow[]);
+  if (rows.length && rows.some((x) => x.id === ref.h) && rows.some((x) => x.id === ref.a)) {
+    S.tables.set(tk, { at: Date.now(), rows, source: "Flashscore Standings" });
+    return { rows, source: "Flashscore Standings" };
+  }
+  // Flashscore не дал обе команды (или таблицу вовсе) — запасной источник ESPN.
+  const espn = await fetchStandingsEspn(ev).catch(() => null);
+  if (espn?.length) {
+    S.tables.set(tk, { at: Date.now(), rows: espn, source: "ESPN Standings" });
+    return { rows: espn, source: "ESPN Standings" };
+  }
+  return rows.length ? { rows, source: "Flashscore Standings" } : null;
 }
 
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
@@ -862,7 +873,8 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   let standing: Enrich["standing"] = null;
   const ref = ev.ref;
   if (ref && ev.cat !== "tennis") {
-    const rows = await tableRowsFor(ev).catch(() => null);
+    const t = await tableRowsFor(ev).catch(() => null);
+    const rows = t?.rows;
     if (rows) {
       const hr = rows.find((x) => x.id === ref.h);
       const ar = rows.find((x) => x.id === ref.a);
@@ -1666,15 +1678,13 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
     const d = baseDetail(ev, en);
     if (ev.ref) {
       const played = ev.state === "in" || ev.state === "post";
-      const tk = `${ev.ref.tour}_${ev.ref.stage}`;
+      let tableSource = "Flashscore Standings";
       const table = async () => {
         if (ev.cat === "tennis") return [];
-        const c = S.tables.get(tk);
-        const has = (r: TableRow[]) => r.some((x) => x.id === ev.ref!.h);
-        if (c && Date.now() - c.at < HOUR && has(c.rows)) return c.rows;
-        const rows = await fetchTable(ev);
-        S.tables.set(tk, { at: Date.now(), rows });
-        return rows;
+        const t = await tableRowsFor(ev).catch(() => null);
+        if (!t) return [];
+        tableSource = t.source;
+        return t.rows;
       };
       const [rows, stats, inc, colors] = await Promise.all([
         ev.cat === "tennis" ? [] : check((d.tableChecks = []), "Flashscore · таблица турнира", table, (r) => r.length > 1).then((r) => r ?? []),
@@ -1690,7 +1700,7 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
           rows,
           homeId: ev.ref.h,
           awayId: ev.ref.a,
-          source: { name: isKhl(ev) ? "KHL.ru · Flashscore" : "Flashscore Standings", status: "ok" },
+          source: { name: isKhl(ev) ? "KHL.ru · Flashscore" : tableSource, status: "ok" },
         };
       }
       d.stats = stats;
