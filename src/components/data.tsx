@@ -45,6 +45,9 @@ export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
   const d = mskDay(e.ts) - mskDay(now);
   if (e.state === "post") return d >= -1 ? "past" : null;
   if (e.state !== "pre") return null;
+  // Просрочено больше 4 часов и счёта нет: матч уже сыгран/перенесён, а фид
+  // молчит — убираем из ленты (архив), чтобы не мешал действующим событиям.
+  if (e.hs == null && e.as == null && now - e.ts > 4 * 3_600_000) return null;
   // Старт давно пропущен, а фид всё ещё говорит «до матча»: это задержка,
   // а не расписание — показываем отдельно, пока не узнаем исход
   if (now - e.ts > 45 * 60_000) return "delayed";
