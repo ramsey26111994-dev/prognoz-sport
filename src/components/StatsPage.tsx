@@ -120,14 +120,12 @@ export function StatsPage() {
           ))}
         </div>
 
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2.5">
-            <div className="mb-1 flex min-w-0 items-center justify-between gap-2 text-[12px]">
-              <b className="text-fg">Онлайн-динамика точности</b>
-              <span className="text-[11px] text-mut2">
-                {s.chartRetro ? `последние ${s.chart.length} исходов · вкл. расчёт задним числом` : `последние ${s.chart.length} исходов`}
-              </span>
-            </div>
+        <div className="mt-3 grid min-w-0 gap-2.5 lg:grid-cols-2">
+          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2">
+            <b className="block text-[12px] text-fg">Онлайн-динамика точности</b>
+            <span className="mb-1 block text-[10.5px] leading-tight text-mut2">
+              {s.chartRetro ? `последние ${s.chart.length} исходов · вкл. расчёт задним числом` : `последние ${s.chart.length} исходов`}
+            </span>
             {s.chart.length ? (
               <>
                 <Accuracy pts={s.chart} />
@@ -151,9 +149,9 @@ export function StatsPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-line bg-panel2 p-2.5">
-            <div className="text-[12px] font-bold text-fg">Самообучение на завершённых событиях</div>
-            <ul className="mt-1.5 space-y-1 text-[11.5px] leading-snug text-mut">
+          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2">
+            <div className="text-[11.5px] font-bold text-fg">Самообучение на завершённых событиях</div>
+            <ul className="mt-1 space-y-1 text-[11px] leading-snug text-mut">
               {s.impact.map((x) => (
                 <li key={x} className="flex gap-1.5">
                   <span className="text-lime">•</span>
@@ -163,7 +161,7 @@ export function StatsPage() {
             </ul>
 
             {plattList.length > 0 && (
-              <div className="tnum mt-2 flex flex-wrap gap-1 text-[10.5px]">
+              <div className="tnum mt-1.5 flex min-w-0 flex-wrap gap-1 text-[10px]">
                 {plattList.map(([catKey, p]) => (
                   <span key={catKey} className="rounded bg-panel px-2 py-0.5 text-mut">
                     {CATS_RU[catKey.split(":")[0]] ?? catKey}: <b className="text-fg">a={p.a.toFixed(2)}</b>, b={p.b >= 0 ? `+${p.b.toFixed(2)}` : p.b.toFixed(2)} ({p.n})
@@ -173,9 +171,9 @@ export function StatsPage() {
             )}
 
             {s.adjustments.length > 0 && (
-              <div className="mt-2 space-y-1">
+              <div className="mt-1.5 min-w-0 space-y-1">
                 {s.adjustments.slice(0, 4).map((a) => (
-                  <div key={a.id} className="flex items-center gap-2 rounded-lg bg-bad/10 px-2 py-1 text-[11.5px]">
+                  <div key={a.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-bad/10 px-2 py-1 text-[11px]">
                     <span className="tnum shrink-0 rounded bg-bad/20 px-1.5 py-0.5 text-[11px] font-bold text-bad">{a.score}</span>
                     <div className="min-w-0 flex-1 truncate">
                       <b>{a.label}</b> · <span className="text-mut">{a.component}</span>
