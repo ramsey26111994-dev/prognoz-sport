@@ -127,7 +127,7 @@ function HighlightLegend() {
 }
 
 
-/** «Сенсация дня»: одно событие, где модель сильнее всего расходится с коэффициентом. */
+/** «Сенсация дня»: одно событие, где модель сильнее всего расходится с коэффициентом. Компактная карточка. */
 function SensationalCard({ ev }: { ev: Ev }) {
   const p = ev.pred!;
   const marketP = p.noVigP ?? (p.odds ? 1 / p.odds : null);
@@ -138,35 +138,35 @@ function SensationalCard({ ev }: { ev: Ev }) {
       prefetch={false}
       onMouseEnter={() => warmEventDetails(ev.key)}
       onTouchStart={() => warmEventDetails(ev.key)}
-      className="relative mb-3 block overflow-hidden rounded-xl border border-gold/50 bg-gradient-to-br from-gold/15 via-panel to-bad/5 px-3 py-2.5 hover:border-gold/70"
+      className="mb-2.5 block overflow-hidden rounded-lg border border-gold/45 bg-gradient-to-br from-gold/12 via-panel to-panel px-2.5 py-2 hover:border-gold/65"
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex items-center gap-1 rounded-md bg-gold px-1.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-ink">
+      <div className="flex items-center gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-gold px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wide text-ink">
           💥 Сенсация дня
         </span>
-        <span className="text-[11px] font-semibold text-mut">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-mut">
           {ev.league} · {fmtTime(ev.ts)} МСК
         </span>
-        <span className="tnum ml-auto hidden text-[10.5px] text-mut2 sm:inline">кф ≥ 1.9 · макс. расхождение с линией</span>
+        <span className="shrink-0 text-[11px] font-semibold text-gold">Открыть →</span>
       </div>
 
-      <div className="mt-2 flex items-center gap-2">
-        <Logo src={ev.homeLogo} abbr={ev.home} size={24} />
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-extrabold">{ev.home}</span>
-        <span className="text-[12px] font-bold text-mut2">—</span>
-        <span className="min-w-0 flex-1 truncate text-right text-[13.5px] font-extrabold">{ev.away}</span>
-        <Logo src={ev.awayLogo} abbr={ev.away} size={24} />
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <Logo src={ev.homeLogo} abbr={ev.home} size={20} />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{ev.home}</span>
+        <span className="text-[11px] font-bold text-mut2">—</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[13px] font-bold">{ev.away}</span>
+        <Logo src={ev.awayLogo} abbr={ev.away} size={20} />
       </div>
 
-      <div className="mt-2 flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">
           <span className="text-gold">★</span> {p.label}
         </span>
-        <span className="tnum shrink-0 text-[19px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</span>
-        <span className="shrink-0 text-[10.5px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</span>
+        <span className="tnum shrink-0 text-[17px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</span>
+        <span className="shrink-0 text-[10px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</span>
       </div>
 
-      <div className="tnum mt-1 text-[11px] leading-snug text-mut">
+      <div className="tnum mt-0.5 truncate text-[10.5px] leading-snug text-mut">
         модель {pct(p.p)}
         {marketP != null ? ` · рынок ${pct(marketP)}` : ""}
         {gap != null && gap >= 3 ? ` · расхождение +${gap} п.п.` : ""}
@@ -174,8 +174,6 @@ function SensationalCard({ ev }: { ev: Ev }) {
         {p.edge != null ? ` · edge +${(p.edge * 100).toFixed(1).replace(".", ",")}%` : ""}
         {p.ev != null ? ` · EV +${(p.ev * 100).toFixed(1).replace(".", ",")}%` : ""}
       </div>
-
-      <div className="mt-1.5 text-right text-[11.5px] font-semibold text-gold">Открыть событие →</div>
     </Link>
   );
 }
