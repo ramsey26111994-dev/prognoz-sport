@@ -213,8 +213,6 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   const es = snap.stats.esports;
   const esN = Object.values(snap.counts.esport).reduce((s, c) => s + (c.all ?? 0), 0);
   const greenCount = list.filter((e) => (e.pred?.p ?? 0) >= 0.75).length;
-  const settled = day === "past" ? list.filter((e) => e.pred?.status === "won" || e.pred?.status === "lost") : [];
-  const passed = settled.filter((e) => e.pred!.status === "won").length;
   const synced = sport ? snap.syncedAt : snap.esportsAt;
 
   return (
@@ -307,12 +305,6 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </h2>
         <span className="tnum text-[12px] text-mut2">
           {total} {plural(total, "событие", "события", "событий")}
-          {settled.length > 0 && (
-            <>
-              {" · "}
-              <b className="text-ok">зашло {passed}</b> · <b className="text-bad">мимо {settled.length - passed}</b>
-            </>
-          )}
           {day !== "past" && ` · высокий шанс (≥75%): ${greenCount}`}
         </span>
       </div>
