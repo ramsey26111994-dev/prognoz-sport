@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 7,
+  rulesRev: 8,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -904,6 +904,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       /суперлига|superliga/i.test(ev.league) &&
       /росси|russia/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) &&
       c.p < 0.83
+    )
+      return false;
+    // Ближний Восток (футбол и баскетбол): регион непредсказуемый — главный
+    // прогноз только при ≥82%. Иран по футболу уже жёстче (≥83% выше).
+    if (
+      (ev.cat === "football" || ev.cat === "basketball") &&
+      /саудов|saudi|катар|qatar|оаэ|uae|иран|iran|ирак|iraq|иордан|jordan|кувейт|kuwait|бахрейн|bahrain|оман|oman|йемен|yemen|ливан|lebanon|сири|syria|израил|israel|турци|turkey|turkiye|египет|egypt/i.test(
+        `${ev.country} ${ev.ref?.url ?? ""}`,
+      ) &&
+      c.p < 0.82
     )
       return false;
     // Женский баскетбол: форы проигрывают чаще всего — главный прогноз без фор.
