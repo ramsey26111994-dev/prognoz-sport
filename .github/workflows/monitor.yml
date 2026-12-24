@@ -56,19 +56,16 @@ jobs:
               snap = {"error": sb[:200]}
           print(f"health HTTP {hs}: {h}")
           print(f"snapshot HTTP {ss}: {snap}")
+          # SSR главной: при delayed-событиях секция должна быть в HTML
+          try:
+              with urllib.request.urlopen(base + "/", timeout=60) as r:
+                  html = r.read().decode("utf-8", "replace")
+              print(f"home HTML: delayedSection={'Задержка матча' in html}")
+          except Exception as e:
+              print(f"home HTML: ошибка {e}")
           print("VERDICT=GOOD" if hs == 200 and isinstance(snap, dict) and snap.get("events", 0) > 0 else "VERDICT=BAD")
           PY
           }
-          # SSR главной: если в снапшоте есть delayed, секция должна быть в HTML
-          python3 - "$BASE" <<'PY'
-          import sys, urllib.request
-          try:
-              with urllib.request.urlopen(sys.argv[1] + "/", timeout=60) as r:
-                  html = r.read().decode("utf-8", "replace")
-              print(f"home HTML: delayedSection={'Задержка матча' in html}, delayedCountBadge={'Задержка' in html}")
-          except Exception as e:
-              print(f"home HTML: ошибка {e}")
-          PY
           probe | tee /tmp/probe.txt
           if ! grep -q "VERDICT=GOOD" /tmp/probe.txt; then
             echo "Сайт пустой или недоступен — принудительный расчёт через /api/cron"
