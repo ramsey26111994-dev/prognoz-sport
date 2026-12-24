@@ -124,7 +124,12 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
       setSnap((s) => {
         if (!s.partial) return s;
         const have = new Set(s.events.map((e) => e.key));
-        return { ...s, events: [...s.events, ...c.events.filter((e) => !have.has(e.key))] };
+        // Архивные по актуальному dayOf (просрочка > 4 ч без счёта) из старого
+        // кэша не возвращаем — иначе убраные события снова всплывают в ленте.
+        return {
+          ...s,
+          events: [...s.events, ...c.events.filter((e) => !have.has(e.key) && dayOf(e, initial.now, initial.quota.expandedWindow) !== null)],
+        };
       });
     void load();
     // Live-обновление и расчёт банка каждые 90 секунд
