@@ -28,6 +28,15 @@ sudo usermod -aG docker $USER && newgrp docker
 
 ## 2. Развернуть приложение (пока без cutover)
 
+Быстрый путь на свежей VM — один скрипт (ставит Docker, клонирует, генерирует
+секреты в `.env`, собирает и поднимает стек, ждёт `/api/health`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ramsey26111994-dev/prognoz-sport/main/deploy/oracle/install.sh | bash
+```
+
+Вручную (тот же результат):
+
 ```bash
 git clone https://github.com/ramsey26111994-dev/prognoz-sport.git
 cd prognoz-sport
