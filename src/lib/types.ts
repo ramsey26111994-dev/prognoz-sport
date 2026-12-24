@@ -1,4 +1,4 @@
-export type Day = "today" | "tomorrow" | "live" | "past";
+export type Day = "today" | "tomorrow" | "live" | "past" | "delayed";
 export type Cat = "football" | "hockey" | "basketball" | "tennis" | "volleyball" | "esports";
 export type Market = "ml" | "dc" | "total" | "hcp" | "btts";
 export type PickStatus = "pending" | "won" | "lost" | "void";

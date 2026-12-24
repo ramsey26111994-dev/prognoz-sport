@@ -1993,12 +1993,15 @@ export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
   const d = mskDay(e.ts) - mskDay(now);
   if (e.state === "post") return d >= -1 ? "past" : null;
   if (e.state !== "pre") return null;
+  // Старт давно пропущен, а фид всё ещё говорит «до матча»: это задержка,
+  // а не расписание — показываем отдельно, пока не узнаем исход
+  if (now - e.ts > 45 * 60_000) return "delayed";
   if (d === 0 || (d < 0 && now - e.ts < HOUR)) return "today";
   if (d === 1 || (expandTomorrow && d === 2)) return "tomorrow";
   return null;
 }
 
-const emptyCounts = (): Counts => ({ today: {}, tomorrow: {}, live: {}, past: {} });
+const emptyCounts = (): Counts => ({ today: {}, tomorrow: {}, live: {}, past: {}, delayed: {} });
 const ALL_CATS: Cat[] = ["football", "hockey", "basketball", "tennis", "volleyball", "esports"];
 
 
