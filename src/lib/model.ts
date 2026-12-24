@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 9,
+  rulesRev: 10,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -488,7 +488,33 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
   const need = Math.ceil(best / 2);
   // Партии одного матча не независимы: у команды бывает удачный или неудачный день. Поэтому шанс на партию
   // берём не одним числом, а средним по двум сценариям, q ± разброс (в логитах). Без этого завышена доля долгих матчей.
-  const spread = SET_SPREAD[cat] ?? 0;
+  const spreadBase = SET_SPREAD[cat] ?? 0;
+  // Тотал сетов не должен считаться только из вероятности победы: если обе команды
+  // недавно играют длинные матчи (много сетов выиграно и проиграно), затяжные
+  // серии вероятнее — ТМ слабеет, а ТБ крепнет. Длина недавних матчей (затухание
+  // как в rates) и длина личных встреч смешивают дисперсию сценариев «день команды».
+  let spread = spreadBase;
+  if (spreadBase) {
+    const wLen = (gs: Game[]) => {
+      let w = 0;
+      let s = 0;
+      gs.slice(0, CONFIG.formGames).forEach((g, i) => {
+        const k = 0.92 ** i;
+        w += k;
+        s += k * (g.gf + g.ga);
+      });
+      return w ? s / w : null;
+    };
+    const h2hArr = e?.h2h ?? [];
+    const h2hLen = h2hArr.length >= 3 ? avg(h2hArr.slice(0, 10).map((x) => x.gf + x.ga)) : null;
+    const lens = [wLen(homeG), wLen(awayG), h2hLen].filter((x): x is number => x != null);
+    if (lens.length) {
+      const baseLen = best >= 5 ? 3.7 : best === 3 ? 2.55 : 1;
+      // Длинные матчи → серии менее «решительные»: spread вниз, доля 4–5 сетов растёт.
+      // Короткие матчи (много 3:0) → spread вверх, ТБ слабеет.
+      spread = spreadBase * clamp(baseLen / avg(lens), 0.7, 1.3);
+    }
+  }
   const days = (q: number) => (spread ? [sigmoid(logit(q) - spread), sigmoid(logit(q) + spread)] : [q]);
   const series = (q: number) => {
     let s = 0;
@@ -930,11 +956,14 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   });
   if (!mainCands.length) return null;
 
-  const pub = mainCands.filter((c) => c.published);
-  const rankScore = (c: Pick) => c.p * 0.72 + clamp(c.ev ?? 0, -0.2, 0.25) * 0.9 + (c.odds ? 0.08 : 0);
-  // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
-  // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
-  const fair = mainCands.filter((c) => hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
+  // Главный прогноз — самый уверенный из всех допустимых кандидатов (опубликованных
+  // по value И fair с шансом от pFallback), а не «первый по tiers»: опубликованный
+  // тотал с меньшим шансом не должен бить более уверенный исход (П1/П2) только из-за
+  // published-флага. Edge лишь подкручивает порядок при близких шансах.
+  const rankScore = (c: Pick) => c.p + 0.25 * clamp(c.edge ?? -0.05, -0.05, 0.15);
+  const pool = mainCands.filter(
+    (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+  );
   // Fallback для слабых данных (товарищеские матчи, ITF/M15, юниоры): независимого
   // сигнала мало (1–2 игры, только рейтинги), но он есть — стат-модель построена
   // не на одной котировке. Показываем самый вероятный исход как display-only
@@ -946,13 +975,11 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       : [];
   // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
   // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
-  if (!pub.length && !fair.length && !fallback.length) return null;
-  const best = pub.length
-    ? pub.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-    : fair.length
-      ? fair.reduce((a, b) => (b.p > a.p ? b : a))
-      : fallback.reduce((a, b) => (b.p > a.p ? b : a));
-  if (!pub.length && !fair.length) best.lowConf = true;
+  if (!pool.length && !fallback.length) return null;
+  const best = pool.length
+    ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
+    : fallback.reduce((a, b) => (b.p > a.p ? b : a));
+  if (!pool.length) best.lowConf = true;
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
