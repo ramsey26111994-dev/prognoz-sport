@@ -21,11 +21,16 @@ on:
         required: false
         default: false
         type: boolean
+      odds:
+        description: "Поиск котировок на угловые, карточки и фолы в других источниках"
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
   check:
-    if: ${{ !inputs.markets }}
+    if: ${{ !inputs.markets && !inputs.odds }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -53,6 +58,34 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add diag/stale.txt
           git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  odds:
+    if: ${{ inputs.odds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Поиск котировок на специальные рынки
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-odds.mjs > /tmp/odds.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/odds.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/odds.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Поиск котировок::$msg"
+          mkdir -p diag
+          cp /tmp/odds.txt diag/odds.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/odds.txt
+          git commit -q -m "Поиск котировок на специальные рынки: отчёт" || true
           git push -q || true
           exit $code
   markets:
