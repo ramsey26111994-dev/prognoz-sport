@@ -1,0 +1,620 @@
+#!/usr/bin/env node
+// Перенос всех данных из одного Postgres в другой без pg_dump.
+//
+//   SOURCE_URL='...' TARGET_URL='...' CONFIRM=yes node scripts/db-migrate.mjs
+//
+// Источник открывается ТОЛЬКО на чтение (одна транзакция READ ONLY REPEATABLE READ:
+// все таблицы читаются на одном и том же снимке данных). Целевая база до заполнения
+// должна быть пустой: скрипт отказывается работать, если в ней уже есть таблицы,
+// последовательности или типы. Пароли и строки подключения никогда не печатаются —
+// только хост, порт и имя базы.
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+export const TABLES = [
+  "predictions",
+  "adjustments",
+  "meta",
+  "events_cache",
+  "expresses",
+  "event_snapshots",
+  "source_cache",
+  "visits",
+];
+
+// Расширения, которые ставит Supabase в каждый проект и которые приложению не нужны.
+// Остальные расширения считаются обязательными: если их нет в целевой базе — стоп.
+export const IGNORED_EXTENSIONS = ["pg_stat_statements", "pgcrypto", "uuid-ossp", "pgjwt", "pg_graphql", "supabase_vault", "pgsodium", "pg_net"];
+
+export const sha = (b) => createHash("sha256").update(b).digest("hex");
+
+// ---------- строка подключения ----------
+
+/**
+ * Разбирает postgres://USER:PASSWORD@HOST:PORT/DB?PARAMS.
+ * Пароль с [ ] (так его показывают некоторые интерфейсы) понимается как обычный
+ * пароль: стандартный разбор URL принял бы «[host]» за IPv6-адрес и упал.
+ */
+export function parseUrl(raw) {
+  const s = String(raw ?? "").trim().replace(/^["']|["']$/g, "");
+  const bad = (why) => new Error(`строка подключения не похожа на postgres://USER:PASSWORD@HOST:PORT/DB?...(${why})`);
+  const scheme = /^(postgres(?:ql)?):\/\//.exec(s);
+  if (!scheme) throw bad("нужна схема postgres:// или postgresql://");
+  const rest = s.slice(scheme[0].length);
+  const at = rest.lastIndexOf("@");
+  if (at < 0) throw bad("нет @ между паролем и адресом сервера");
+  const userinfo = rest.slice(0, at);
+  const slash = rest.indexOf("/", at);
+  const authority = rest.slice(at + 1, slash < 0 ? rest.length : slash);
+  const tail = slash < 0 ? "" : rest.slice(slash + 1);
+  const q = tail.indexOf("?");
+  const dbRaw = q < 0 ? tail : tail.slice(0, q);
+  const query = q < 0 ? "" : tail.slice(q + 1);
+  const colon = userinfo.indexOf(":");
+  if (colon <= 0) throw bad("нет USER:PASSWORD");
+  const user = decodeURIComponent(userinfo.slice(0, colon));
+  if (!user) throw bad("пустое имя пользователя");
+  let password = userinfo.slice(colon + 1);
+  try {
+    password = decodeURIComponent(password);
+  } catch {
+    // не закодированный пароль — берём как есть
+  }
+  let host = authority;
+  let port = 5432;
+  let portText;
+  // IPv6 в квадратных скобках, иначе host:port (порт может быть любым текстом — проверим ниже)
+  const hp = /^\[(.*)\](?::(.*))?$/.exec(host) || /^([^:]+)(?::(.*))?$/.exec(host);
+  if (hp) {
+    host = hp[1];
+    portText = hp[2];
+  }
+  if (!host || /[/?#@\s]/.test(host)) throw bad("непонятный адрес сервера");
+  let database;
+  try {
+    database = decodeURIComponent(dbRaw);
+  } catch {
+    throw bad("непонятное имя базы");
+  }
+  if (!database) throw bad("не указано имя базы (…/defaultdb?sslmode=require)");
+  const params = Object.fromEntries(new URLSearchParams(query));
+  // битая %-последовательность в параметрах (не в пароле — там это допустимо) — отказ
+  try {
+    decodeURIComponent(query);
+  } catch {
+    throw bad("непонятные параметры после ? (битая %-последовательность)");
+  }
+  if (params.port) portText = params.port;
+  if (portText !== undefined) port = /^\d+$/.test(portText) ? Number(portText) : NaN;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw bad("порт должен быть числом от 1 до 65535");
+  return { user, password, host, port, database, params, sslmode: (params.sslmode ?? "").toLowerCase() };
+}
+
+export function describeUrl(raw) {
+  const u = parseUrl(raw);
+  return { host: u.host, port: u.port, database: u.database, user: u.user, sslmode: u.sslmode || "(нет)" };
+}
+
+const isSupabaseHost = (h) => /(^|\.)supabase\.(co|com)$/i.test(h);
+
+/** Проверки до единого соединения: опечатка не должна привести к записи не туда. */
+export function assertSafe(srcRaw, dstRaw) {
+  const src = parseUrl(srcRaw);
+  const dst = parseUrl(dstRaw);
+  const where = (u) => `${u.host}:${u.port}/${u.database}`;
+  const sameHost = src.host.toLowerCase() === dst.host.toLowerCase() && src.port === dst.port;
+  if (sameHost && src.database === dst.database) throw new Error("источник и цель — одна и та же база, перенос отменён");
+  // Через Transaction pooler (6543) серверные настройки и сессионная транзакция ненадёжны: источником его не берём.
+  if (src.port === 6543) throw new Error("источник: порт 6543 — это Transaction pooler, нужен Session pooler с портом 5432 (Supabase → Connect → Session pooler)");
+  if (dst.port === 6543) throw new Error("цель: порт 6543 — это pooler, нужна прямая строка Aiven");
+  if (isSupabaseHost(dst.host)) throw new Error(`ОШИБКА: целевая база ${where(dst)} похожа на Supabase — перенос отменён`);
+  return { src, dst };
+}
+
+export function clientFor(raw, application_name) {
+  const u = parseUrl(raw);
+  return new pg.Client({
+    host: u.host,
+    port: u.port,
+    user: u.user,
+    password: u.password,
+    database: u.database || "postgres",
+    // Шифрование включено всегда; сертификат проверяем по sslmode=verify-*
+    ssl: u.sslmode === "disable" ? false : { rejectUnauthorized: u.sslmode === "verify-full" || u.sslmode === "verify-ca" },
+    application_name,
+    connectionTimeoutMillis: 20_000,
+    keepAlive: true,
+  });
+}
+
+// ---------- структура базы ----------
+
+const Q = String.fromCharCode(34);
+export const ident = (s) => Q + String(s).split(Q).join(Q + Q) + Q;
+const lit = (s) => "'" + String(s).split("'").join("''") + "'";
+export const fq = (schema, name) => `${ident(schema)}.${ident(name)}`;
+
+// Типы, которые ставит Supabase в схему public в каждом проекте. Приложение ими не пользуется;
+// в целевой базе их может не быть, и это единственное допустимое отличие структуры.
+export const SUPABASE_EXTRA_TYPES = new Set([
+  "graphql",
+  "graphql_id",
+  "graphql_type",
+  "graphql_field",
+  "__FieldSet",
+  "supa_auth_factor_type",
+  "supa_auth_factor_status",
+  "action",
+  "equality_op",
+  "one_time_token_type",
+]);
+
+const Q_TABLES = `
+  select c.oid, n.nspname as table_schema, c.relname as table_name, c.relkind::text as relkind, c.relpersistence::text as relpersistence, c.reloptions
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r','p','v','m','S','f','c')
+  order by c.relkind, c.relname`;
+const Q_COLUMNS = `
+  select a.attrelid as oid, a.attnum, a.attname::text as attname, a.atttypid, a.atttypmod, a.attnotnull, a.attidentity::text as attidentity,
+         a.attgenerated::text as attgenerated, pg_get_expr(d.adbin, d.adrelid) as default_expr
+  from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+  where a.attnum > 0 and not a.attisdropped and a.attrelid = any($1::oid[])
+  order by a.attrelid, a.attnum`;
+const Q_TYPES = `
+  select t.oid, n.nspname::text as schema, t.typname::text as typname, t.typtype::text as typtype, t.typcategory::text as typcategory, t.typrelid,
+         tn.nspname::text as elem_schema, et.typname::text as elem_name
+  from pg_type t join pg_namespace n on n.oid = t.typnamespace
+  left join pg_type et on et.oid = t.typelem left join pg_namespace tn on tn.oid = et.typnamespace`;
+const Q_CONSTRAINTS = `
+  select con.oid, con.conrelid as oid_table, con.conname::text as conname, con.contype::text as contype,
+         pg_get_constraintdef(con.oid) as def, con.conrelid <> 0 as on_table
+  from pg_constraint con join pg_namespace n on n.oid = con.connamespace
+  where n.nspname = 'public' and con.contype in ('p','u','c','f','x')
+  order by con.contype, con.conname`;
+const Q_INDEXES = `
+  select i.indrelid as oid, c.relname::text as index_name, i.indisunique, i.indisvalid, am.amname::text as method,
+         pg_get_expr(i.indpred, i.indrelid) as pred,
+         (select array_agg(pg_get_indexdef(i.indexrelid, k::int, true) order by k) from generate_series(1, i.indnkeyatts) as k) as key_defs,
+         (select array_agg(coalesce(a.attname::text, '') order by k.ord) from unnest(i.indkey::int2[]) with ordinality as k(attnum, ord)
+            left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum where k.ord > i.indnkeyatts) as incl_cols
+  from pg_index i join pg_class c on c.oid = i.indexrelid join pg_am am on am.oid = c.relam join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and not exists (select 1 from pg_constraint con where con.conindid = i.indexrelid)
+  order by c.relname`;
+const Q_SEQUENCES = `
+  select c.oid, c.relname::text as seq_name, n.nspname::text as seq_schema, s.seqtypid::regtype::text as data_type, s.seqstart::text as seqstart,
+         s.seqincrement::text as seqincrement, s.seqmax::text as seqmax, s.seqmin::text as seqmin, s.seqcache::text as seqcache, s.seqcycle,
+         d.deptype::text as deptype
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_sequence s on s.seqrelid = c.oid
+  left join pg_depend d on d.objid = c.oid and d.classid = 'pg_class'::regclass and d.refclassid = 'pg_class'::regclass and d.deptype in ('a','i')
+  where c.relkind = 'S' and n.nspname = 'public'
+  order by c.relname`;
+const Q_SEQ_OWNER = `
+  select n.nspname::text as table_schema, c.relname::text as table_name, a.attname::text as col_name
+  from pg_depend d join pg_class c on c.oid = d.refobjid join pg_namespace n on n.oid = c.relnamespace
+  join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+  where d.objid = $1::oid and d.deptype = 'a'`;
+const Q_FUNCTIONS = `
+  select p.oid, p.proname::text as proname, pg_get_functiondef(p.oid) as def
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+  where n.nspname = 'public' and p.prokind in ('f','p') and l.lanname in ('plpgsql','sql')
+  order by p.proname, p.oid`;
+const Q_TRIGGERS = `
+  select t.tgname::text as tgname, c.relname::text as table_name, pg_get_triggerdef(t.oid) as def
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+  where not t.tgisinternal and n.nspname = 'public' order by c.relname, t.tgname`;
+const Q_ENUMS = `
+  select t.oid, t.typname::text as typname, array_agg(e.enumlabel::text order by e.enumsortorder) as labels
+  from pg_type t join pg_namespace n on n.oid = t.typnamespace left join pg_enum e on e.enumtypid = t.oid
+  where n.nspname = 'public' and t.typtype = 'e' group by t.oid, t.typname order by t.typname`;
+const Q_EXTENSIONS = `select extname::text as extname from pg_extension order by extname`;
+
+const isTable = (c) => c.relkind === "r" || c.relkind === "p";
+
+/** Снимок структуры: схема public целиком, остальное Postgres переносить не нужно. */
+export async function introspect(db) {
+  const q = async (text, params) => (await db.query(text, params)).rows;
+  const classes = await q(Q_TABLES);
+  const tableOids = classes.filter(isTable).map((c) => c.oid);
+  const columns = tableOids.length ? await q(Q_COLUMNS, [tableOids]) : [];
+  const types = await q(Q_TYPES);
+  const constraints = await q(Q_CONSTRAINTS);
+  const indexes = await q(Q_INDEXES);
+  const sequences = await q(Q_SEQUENCES);
+  const triggers = await q(Q_TRIGGERS);
+  const enums = await q(Q_ENUMS);
+  const functions = await q(Q_FUNCTIONS);
+  const extensions = (await q(Q_EXTENSIONS)).map((r) => r.extname);
+  const definitions = new Map();
+  for (const c of classes.filter((x) => x.relkind === "v" || x.relkind === "m"))
+    definitions.set(c.oid, (await q(`select pg_get_viewdef($1::oid, true) as def`, [c.oid]))[0].def);
+  for (const s of sequences) {
+    s.used_by = s.deptype === "a" ? ((await q(Q_SEQ_OWNER, [s.oid]))[0] ?? null) : null;
+    s.state = (await q(`select last_value::text as last_value, is_called from public.${ident(s.seq_name)}`))[0];
+  }
+  return { classes, columns, types, constraints, indexes, sequences, triggers, enums, functions, extensions, definitions };
+}
+
+/** Имя типа так, как его поймёт другая база: pg_catalog без схемы, public явно, остальные со схемой. */
+export function typeName(typeMap, oid, typmod, tablesByName) {
+  const t = typeMap.get(oid);
+  if (!t) throw new Error(`неизвестный тип ${oid}`);
+  const simple = (schema, name) => {
+    if (schema === "pg_catalog") return ident(name);
+    if (schema === "public") {
+      // для каждой таблицы Postgres создаёт одноимённый составной тип; на целевой базе он появится вместе с таблицей
+      if (tablesByName.has(name)) return `public.${ident(name)}`;
+      return `public.${ident(name)}`;
+    }
+    return fq(schema, name);
+  };
+  if (t.typcategory === "A") return `${simple(t.elem_schema, t.elem_name)}[]`;
+  let name = simple(t.schema, t.typname);
+  if (t.typname === "bpchar") name = "character";
+  if (typmod >= 0) {
+    if (t.typname === "varchar" || t.typname === "bpchar") name += `(${typmod - 4})`;
+    else if (t.typname === "numeric") name += `(${(typmod - 4) >> 16},${(typmod - 4) & 0xffff})`;
+    else if (["time", "timetz", "timestamp", "timestamptz", "interval"].includes(t.typname)) name += `(${typmod})`;
+  }
+  return name;
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const stripPublic = (d) => String(d).split("public.").join("");
+
+/** Отличия структуры цели от структуры источника, человекочитаемым списком. */
+export function schemaDiff(src, dst) {
+  const out = [];
+  const names = (s, pred, key) => s.filter(pred).map(key).sort();
+  const cmp = (label, a, b) => {
+    for (const x of a) if (!b.includes(x)) out.push(`${label}: нет в цели — ${x}`);
+    for (const x of b) if (!a.includes(x)) out.push(`${label}: лишнее в цели — ${x}`);
+  };
+  cmp("таблица", names(src.classes, isTable, (c) => c.table_name), names(dst.classes, isTable, (c) => c.table_name));
+  cmp("представление", names(src.classes, (c) => c.relkind === "v" || c.relkind === "m", (c) => c.table_name), names(dst.classes, (c) => c.relkind === "v" || c.relkind === "m", (c) => c.table_name));
+  cmp("последовательность", names(src.sequences, () => true, (s) => s.seq_name), names(dst.sequences, () => true, (s) => s.seq_name));
+  cmp("триггер", names(src.triggers, () => true, (t) => `${t.table_name}.${t.tgname}`), names(dst.triggers, () => true, (t) => `${t.table_name}.${t.tgname}`));
+  cmp("функция", names(src.functions, () => true, (f) => f.proname), names(dst.functions, () => true, (f) => f.proname));
+  cmp(
+    "тип-перечисление",
+    names(src.enums, (e) => !SUPABASE_EXTRA_TYPES.has(e.typname), (e) => e.typname),
+    names(dst.enums, (e) => !SUPABASE_EXTRA_TYPES.has(e.typname), (e) => e.typname),
+  );
+  const colsOf = (s) => {
+    const byOid = new Map(s.classes.map((c) => [c.oid, c]));
+    const types = new Map(s.types.map((t) => [t.oid, t]));
+    const tablesByName = new Set(s.classes.filter(isTable).map((c) => c.table_name));
+    const m = new Map();
+    for (const c of s.columns) {
+      const t = byOid.get(c.oid);
+      if (!t || !isTable(t)) continue;
+      m.set(`${t.table_name}.${c.attname}`, {
+        type: typeName(types, c.atttypid, c.atttypmod, tablesByName),
+        notnull: c.attnotnull,
+        identity: c.attidentity,
+        generated: c.attgenerated,
+        default: c.default_expr ?? null,
+      });
+    }
+    return m;
+  };
+  const ca = colsOf(src);
+  const cb = colsOf(dst);
+  for (const [k, v] of ca) {
+    const w = cb.get(k);
+    if (!w) {
+      out.push(`столбец ${k}: нет в цели`);
+      continue;
+    }
+    for (const f of ["type", "notnull", "identity", "generated"]) if (!same(v[f], w[f])) out.push(`столбец ${k}: ${f} ${v[f]} → в цели ${w[f]}`);
+    // умолчание может отличаться только записью nextval('public.x'::regclass) / nextval('x'::regclass)
+    if (stripPublic(v.default) !== stripPublic(w.default)) out.push(`столбец ${k}: значение по умолчанию ${v.default} → в цели ${w.default}`);
+  }
+  for (const k of cb.keys()) if (!ca.has(k)) out.push(`столбец ${k}: лишний в цели`);
+  const conOf = (s) => s.constraints.filter((c) => c.on_table).map((c) => `${c.contype}:${c.conname}:${stripPublic(c.def)}`).sort();
+  cmp("ограничение", conOf(src), conOf(dst));
+  const idxOf = (s) => s.indexes.map((i) => `${i.index_name}|${i.indisunique}|${i.method}|${i.key_defs.map(stripPublic).join(",")}|${stripPublic(i.pred ?? "")}`).sort();
+  cmp("индекс", idxOf(src), idxOf(dst));
+  return out;
+}
+
+// ---------- таблицы и строки ----------
+
+function colsOfTable(schema, table, tableNames) {
+  const typeMap = new Map(schema.types.map((t) => [t.oid, t]));
+  return schema.columns
+    .filter((c) => c.oid === table.oid)
+    .map((c) => {
+      const t = typeMap.get(c.atttypid);
+      return {
+        attname: c.attname,
+        type: typeName(typeMap, c.atttypid, c.atttypmod, tableNames),
+        identity: c.attidentity,
+        generated: c.attgenerated,
+        notnull: c.attnotnull,
+        default_expr: c.default_expr,
+        isArray: t?.typcategory === "A",
+        json: t?.typname === "json" || t?.typname === "jsonb",
+        quoteCast: t?.schema === "public" && t?.typcategory !== "A",
+      };
+    });
+}
+
+function pkeyColsOf(schema, table) {
+  const con = schema.constraints.find((c) => c.oid_table === table.oid && c.contype === "p");
+  if (!con) return [];
+  const def = con.def.replace(new RegExp(`^PRIMARY KEY \\((.*)\\)$`, "s"), "$1");
+  return def.split(",").map((s) => {
+    const x = s.trim().split(" ")[0];
+    if (x.startsWith(Q) && x.endsWith(Q)) return x.slice(1, -1).split(Q + Q).join(Q);
+    return x;
+  });
+}
+
+const CHUNK = 400;
+
+// Код типа "public"."имя": Postgres ищет незакавыченное имя в текущем search_path,
+// а в целевой базе search_path может отличаться, поэтому уточняем явно.
+const castType = (c) => (c.quoteCast ? `public.${ident(c.type.replace(new RegExp("^public\\." + Q + "([^" + Q + "]*)" + Q + "$"), "$1"))}` : c.type);
+
+async function fetchRows(db, schema, table, cols, pkey) {
+  const t = fq(table.table_schema, table.table_name);
+  const select = cols.map((c) => `${ident(c.attname)}::text as ${ident(c.attname)}`).join(", ");
+  const order = (pkey.length ? pkey.map(ident) : cols.map((c) => ident(c.attname))).join(", ");
+  const rows = [];
+  for (let from = 0; ; from += CHUNK) {
+    const res = await db.query(`select ${select} from ${t} order by ${order} limit ${CHUNK} offset ${from}`);
+    for (const r of res.rows) rows.push(cols.map((c) => r[c.attname]));
+    if (res.rows.length < CHUNK) return rows;
+  }
+}
+
+function bindValue(c, v) {
+  if (v === null || v === undefined) return null;
+  if (c.json) return v;
+  return v;
+}
+
+async function insertRows(db, table, cols, rows) {
+  const t = fq(table.table_schema, table.table_name);
+  const colSql = cols.map((c) => ident(c.attname)).join(", ");
+  const casts = cols.map((c) => (c.isArray || c.json ? "" : `::${castType(c)}`));
+  for (let i = 0; i < rows.length; i += 100) {
+    const part = rows.slice(i, i + 100);
+    const params = [];
+    const tuples = part.map((r) => `(${cols.map((c, j) => {
+      params.push(bindValue(c, r[j]));
+      return `$${params.length}${casts[j]}`;
+    }).join(", ")})`);
+    await db.query(`insert into ${t} (${colSql}) values ${tuples.join(", ")}`, params);
+  }
+}
+
+/** Контрольная сумма таблицы: один и тот же запрос в источнике и в цели даёт одну и ту же строку. */
+export async function fingerprint(db, table, cols, pkey) {
+  const t = fq(table.table_schema, table.table_name);
+  const key = (pkey.length ? pkey.map(ident) : cols.map((c) => ident(c.attname))).join(", ");
+  const parts = cols.map((c) => `coalesce(${ident(c.attname)}::text, '<NULL>')`).join(", ");
+  const h = createHash("sha256");
+  let n = 0;
+  for (let from = 0; ; from += CHUNK) {
+    const res = await db.query(
+      `select md5(concat_ws('|', ${parts})) as h from ${t} order by ${key} limit ${CHUNK} offset ${from}`,
+    );
+    if (!res.rows.length) return { count: n, hash: h.digest("hex") };
+    for (const r of res.rows) h.update(r.h).update("\n");
+    n += res.rows.length;
+  }
+}
+
+async function sequenceState(db, schema) {
+  const m = new Map();
+  for (const s of schema.sequences) {
+    const r = (await db.query(`select last_value::text as last_value, is_called from public.${ident(s.seq_name)}`)).rows[0];
+    m.set(s.seq_name, r);
+  }
+  return m;
+}
+
+// ---------- перенос ----------
+
+const serverAddress = async (c) => (await c.query("select inet_server_addr()::text as a, inet_server_port() as p, current_database()::text as d")).rows[0];
+
+export async function migrate({ srcRaw, dstRaw, log = console.log, applicationName = "prognoz-migrate" }) {
+  const { src: srcU, dst: dstU } = assertSafe(srcRaw, dstRaw);
+  const sameAddress = srcU.host.toLowerCase() === dstU.host.toLowerCase() && srcU.port === dstU.port;
+  log(`Источник: ${srcU.host}:${srcU.port}/${srcU.database} (только чтение)`);
+  log(`Цель:     ${dstU.host}:${dstU.port}/${dstU.database} (должна быть пустой)`);
+
+  const src = clientFor(srcRaw, `${applicationName}-src`);
+  const dst = clientFor(dstRaw, `${applicationName}-dst`);
+  const report = { ok: false, tables: {}, sequences: {}, schemaDiff: [] };
+  await src.connect();
+  try {
+    await dst.connect();
+    try {
+      // localhost, 127.0.0.1 и имя хоста могут вести на один и тот же сервер, а пулер — на тот же Postgres
+      const [a, b] = [await serverAddress(src), await serverAddress(dst)];
+      if (a.d === b.d && ((a.a && a.a === b.a && a.p === b.p) || (sameAddress && (!a.a || !b.a))))
+        throw new Error("источник и цель — одна и та же база (после соединения), перенос отменён");
+      return await run();
+    } finally {
+      await dst.end().catch(() => {});
+    }
+  } finally {
+    await src.end().catch(() => {});
+  }
+
+  async function run() {
+    // 1. Цель пустая?
+    const busy = (
+      await dst.query(`
+        select 'таблица ' || n.nspname || '.' || c.relname as what from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg\\_%' and c.relkind in ('r','p','v','m','S','f','c')
+        union all
+        select 'тип public.' || t.typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
+          where n.nspname = 'public' and t.typtype in ('e','d','c','r','m') and not exists (select 1 from pg_class c where c.reltype = t.oid)`)
+    ).rows.map((r) => r.what);
+    if (busy.length) throw new Error(`целевая база не пустая (${busy.slice(0, 8).join(", ")}) — перенос отменён, ничего не изменено`);
+
+    // 2. Источник: одна транзакция только на чтение — все таблицы на одном снимке
+    await src.query("begin transaction isolation level repeatable read read only");
+    const sv = Number((await src.query("select current_setting('server_version_num')::int / 10000 as v")).rows[0].v);
+    const dv = Number((await dst.query("select current_setting('server_version_num')::int / 10000 as v")).rows[0].v);
+    log(`Postgres: источник ${sv}, цель ${dv}`);
+    if (dv < 12) throw new Error(`цель: Postgres ${dv} слишком старый`);
+    if (dv < sv) log(`ВНИМАНИЕ: в цели Postgres старше, чем в источнике (${dv} < ${sv})`);
+
+    const srcSchema = await introspect(src);
+    const dstExt = (await dst.query(Q_EXTENSIONS)).rows.map((r) => r.extname);
+    const skippedExt = srcSchema.extensions.filter((e) => IGNORED_EXTENSIONS.includes(e));
+    const missingExt = srcSchema.extensions.filter((e) => e !== "plpgsql" && !IGNORED_EXTENSIONS.includes(e) && !dstExt.includes(e));
+    if (skippedExt.length) log(`Расширения источника, которые не переносим (приложению не нужны): ${skippedExt.join(", ")}`);
+    if (missingExt.length) throw new Error(`в целевой базе нет расширений: ${missingExt.join(", ")} — включите их в Aiven (сервис → Databases → Extensions) и повторите`);
+
+    const tableClasses = srcSchema.classes.filter(isTable);
+    const otherTables = tableClasses.filter((c) => !TABLES.includes(c.table_name)).map((c) => c.table_name);
+    if (otherTables.length) throw new Error(`в источнике есть таблицы вне списка TABLES: ${otherTables.join(", ")} — добавьте их в scripts/db-migrate.mjs и повторите`);
+    const missingTables = TABLES.filter((t) => !tableClasses.some((c) => c.table_name === t));
+    if (missingTables.length) log(`Таблиц нет в источнике (пропущу, приложение создаст их само): ${missingTables.join(", ")}`);
+
+    const unwanted = srcSchema.constraints.filter((c) => c.contype === "f" || c.contype === "x");
+    if (unwanted.length) throw new Error(`в источнике есть ограничения, которые скрипт не переносит: ${unwanted.map((c) => c.conname).join(", ")}`);
+
+    const tableNames = new Set(tableClasses.map((c) => c.table_name));
+    const tables = tableClasses.map((c) => {
+      if (c.relkind === "p") throw new Error(`таблица ${c.table_name} секционирована, скрипт её не переносит`);
+      const cols = colsOfTable(srcSchema, c, tableNames);
+      const computed = cols.filter((x) => x.generated);
+      if (computed.length) throw new Error(`в таблице ${c.table_name} есть вычисляемые столбцы (${computed.map((x) => x.attname).join(", ")}), скрипт их не переносит`);
+      return { ...c, cols, writable: cols, pkey: pkeyColsOf(srcSchema, c) };
+    });
+
+    // Данные читаются целиком до первой записи в цель
+    const data = new Map();
+    for (const t of tables) {
+      const rows = await fetchRows(src, srcSchema, t, t.writable, t.pkey);
+      data.set(t.table_name, rows);
+      log(`  прочитано ${t.table_name}: ${rows.length}`);
+    }
+
+    // 3. Цель: структура и данные в одной транзакции — при любой ошибке цель остаётся пустой
+    await dst.query("begin");
+    try {
+      await buildSchema(dst, srcSchema, tables);
+      for (const t of tables) {
+        await insertRows(dst, t, t.writable, data.get(t.table_name));
+        log(`  записано ${t.table_name}: ${data.get(t.table_name).length}`);
+      }
+      await setSequences(dst, srcSchema);
+      await dst.query("commit");
+    } catch (e) {
+      await dst.query("rollback").catch(() => {});
+      { const x = new Error(`запись в цель не удалась, цель оставлена пустой: ${e.message}`); x.cause = e; throw x; }
+    }
+
+    // 4. Проверка: те же строки, те же контрольные суммы, те же последовательности и структура
+    const dstSchema = await introspect(dst);
+    let ok = true;
+    for (const t of tables) {
+      const a = await fingerprint(src, t, t.writable, t.pkey);
+      const b = await fingerprint(dst, t, t.writable, t.pkey);
+      const eq = a.count === b.count && a.hash === b.hash;
+      if (!eq) ok = false;
+      report.tables[t.table_name] = { source: a.count, target: b.count, same: eq };
+      log(`  ${t.table_name}: источник ${a.count}, цель ${b.count} — ${eq ? "совпадает" : "РАСХОДИТСЯ"}`);
+    }
+    const seqSrc = await sequenceState(src, srcSchema);
+    const seqDst = await sequenceState(dst, dstSchema);
+    for (const [name, s] of seqSrc) {
+      const d = seqDst.get(name);
+      const eq = Boolean(d) && d.last_value === s.last_value && d.is_called === s.is_called;
+      if (!eq) ok = false;
+      report.sequences[name] = { source: s.last_value, target: d?.last_value ?? null, same: eq };
+      log(`  последовательность ${name}: источник ${s.last_value}${s.is_called ? "" : " (не использовалась)"}, цель ${d ? d.last_value : "нет"} — ${eq ? "совпадает" : "РАСХОДИТСЯ"}`);
+    }
+    report.schemaDiff = schemaDiff(srcSchema, dstSchema);
+    for (const d of report.schemaDiff) log(`  отличие структуры: ${d}`);
+    if (report.schemaDiff.length) ok = false;
+    report.ok = ok;
+    return report;
+  }
+}
+
+async function buildSchema(dst, srcSchema, tables) {
+  for (const e of srcSchema.enums) await dst.query(`create type public.${ident(e.typname)} as enum (${e.labels.map(lit).join(", ")})`);
+  // Последовательности создаются отдельно, чтобы шаг, границы и начальное значение совпали.
+  // Последовательности identity создаются вместе со столбцом.
+  for (const s of srcSchema.sequences) {
+    if (s.deptype === "i") continue;
+    await dst.query(
+      `create sequence public.${ident(s.seq_name)} as ${s.data_type} increment by ${s.seqincrement} minvalue ${s.seqmin} maxvalue ${s.seqmax} start with ${s.seqstart} cache ${s.seqcache}${s.seqcycle ? " cycle" : ""}`,
+    );
+  }
+  for (const t of tables) {
+    const defs = t.cols.map((c) => {
+      let def = `${ident(c.attname)} ${c.type}`;
+      if (c.identity === "a") def += " generated always as identity";
+      else if (c.identity === "d") def += " generated by default as identity";
+      else if (c.default_expr !== null && c.default_expr !== undefined) def += ` default ${c.default_expr}`;
+      if (c.notnull) def += " not null";
+      return def;
+    });
+    for (const c of srcSchema.constraints.filter((x) => x.oid_table === t.oid && (x.contype === "p" || x.contype === "u" || x.contype === "c")))
+      defs.push(`constraint ${ident(c.conname)} ${c.def}`);
+    await dst.query(`create${t.relpersistence === "u" ? " unlogged" : ""} table public.${ident(t.table_name)} (${defs.join(", ")})`);
+    if (t.reloptions?.length) await dst.query(`alter table public.${ident(t.table_name)} set (${t.reloptions.join(", ")})`);
+  }
+  for (const s of srcSchema.sequences) {
+    if (s.deptype === "a" && s.used_by && s.used_by.table_schema === "public")
+      await dst.query(`alter sequence public.${ident(s.seq_name)} owned by public.${ident(s.used_by.table_name)}.${ident(s.used_by.col_name)}`);
+  }
+  const byOid = new Map(srcSchema.classes.map((c) => [c.oid, c]));
+  for (const i of srcSchema.indexes) {
+    const t = byOid.get(i.oid);
+    if (!t || !isTable(t)) continue;
+    const incl = i.incl_cols?.length ? ` include (${i.incl_cols.map(ident).join(", ")})` : "";
+    const where = i.pred ? ` where ${i.pred}` : "";
+    await dst.query(`create ${i.indisunique ? "unique " : ""}index ${ident(i.index_name)} on public.${ident(t.table_name)} using ${i.method} (${i.key_defs.join(", ")})${incl}${where}`);
+  }
+  for (const c of srcSchema.classes.filter((x) => x.relkind === "v")) await dst.query(`create view public.${ident(c.table_name)} as ${srcSchema.definitions.get(c.oid)}`);
+  for (const c of srcSchema.classes.filter((x) => x.relkind === "m")) await dst.query(`create materialized view public.${ident(c.table_name)} as ${srcSchema.definitions.get(c.oid)}`);
+  for (const f of srcSchema.functions) await dst.query(f.def);
+  for (const tr of srcSchema.triggers) await dst.query(tr.def);
+}
+
+/** last_value и is_called переносятся как есть: следующий вызов nextval выдаст то же число в обеих базах. */
+async function setSequences(dst, srcSchema) {
+  for (const s of srcSchema.sequences) {
+    if (s.deptype === "i") continue;
+    await dst.query(`select setval($1, $2::bigint, $3)`, [`public.${ident(s.seq_name)}`, String(s.state.last_value), s.state.is_called]);
+  }
+}
+
+// ---------- запуск как команды ----------
+
+export const maskSecrets = (s) => String(s).replace(new RegExp("(://[^:@/\\s]+:)[^@\\s]*@", "g"), "$1***@");
+
+async function main() {
+  const srcRaw = process.env.SOURCE_URL;
+  const dstRaw = process.env.TARGET_URL;
+  if (process.env.CONFIRM !== "yes") {
+    console.error("Защита от случайного запуска: задайте CONFIRM=yes. Целевая база должна быть пустой, из источника данные только читаются.");
+    process.exit(2);
+  }
+  if (!srcRaw || !dstRaw) {
+    console.error("Нужны переменные SOURCE_URL и TARGET_URL (строки подключения postgres://...).");
+    process.exit(2);
+  }
+  try {
+    const r = await migrate({ srcRaw, dstRaw });
+    console.log(r.ok ? "ГОТОВО: данные перенесены и совпали." : "ПРОВЕРКА НЕ ПРОЙДЕНА: расхождения выше.");
+    process.exit(r.ok ? 0 : 1);
+  } catch (e) {
+    console.error(`ОШИБКА: ${maskSecrets(e?.message ?? e)}`);
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();
