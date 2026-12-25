@@ -876,10 +876,10 @@ export function urlShape(raw) {
  * насколько источник и цель разошлись после переноса (источник живой и продолжает меняться).
  */
 export async function counts(raw, applicationName = "prognoz-migrate-counts") {
-  const db = clientFor(raw, applicationName);
+  // Вход тот же, что и при переносе: пароль в [скобках] читается так же, иначе Supabase снова отвергнет вход.
+  const db = await connectSource(raw, applicationName);
   db.on("error", () => {});
   try {
-    await db.connect();
     const out = { tables: {}, status: {}, sequences: {}, maxId: null };
     for (const t of TABLES) {
       try {
