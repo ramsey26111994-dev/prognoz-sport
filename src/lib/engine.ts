@@ -1416,7 +1416,17 @@ function settleAll(): Promise<void> {
         const old = now - +row.commence > 2 * DAY;
         let status: PickStatus;
         if (ev?.state === "post") status = settle(ev, row.pick);
-        else if (old || (ev?.state === "off" && now - +row.commence > 3 * HOUR)) status = "void";
+        // Матч так и не начался (источник всё ещё показывает «до матча» без счёта
+        // спустя 4 часа после запланированного старта — как Шилов и Пришакариу
+        // в Анталье 25.12.2026): прогноз не должен висеть в pending двое суток,
+        // пока не сработает общий порог old. Время берём из ev.ts: если источник
+        // переносит матч, ад обновляется и отсчёт начинается заново.
+        else if (
+          old ||
+          (ev?.state === "off" && now - +row.commence > 3 * HOUR) ||
+          (ev?.state === "pre" && ev.hs == null && ev.as == null && now - ev.ts > 4 * HOUR)
+        )
+          status = "void";
         else continue;
 
         const next: Row = {
