@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 12,
+  rulesRev: 13,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -308,6 +308,22 @@ const h2hRecent = (g: Game[]) => {
 };
 const h2hShiftPp = (g: Game[]) => (h2hRecent(g) - 0.5) * CONFIG.h2hWeight * 100;
 
+/** Средний тотал очных встреч с затуханием по давности. Для футбола это
+ *  отдельный сигнал по ТМ/ТБ: форма команд может говорить о высоком тотале,
+ *  а их личные встречи — о низком. Не смешиваем его с балансом побед. */
+const h2hAverageTotal = (g: Game[]): number | null => {
+  if (g.length < 3) return null;
+  let weight = 0;
+  let total = 0;
+  g.slice(0, 12).forEach((x, i) => {
+    const k = 0.9 ** i;
+    if (!Number.isFinite(x.gf + x.ga) || x.gf + x.ga < 0) return;
+    weight += k;
+    total += k * (x.gf + x.ga);
+  });
+  return weight ? total / weight : null;
+};
+
 export interface StatModel {
   n: number;
   h: number;
@@ -341,8 +357,22 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
     const mean = 1.35;
     const [H, A] = [rates(homeG, mean), rates(awayG, mean)];
     const edge = CONFIG.homeEdge.football * homeMod * energyRatio;
-    const lh = clamp(((H.gf * A.ga) / mean) * edge * goalScale, 0.25, 5.2);
-    const la = clamp((((A.gf * H.ga) / mean) / edge) * goalScale, 0.25, 5.2);
+    const formLh = clamp(((H.gf * A.ga) / mean) * edge * goalScale, 0.25, 5.2);
+    const formLa = clamp((((A.gf * H.ga) / mean) / edge) * goalScale, 0.25, 5.2);
+    // Личные встречи по тоталам: если команды в H2H систематически играют выше
+    // или ниже, чем даёт текущая форма, смещаем ожидаемый тотал в их сторону.
+    // Это напрямую меняет вероятности ТМ/ТБ (m.total), а не только текст
+    // объяснения. Вес умеренный: старые очные встречи не должны полностью
+    // отменять текущую форму и котировку.
+    const h2hT = e?.h2h ?? [];
+    const h2hTotal = h2hAverageTotal(h2hT);
+    const wH2h = h2hTotal == null ? 0 : clamp(h2hT.length / 36, 0.08, 0.3);
+    const formTotal = formLh + formLa;
+    const totalRatio = h2hTotal == null || formTotal <= 0
+      ? 1
+      : clamp(((1 - wH2h) * formTotal + wH2h * h2hTotal) / formTotal, 0.75, 1.25);
+    const lh = clamp(formLh * totalRatio, 0.25, 5.2);
+    const la = clamp(formLa * totalRatio, 0.25, 5.2);
     const N = 10;
     const [ph, pa] = [pois(lh, N), pois(la, N)];
     const rho = CONFIG.dixonColesRho;
@@ -1088,10 +1118,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   if (h2h.length > 0) {
     best.factors.push(`H2H ${h2h.length}/20 (${wl(h2h)})`);
+    const h2hTotal = ev.cat === "football" ? h2hAverageTotal(h2h) : null;
     details.push({
       name: "Очные встречи (H2H)",
-      value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}`,
-      impact: h2h.length >= 3 ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)` : "мало данных (вес 0)",
+      value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}${h2hTotal != null ? ` · тотал с затуханием ${h2hTotal.toFixed(2)} голов` : ""}`,
+      impact:
+        h2hTotal != null
+          ? `исход: сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п.; тотал: вероятности ТМ/ТБ смещены к ${h2hTotal.toFixed(2)} (затухание: последние 12 встреч)`
+          : h2h.length >= 3
+            ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)`
+            : "мало данных (вес 0)",
     });
   }
 
