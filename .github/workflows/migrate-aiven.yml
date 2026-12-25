@@ -127,6 +127,7 @@ jobs:
           KEYS: ${{ inputs.keys }}
           APPLY: ${{ inputs.apply }}
           DUMP_ALL: ${{ inputs.dump }}
+          COEF_KEYS: ${{ inputs.keys }}
         run: |
           annotate() { echo "::error title=$1::$2"; }
           finish() {
@@ -155,7 +156,7 @@ jobs:
             counts) node scripts/db-migrate.mjs --counts ;;
             sync) node scripts/db-migrate.mjs --sync ;;
             archive) node scripts/db-migrate.mjs "--archive=$KEYS" ;;
-            coef) if [ "$APPLY" = "true" ]; then node scripts/db-migrate.mjs --coef-apply; else node scripts/db-migrate.mjs --coef; fi ;;
+            coef) if [ -n "$COEF_KEYS" ]; then node scripts/db-migrate.mjs "--coef-keys=$COEF_KEYS" $([ "$APPLY" = "true" ] && echo --coef-apply); else node scripts/db-migrate.mjs $([ "$APPLY" = "true" ] && echo --coef-apply || echo --coef); fi ;;
             *) node scripts/db-migrate.mjs ;;
           esac
           code=$?
