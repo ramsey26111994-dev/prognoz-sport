@@ -6,7 +6,9 @@ import { writeFileSync, mkdirSync } from "node:fs";
 const FEED = "https://46.flashscore.ninja/46/x/feed/";
 const DS = "https://global.ds.lsapp.eu/";
 const H = { "x-fsign": "SW9D1eZo", Referer: "https://www.flashscorekz.com/" };
-const BIG = /Англия|Италия|Испания|Нидерланд|Франция|Германия|Премьер-лига|Серия А|Ла Лига|Лига 1|Эредивизи|Бундеслига/i;
+// Большие лиги верхних дивизионов: в ленте они записаны как «СТРАНА: Турнир».
+const BIG = /^(АНГЛИЯ|ИТАЛИЯ|ИСПАНИЯ|НИДЕРЛАНДЫ|ФРАНЦИЯ|ГЕРМАНИЯ):/i;
+const BIGANY = /Англия|Италия|Испания|Нидерланд|Франция|Германия|Премьер-лига|Серия А|Ла Лига|Лига 1|Эредивизи|Бундеслига|чемпионат мира|Лига чемпионов|Лига Европы/i;
 const out = [];
 const say = (s) => {
   out.push(s);
@@ -88,17 +90,40 @@ async function probeOdds(ev) {
 }
 
 // ---------- 2. Статистика сыгранного матча: точные названия строк ----------
+const seenLabels = new Set();
 async function probeStats(ev) {
   say(`\n=== СТАТИСТИКА МАТЧА: ${ev.league} | ${ev.home} — ${ev.away} (${ev.id})`);
   try {
     const bs = blocks(await text(`${FEED}df_st_1_${ev.id}`));
     let n = 0;
+    const seen = new Set();
     for (const f of bs) {
       if (!f.SG) continue;
-      say(`  строка: «${f.SG}» хозяева=${f.SH ?? "—"} гости=${f.SI ?? "—"}`);
-      if (++n > 30) break;
+      seen.add(f.SG);
+      seenLabels.add(f.SG);
+      if (n < 12) say(`  строка: «${f.SG}» хозяева=${f.SH ?? "—"} гости=${f.SI ?? "—"}`);
+      n++;
     }
     if (!n) say("  источник не дал ни одной строки статистики");
+    else say(`  всего строк ${n}, названия: ${[...seen].join(" | ")}`);
+  } catch (e) {
+    say(`  не удалось получить: ${e.message}`);
+  }
+}
+
+// ---------- 3а. Протокол матча: карточки, удаления ----------
+async function probeIncidents(ev) {
+  say(`\n=== ПРОТОКОЛ МАТЧА: ${ev.home} — ${ev.away} (${ev.id})`);
+  try {
+    const t = await text(`${FEED}df_sui_1_${ev.id}`);
+    let n = 0;
+    for (const b of t.split("~")) {
+      if (!b.startsWith("III÷")) continue;
+      const g = (k) => b.match(new RegExp(`¬${k}÷([^¬]*)`))?.[1] ?? "";
+      say(`  ${g("IB")}′ ${g("IK")} — ${g("IF")} (сторона ${g("IA")})`);
+      if (++n > 20) break;
+    }
+    if (!n) say("  протокол пуст");
   } catch (e) {
     say(`  не удалось получить: ${e.message}`);
   }
@@ -151,7 +176,7 @@ async function probeSite() {
 const main = async () => {
   say(`Проверка рынков ${new Date().toISOString()}`);
   let all = [];
-  for (const day of [0, 1, -1]) {
+  for (const day of [0, 1, 2, -1, -2]) {
     try {
       const ms = await dayMatches(day);
       all = all.concat(ms.map((m) => ({ ...m, day })));
@@ -161,19 +186,26 @@ const main = async () => {
     }
   }
   const football = all.filter((m) => m.state !== "");
-  const big = football.filter((m) => BIG.test(m.league));
-  say(`всего футбольных матчей ${football.length}, из них в больших лигах ${big.length}`);
-  say("примеры больших лиг:");
-  for (const m of big.slice(0, 12)) say(`  ${m.league} | ${m.home} — ${m.away} | AB=${m.state} | старт ${iso(m.start)} | id ${m.id}`);
+  const top = football.filter((m) => BIG.test(m.league));
+  const big = football.filter((m) => BIGANY.test(m.league));
+  say(`всего футбольных матчей ${football.length}: топ-5 лиг ${top.length}, прочих больших ${big.length}`);
+  say("матчи топ-5 лиг:");
+  for (const m of top.slice(0, 20)) say(`  ${m.league} | ${m.home} — ${m.away} | AB=${m.state} | старт ${iso(m.start)} | id ${m.id}`);
+  if (!top.length) {
+    say("примеры больших лиг:");
+    for (const m of big.slice(0, 12)) say(`  ${m.league} | ${m.home} — ${m.away} | AB=${m.state} | старт ${iso(m.start)} | id ${m.id}`);
+  }
 
-  const upcoming = big.find((m) => m.state === "1") ?? football.find((m) => m.state === "1");
-  const played = [...big].reverse().find((m) => m.state === "3") ?? [...football].reverse().find((m) => m.state === "3");
-  if (upcoming) await probeOdds(upcoming);
-  else say("\nне нашёл будущего матча для проверки котировок");
-  if (played) {
-    await probeStats(played);
-    await probeH2H(played);
-  } else say("\nне нашёл сыгранного матча для проверки статистики");
+  const pool = top.length ? top : big.length ? big : football;
+  const upcomingList = pool.filter((m) => m.state === "1").slice(0, 3);
+  const playedList = pool.filter((m) => m.state === "3").slice(-3);
+  for (const ev of upcomingList) await probeOdds(ev);
+  if (!upcomingList.length) say("\nне нашёл будущего матча для проверки котировок");
+  for (const ev of playedList) await probeStats(ev);
+  if (playedList.length) await probeIncidents(playedList[0]);
+  say(`\n=== ВСЕ НАЗВАНИЯ СТРОК СТАТИСТИКИ, ЧТО ВСТРЕТИЛИСЬ: ${[...seenLabels].join(" | ") || "нет"}`);
+  if (playedList.length) await probeH2H(playedList[0]);
+  else say("\nне нашёл сыгранного матча для проверки статистики");
   await probeSite();
 
   if (process.env.WRITE) {
