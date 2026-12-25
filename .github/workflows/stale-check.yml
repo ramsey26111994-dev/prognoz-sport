@@ -41,11 +41,16 @@ on:
         required: false
         default: false
         type: boolean
+      enum:
+        description: "Достать перечисление видов ставок и запрос котировок из скрипта сайта"
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
   check:
-    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 }}
+    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -73,6 +78,34 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add diag/stale.txt
           git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  enum:
+    if: ${{ inputs.enum }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Виды ставок в скрипте сайта
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-enum.mjs > /tmp/enum.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/enum.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/enum.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Виды ставок::$msg"
+          mkdir -p diag
+          cp /tmp/enum.txt diag/enum.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/enum.txt
+          git commit -q -m "Виды ставок в скрипте сайта: отчёт" || true
           git push -q || true
           exit $code
   web2:
