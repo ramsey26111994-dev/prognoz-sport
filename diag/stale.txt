@@ -1,32 +1,11 @@
-Снимок 2026-12-25 05:02 UTC: событий 1080, зависших 11, нерассчитанных прогнозов 9, «Задержка» по счётчику {"all":2,"tennis":2}
-НЕ РАССЧИТАН СОБЫТИЕ fs-ptaKE2O8 | tennis | M15 Бали 5 (Индонезия), хард | Мацуда Р. — Рифки Фитриади М. | старт 2026-12-25 03:00 UTC (2 ч назад) | state=pre счёт —:— | статус «» | завершён — | прогноз pending "Фора Рифки Фитриади М. (+1.5 сетов)"
-НЕ РАССЧИТАН СОБЫТИЕ fs-KKbRhL1k | tennis | M15 Бали 5 (Индонезия), хард | Сасикумар М. — Стромбахс Р. | старт 2026-12-25 03:00 UTC (2 ч назад) | state=pre счёт —:— | статус «» | завершён — | прогноз pending "Фора Стромбахс Р. (-2.5 геймов)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968500-yellowsubmarin-4pirates | esports | CIS Battle 5 | Yellow Submarine — 4Pirates | старт 2026-12-24 11:00 UTC (18 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Yellow Submarine (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968620-gpkclub-rostikfacekidc | esports | WINLINE Star Series Season 5 | GPK Club — Rostikfacekid Club | старт 2026-12-24 13:00 UTC (16 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Rostikfacekid Club (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968620-komaclub-coomanclub | esports | WINLINE Star Series Season 5 | Koma Club — Cooman Club | старт 2026-12-24 13:00 UTC (16 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Cooman Club (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968800-gpkclub-strayclub | esports | WINLINE Star Series Season 5 | GPK Club — Stray Club | старт 2026-12-24 16:00 UTC (13 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора GPK Club (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968800-coomanclub-nsclub | esports | WINLINE Star Series Season 5 | Cooman Club — NS Club | старт 2026-12-24 16:00 UTC (13 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора NS Club (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-dota2-29968980-recrentclub-strayclub | esports | WINLINE Star Series Season 5 | Recrent Club — Stray Club | старт 2026-12-24 19:00 UTC (10 ч назад) | state=in счёт 0:0 | статус «Идёт» | завершён — | прогноз pending "Фора Recrent Club (+1.5)"
-НЕ РАССЧИТАН СОБЫТИЕ lp-cs2-29969460-lynnvisiongami-dqzs | esports | VOID Masters 2026 | Lynn Vision Gaming — DQZS | старт 2026-12-25 03:00 UTC (2 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора DQZS (+1.5)"
-ЗАВИС СОБЫТИЕ fs-ptaKE2O8 | tennis | M15 Бали 5 (Индонезия), хард | Мацуда Р. — Рифки Фитриади М. | старт 2026-12-25 03:00 UTC (2 ч назад) | state=pre счёт —:— | статус «» | завершён — | прогноз pending "Фора Рифки Фитриади М. (+1.5 сетов)"
-ЗАВИС СОБЫТИЕ fs-KKbRhL1k | tennis | M15 Бали 5 (Индонезия), хард | Сасикумар М. — Стромбахс Р. | старт 2026-12-25 03:00 UTC (2 ч назад) | state=pre счёт —:— | статус «» | завершён — | прогноз pending "Фора Стромбахс Р. (-2.5 геймов)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968445-rise-v | esports | EPL Masters IV | RISE — V | старт 2026-12-24 10:05 UTC (19 ч назад) | state=in счёт 1:0 | статус «Идёт» | завершён — | прогноз нет
-ЗАВИС СОБЫТИЕ lp-dota2-29968500-yellowsubmarin-4pirates | esports | CIS Battle 5 | Yellow Submarine — 4Pirates | старт 2026-12-24 11:00 UTC (18 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Yellow Submarine (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968620-gpkclub-rostikfacekidc | esports | WINLINE Star Series Season 5 | GPK Club — Rostikfacekid Club | старт 2026-12-24 13:00 UTC (16 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Rostikfacekid Club (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968620-komaclub-coomanclub | esports | WINLINE Star Series Season 5 | Koma Club — Cooman Club | старт 2026-12-24 13:00 UTC (16 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Cooman Club (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968800-gpkclub-strayclub | esports | WINLINE Star Series Season 5 | GPK Club — Stray Club | старт 2026-12-24 16:00 UTC (13 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора GPK Club (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968800-coomanclub-nsclub | esports | WINLINE Star Series Season 5 | Cooman Club — NS Club | старт 2026-12-24 16:00 UTC (13 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора NS Club (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29968980-recrentclub-strayclub | esports | WINLINE Star Series Season 5 | Recrent Club — Stray Club | старт 2026-12-24 19:00 UTC (10 ч назад) | state=in счёт 0:0 | статус «Идёт» | завершён — | прогноз pending "Фора Recrent Club (+1.5)"
-ЗАВИС СОБЫТИЕ lp-cs2-29969460-lynnvisiongami-dqzs | esports | VOID Masters 2026 | Lynn Vision Gaming — DQZS | старт 2026-12-25 03:00 UTC (2 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора DQZS (+1.5)"
-ЗАВИС СОБЫТИЕ lp-dota2-29969520-yangongalactic-cloudrising | esports | EPL World SEA S21 | Yangon Galacticos — Cloud Rising | старт 2026-12-25 04:00 UTC (1 ч назад) | state=in счёт —:— | статус «Идёт» | завершён — | прогноз pending "Фора Cloud Rising (+1.5)"
-КАРТОЧКА fs-ptaKE2O8: HTTP 200 | state=pre счёт —:— периоды null статус «» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА fs-KKbRhL1k: HTTP 200 | state=pre счёт —:— периоды null статус «» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968500-yellowsubmarin-4pirates: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968620-gpkclub-rostikfacekidc: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968620-komaclub-coomanclub: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968800-gpkclub-strayclub: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968800-coomanclub-nsclub: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968980-recrentclub-strayclub: HTTP 200 | state=in счёт 0:0 периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-cs2-29969460-lynnvisiongami-dqzs: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
-КАРТОЧКА lp-dota2-29968445-rise-v: HTTP 200 | state=in счёт 1:0 периоды null статус «Идёт» завершён — | прогноз нет | ключ карточки есть
-КАРТОЧКА lp-dota2-29969520-yangongalactic-cloudrising: HTTP 200 | state=in счёт —:— периоды null статус «Идёт» завершён — | прогноз pending | ключ карточки есть
+Снимок 2026-12-25 05:10 UTC: событий 1080, зависших 9, нерассчитанных прогнозов 7, «Задержка» по счётчику {}
+ПОИСК «Тагути|Богард»: найдено 5
+file:///home/runner/work/prognoz-sport/prognoz-sport/scripts/check-stale.mjs:42
+  for (const e of named) console.log(`НАЙДЕН ${line(e)}`);
+                                               ^
+
+ReferenceError: Cannot access 'line' before initialization
+    at file:///home/runner/work/prognoz-sport/prognoz-sport/scripts/check-stale.mjs:42:48
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+
+Node.js v22.24.0
