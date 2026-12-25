@@ -25,6 +25,15 @@ const same = (a, b) => {
 const H = key ? { Authorization: `Bearer ${key}` } : {};
 
 if (key) {
+  // Сначала проверяем справочники: пустой список fixtures может означать,
+  // что лига или команды не входят в текущий план, а не ошибку сопоставления.
+  for (const [kind, query] of [["leagues", "Libyan"], ["teams", "Sharara"], ["teams", "Nasr"]]) {
+    const response = await fetch(`${API}/${kind}?search=${encodeURIComponent(query)}&per_page=100&lang=ru`, { headers: H });
+    const j = await response.json().catch(() => ({}));
+    const rows = j?.data ?? [];
+    out.push(`СПРАВОЧНИК ${kind}?search=${query}: HTTP ${response.status}, найдено ${rows.length}, ошибка ${j?.error ?? j?.message ?? "нет"}`);
+    for (const row of rows.slice(0, 10)) out.push(`  ${row.id} | ${row.name ?? row.short_name ?? ""} | ${row.country?.name ?? row.country?.code ?? ""}`);
+  }
   let list = [];
   let day = "";
   const seen = new Set();
