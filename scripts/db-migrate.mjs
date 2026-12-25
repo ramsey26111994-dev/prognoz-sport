@@ -1131,6 +1131,79 @@ export async function fixLowCoef(dstRaw, { apply = false, only = [], application
   }
 }
 
+/**
+ * Назначить главный прогноз события по рынку из его собственных рекомендаций.
+ *   pickMain(dstRaw, key, "dc", "X2") — сделать главным «X2 · … не проиграет».
+ * Прежний главный прогноз уходит в рекомендации, если его кф не ниже 1.20.
+ */
+export async function pickMain(dstRaw, key, market, sel, { applicationName = "prognoz-migrate-pick" } = {}) {
+  const u = parseUrl(dstRaw);
+  if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("менять можно только целевую базу (Aiven), это похоже на Supabase");
+  const db = clientFor(dstRaw, applicationName);
+  db.on("error", () => {});
+  const MIN = 1.2;
+  const shown = (o, f) => o ?? f ?? null;
+  const ok = (o, f) => {
+    const c = shown(o, f);
+    return c != null && c >= MIN;
+  };
+  try {
+    await db.connect();
+    const { rows } = await db.query("select event_key, home, away, pick from public.predictions where event_key = $1 and status = 'pending'", [key]);
+    if (!rows.length) throw new Error(`нет ожидающего прогноза по событию ${key}`);
+    const r = rows[0];
+    const pick = r.pick && typeof r.pick === "object" ? r.pick : null;
+    if (!pick) throw new Error(`у события ${key} нет прогноза`);
+    const recsAll = Array.isArray(pick.recs) ? pick.recs : [];
+    const want = recsAll.find((x) => x?.market === market && x?.sel === sel);
+    if (!want) throw new Error(`в рекомендациях события ${key} нет рынка ${market}:${sel}; есть: ${recsAll.map((x) => `${x?.market}:${x?.sel}`).join(", ") || "ничего"}`);
+    if (!ok(want.odds, want.fair)) throw new Error(`у рынка ${want.label} кф ${shown(want.odds, want.fair)} ниже 1.20 — такой главный прогноз не ставим`);
+    const rest = recsAll.filter((x) => x !== want && ok(x?.odds, x?.fair));
+    if (ok(pick.odds, pick.fair) && !rest.some((x) => x.market === pick.market && x.sel === pick.sel))
+      rest.unshift({ market: pick.market, sel: pick.sel, label: pick.label, line: pick.line ?? null, unit: pick.unit ?? null, p: pick.p, noVigP: pick.noVigP ?? null, odds: pick.odds ?? null, fair: pick.fair, book: pick.book ?? null, edge: pick.edge ?? null, ev: pick.ev ?? null, safe: Boolean(pick.published) });
+    const factors = (Array.isArray(pick.factors) ? pick.factors : []).filter((f) => !/кф/i.test(String(f)));
+    const next = {
+      ...pick,
+      market: want.market,
+      sel: want.sel,
+      label: want.label,
+      line: want.line ?? null,
+      unit: want.unit ?? null,
+      p: want.p,
+      noVigP: want.noVigP ?? null,
+      odds: want.odds ?? null,
+      book: want.book ?? null,
+      fair: want.fair,
+      edge: want.edge ?? null,
+      ev: want.ev ?? null,
+      published: Boolean(want.safe),
+      lowConf: false,
+      fixedAt: Date.now(),
+      recs: rest,
+      factors: [want.odds ? `${want.book}: кф ${Number(want.odds).toFixed(2)}` : `Модельный кф ${Number(want.fair).toFixed(2)}`, ...factors],
+      why: `Главный прогноз назначен вручную: «${want.label}»`,
+    };
+    await db.query("begin");
+    try {
+      await db.query("update public.predictions set pick = $2::jsonb, market = $3, probability = $4, odds = $5 where event_key = $1 and status = 'pending'", [
+        key,
+        JSON.stringify(next),
+        next.market ?? null,
+        next.p ?? null,
+        next.odds ?? null,
+      ]);
+      await db.query("update public.events_cache set updated_at = now() where key = $1", [key]);
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback").catch(() => {});
+      throw new Error(`назначение не удалось, ничего не изменено: ${e.message}`);
+    }
+    return { key, match: `${r.home} — ${r.away}`, before: pick.label, beforeCoef: shown(pick.odds, pick.fair), after: next.label, afterP: next.p, afterCoef: shown(next.odds, next.fair), recs: rest.length };
+  } finally {
+    await db.end().catch(() => {});
+  }
+}
+
 export async function archiveEvents(dstRaw, keys, applicationName = "prognoz-migrate-archive") {
   const u = parseUrl(dstRaw);
   if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("архивировать можно только целевую базу (Aiven), это похоже на Supabase");
@@ -1277,6 +1350,21 @@ async function main() {
       code = 0;
     } catch (e) {
       say(`Чистка НЕ выполнена: ${maskSecrets(describeError(e))}`, true, "Коэффициенты 1.20");
+      code = 1;
+    }
+    process.exit(code);
+  }
+  // --setpick=ключ:рынок:исход — назначить главный прогноз из рекомендаций события
+  const setArg = process.argv.find((a) => a.startsWith("--setpick="));
+  if (setArg) {
+    const [key, market, sel] = setArg.slice("--setpick=".length).split(":").map((s) => s.trim());
+    let code = 1;
+    try {
+      const r = await pickMain(dstRaw, key, market, sel);
+      say(`НАЗНАЧЕН ${r.key} | ${r.match}: было «${r.before}» (кф ${r.beforeCoef ?? "—"}), стало «${r.after}» (${Math.round((r.afterP ?? 0) * 100)}%, кф ${r.afterCoef ?? "—"}), в рекомендациях осталось ${r.recs} рынков.`, true, "Главный прогноз");
+      code = 0;
+    } catch (e) {
+      say(`НЕ НАЗНАЧЕН: ${maskSecrets(describeError(e))}`, true, "Главный прогноз");
       code = 1;
     }
     process.exit(code);

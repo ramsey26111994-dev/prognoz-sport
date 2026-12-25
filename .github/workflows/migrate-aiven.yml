@@ -50,6 +50,11 @@ on:
         required: false
         default: false
         type: boolean
+      setpick:
+        description: "Назначить главный прогноз: ключ:рынок:исход, например fs-2wDlsjFt:dc:X2"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -128,6 +133,7 @@ jobs:
           APPLY: ${{ inputs.apply }}
           DUMP_ALL: ${{ inputs.dump }}
           COEF_KEYS: ${{ inputs.keys }}
+          SETPICK: ${{ inputs.setpick }}
         run: |
           annotate() { echo "::error title=$1::$2"; }
           finish() {
@@ -146,7 +152,7 @@ jobs:
             counts) step="что в базах сейчас (только чтение)" ;;
             sync) step="досинхронизация (источник только читается, ничего не удаляется)" ;;
             archive) step="убрать матчи в архив: $KEYS" ;;
-            coef) step="убрать коэффициенты ниже 1.20 в прогнозах${APPLY:+ (с записью)}" ;;
+            coef) if [ -n "$SETPICK" ]; then step="назначить главный прогноз: $SETPICK"; else step="убрать коэффициенты ниже 1.20 в прогнозах${APPLY:+ (с записью)}"; fi ;;
             transfer|"") step="перенос данных (источник только читается, цель должна быть пустой)" ;;
             *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts, sync, archive или coef)"; exit 1 ;;
           esac
@@ -156,7 +162,7 @@ jobs:
             counts) node scripts/db-migrate.mjs --counts ;;
             sync) node scripts/db-migrate.mjs --sync ;;
             archive) node scripts/db-migrate.mjs "--archive=$KEYS" ;;
-            coef) if [ -n "$COEF_KEYS" ]; then node scripts/db-migrate.mjs "--coef-keys=$COEF_KEYS" $([ "$APPLY" = "true" ] && echo --coef-apply); else node scripts/db-migrate.mjs $([ "$APPLY" = "true" ] && echo --coef-apply || echo --coef); fi ;;
+            coef) if [ -n "$SETPICK" ]; then node scripts/db-migrate.mjs "--setpick=$SETPICK"; elif [ -n "$COEF_KEYS" ]; then node scripts/db-migrate.mjs "--coef-keys=$COEF_KEYS" $([ "$APPLY" = "true" ] && echo --coef-apply); else node scripts/db-migrate.mjs $([ "$APPLY" = "true" ] && echo --coef-apply || echo --coef); fi ;;
             *) node scripts/db-migrate.mjs ;;
           esac
           code=$?
