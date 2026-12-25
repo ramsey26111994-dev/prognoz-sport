@@ -27,11 +27,11 @@ const H = key ? { Authorization: `Bearer ${key}` } : {};
 if (key) {
   // Сначала проверяем справочники: пустой список fixtures может означать,
   // что лига или команды не входят в текущий план, а не ошибку сопоставления.
-  for (const [kind, query] of [["leagues", "Libyan"], ["teams", "Sharara"], ["teams", "Nasr"]]) {
-    const response = await fetch(`${API}/${kind}?search=${encodeURIComponent(query)}&per_page=100&lang=ru`, { headers: H });
+  for (const [kind, query, extra] of [["leagues", "Libyan", ""], ["leagues", "Libya", ""], ["leagues", "", "&country=LY"], ["teams", "Sharara", ""], ["teams", "Nasr", ""]]) {
+    const response = await fetch(`${API}/${kind}?${query ? `search=${encodeURIComponent(query)}` : "per_page=100"}${extra}&per_page=100&lang=ru`, { headers: H });
     const j = await response.json().catch(() => ({}));
     const rows = j?.data ?? [];
-    out.push(`СПРАВОЧНИК ${kind}?search=${query}: HTTP ${response.status}, найдено ${rows.length}, ошибка ${j?.error ?? j?.message ?? "нет"}`);
+    out.push(`СПРАВОЧНИК ${kind}?${query ? `search=${query}` : extra}: HTTP ${response.status}, найдено ${rows.length}, ошибка ${JSON.stringify(j?.error ?? j?.message ?? null)}`);
     for (const row of rows.slice(0, 10)) out.push(`  ${row.id} | ${row.name ?? row.short_name ?? ""} | ${row.country?.name ?? row.country?.code ?? ""}`);
   }
   let list = [];
