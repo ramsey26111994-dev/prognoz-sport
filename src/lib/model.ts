@@ -951,15 +951,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
     return out.values();
   };
-  const unitName = (u: LineUnit | null) => (u === "games" ? " геймов" : u === "sets" ? " сетов" : "");
+  const unitName = (u: LineUnit | null, event?: EvFull) =>
+    u === "games" ? " геймов" : u === "sets" ? (event?.kind === "esport" ? " карт" : " сетов") : event?.kind === "esport" ? " карт" : "";
 
   for (const { line, unit, arr } of byLine("total", o?.totals ?? [])) {
     const pO = avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[0]));
     const s = m && unit !== "games" ? m.total(line) : null;
     const qO = bestQuote(arr, (t) => t.over, (t) => t.openOver);
     const qU = bestQuote(arr, (t) => t.under, (t) => t.openUnder);
-    add("total", "over", `ТБ ${line}${unitName(unit)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
-    add("total", "under", `ТМ ${line}${unitName(unit)}`, line, 1 - pO, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line, unit);
+    add("total", "over", `ТБ ${line}${unitName(unit, ev)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
+    add("total", "under", `ТМ ${line}${unitName(unit, ev)}`, line, 1 - pO, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line, unit);
   }
 
   for (const { line, unit, arr } of byLine("hcp", o?.hcps ?? [])) {
@@ -967,8 +968,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const s = m && unit !== "games" ? m.cover(line) : null;
     const qH = bestQuote(arr, (t) => t.h, (t) => t.openH);
     const qA = bestQuote(arr, (t) => t.a, (t) => t.openA);
-    add("hcp", "1", `Фора ${ev.home} (${sgn(line)}${unitName(unit)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a, unit);
-    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)}${unitName(unit)})`, -line, 1 - pH, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h, unit);
+    add("hcp", "1", `Фора ${ev.home} (${sgn(line)}${unitName(unit, ev)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a, unit);
+    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)}${unitName(unit, ev)})`, -line, 1 - pH, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h, unit);
   }
 
   if (!o && m) {
