@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
+import { sortExpressesByLostLeg } from "@/lib/express";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -112,8 +113,8 @@ export function ExpressBlock() {
     return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
   }, []);
   const list = snap.express ?? [];
-  const going = list.filter((x) => x.status === "pending");
-  const done = list.filter((x) => x.status !== "pending");
+  const going = sortExpressesByLostLeg(list.filter((x) => x.status === "pending"));
+  const done = sortExpressesByLostLeg(list.filter((x) => x.status !== "pending"));
   const won = done.filter((x) => x.status === "won").length;
   return (
     <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
