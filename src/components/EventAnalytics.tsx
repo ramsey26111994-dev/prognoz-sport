@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
-import { fmtDay, fmtTime, pct } from "@/lib/format";
+import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { useData } from "./data";
 import { useEventDetails } from "./useEventDetails";
@@ -458,7 +458,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   // Основная линия тотала: та, где «больше» и «меньше» почти равны
   const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
-  const recs = d?.recommendations ?? [];
+  // Коэффициенты ниже 1.2 в событиях не показываем вовсе — ни в главном прогнозе,
+  // ни в рекомендациях модели (MIN_COEF в lib/format).
+  const recs = (d?.recommendations ?? []).filter((r) => coefOk(r.odds, r.fair));
   const mainTier = probTier(p?.p ?? 0.56);
 
   const verdictStatus =
@@ -594,8 +596,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     <div className="mt-1 text-[10.5px] text-mut">Вероятность</div>
                   </div>
                   <div>
-                    <div className="tnum text-[19px] font-extrabold leading-none text-fg">{(p.odds ?? p.fair).toFixed(2)}</div>
-                    <div className="mt-1 truncate text-[10.5px] text-mut">{p.odds ? `Кф ${p.book}` : "Кф модели"}</div>
+                    <div className="tnum text-[19px] font-extrabold leading-none text-fg">{coefText(p.odds, p.fair) ?? "—"}</div>
+                    <div className="mt-1 truncate text-[10.5px] text-mut">{coefText(p.odds, p.fair) ? (p.odds ? `Кф ${p.book}` : "Кф модели") : "Кф ниже 1.20 не показываем"}</div>
                   </div>
                   <div>
                     <div className={`tnum text-[19px] font-extrabold leading-none ${(p.edge ?? 0) >= 0.03 ? "text-ok" : "text-fg"}`}>
@@ -730,7 +732,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                           {r.label}
                         </div>
                         <div className="tnum text-[10.5px] text-mut">
-                          {r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`}
+                          {coefText(r.odds, r.fair) ? (r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`) : "кф ниже 1.20 не показываем"}
                           {r.edge != null ? ` · edge ${r.edge >= 0 ? "+" : ""}${(r.edge * 100).toFixed(1)}%` : ""}
                         </div>
                       </div>
@@ -888,9 +890,17 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               title="Букмекерская котировка не опубликована — в расчёте использована собственная линия модели"
               note={
                 d?.probs
-                  ? `Справедливые кф модели: П1 ${(1 / Math.max(0.05, d.probs.h)).toFixed(2)}${
-                      d.probs.d ? ` · Х ${(1 / Math.max(0.05, d.probs.d)).toFixed(2)}` : ""
-                    } · П2 ${(1 / Math.max(0.05, d.probs.a)).toFixed(2)}`
+                  ? `Справедливые кф модели: ${
+                      [
+                        ["П1", d.probs.h] as const,
+                        ...(d.probs.d ? [["Х", d.probs.d] as const] : []),
+                        ["П2", d.probs.a] as const,
+                      ]
+                        .map(([n, p]) => [n, 1 / Math.max(0.05, p)] as const)
+                        .filter(([, c]) => c >= 1.2)
+                        .map(([n, c]) => `${n} ${c.toFixed(2)}`)
+                        .join(" · ") || "все исходы ниже 1.20 — такие коэффициенты не показываем"
+                    }`
                   : undefined
               }
               checks={en?.oddsChecks}
