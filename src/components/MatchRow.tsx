@@ -65,17 +65,20 @@ export const MatchRow = memo(function MatchRow({
   date,
   standalone,
   result,
+  live,
 }: {
   ev: Ev;
   date?: boolean;
   standalone?: boolean;
   /** Крупная отметка «зашло / не зашло»: только во вкладке «Прошедшие» раздела «Спорт» */
   result?: boolean;
+  /** Вкладка «В лайве»: индикатор обязательна даже при запаздывающем статусе pre. */
+  live?: boolean;
 }) {
   const { isSaved, toggle } = useData();
   const p = ev.pred;
   const on = isSaved(ev.key);
-  const isLive = ev.state === "in";
+  const isLive = ev.state === "in" || (live === true && ev.state === "pre");
   const isPost = ev.state === "post";
   const hasActualScore = (isLive || isPost) && ev.hs != null && ev.as != null;
   const tier = probTier(p?.p ?? 0.56);
@@ -127,7 +130,7 @@ export const MatchRow = memo(function MatchRow({
                 <span className="flex items-center gap-1 font-extrabold text-bad">
                   <LiveDot /> LIVE
                 </span>
-                <span className="mt-0.5 block text-[10.5px] text-mut2">{ev.status}</span>
+                <span className="mt-0.5 block text-[10.5px] text-mut2">{ev.status || "Идёт"}</span>
               </>
             ) : (
               <>

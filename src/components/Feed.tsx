@@ -194,10 +194,8 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
   // В «Прошедших» сортируем СТРОГО сверху вниз от только что завершившихся новых к более старым!
   const list = useMemo(() => {
-    // Чип «Задержка матча» на «Сегодня»: только просроченные события
+    // Чип «Задержка матча»: только просроченные события, независимо от дня
     if (cat === "delayed") {
-      // Задержки — это расписание на «Сегодня», а не идущие матчи.
-      if (day === "live") return [];
       return snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed");
     }
     const filtered = bucket.filter((e) => cat === "all" || (sport ? e.cat : e.game) === cat);
@@ -216,10 +214,10 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     return [...m.values()];
   }, [list, limit, day]);
 
-  // Автоматическую секцию задержек показываем только на «Сегодня»:
-  // во «В лайве» она не должна смешиваться с идущими событиями.
+  // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча».
+  // На вкладке «В лайве» каждая такая строка получит LIVE-индикатор.
   const delayedGroups = useMemo(() => {
-    if (day !== "today") return [];
+    if (day !== "live" && day !== "today") return [];
     if (cat === "delayed") return []; // список уже показывает только задержанные
     const m = new Map<string, Ev[]>();
     for (const e of snap.events) {
@@ -269,7 +267,6 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
             key={d}
             onClick={() => {
               setDay(d);
-              if (d !== "today" && cat === "delayed") setCat("all");
               setLimit(40);
             }}
             aria-pressed={day === d}
@@ -304,7 +301,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 })}
           />
         ))}
-        {sport && day === "today" && (
+        {sport && day === "live" && (
           <Tile
             label="Задержка матча"
             n={delayedTotal}
@@ -364,7 +361,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </span>
       </div>
 
-      {day === "today" && delayedGroups.length > 0 && (
+      {(day === "live" || day === "today") && delayedGroups.length > 0 && (
         <div className="mb-4">
           <div className="mb-2 flex items-center gap-2">
             <span className="text-[15px] font-bold">Задержка матча</span>
@@ -384,7 +381,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                   <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
                 </div>
                 {g.map((e) => (
-                  <MatchRow key={e.key} ev={e} />
+                  <MatchRow key={e.key} ev={e} live={day === "live"} />
                 ))}
               </Card>
             ))}
@@ -430,7 +427,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
               </div>
               {g.map((e) => (
-                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} />
+                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} live={day === "live"} />
               ))}
             </Card>
           ))}
