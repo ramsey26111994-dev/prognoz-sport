@@ -15,7 +15,8 @@ name: Миграция Supabase → Aiven
 #   transfer — обычный перенос в ПУСТУЮ базу Aiven (по умолчанию);
 #   counts   — только чтение: сколько строк в Supabase и в Aiven сейчас;
 #   sync     — дописать в Aiven свежие строки Supabase (ничего не удаляет) — нужно
-#              прямо перед переключением сайта, чтобы в Aiven были самые свежие данные.
+#              прямо перед переключением сайта, чтобы в Aiven были самые свежие данные;
+#   archive  — убрать перечисленные матчи в архив (событию ставится состояние «off»).
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +25,7 @@ on:
         required: true
         type: string
       mode:
-        description: "Что сделать: transfer (перенос в пустую базу) | counts (только посчитать) | sync (дописать свежие строки)"
+        description: "Что сделать: transfer (перенос в пустую базу) | counts (только посчитать) | sync (дописать свежие строки) | archive (убрать матчи в архив)"
         required: false
         default: "transfer"
         type: choice
@@ -32,6 +33,12 @@ on:
           - transfer
           - counts
           - sync
+          - archive
+      keys:
+        description: "Ключи матчей через запятую — только для режима archive"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -106,6 +113,7 @@ jobs:
           MIGRATE_SUMMARY_FILE: ${{ runner.temp }}/migrate-summary.md
           MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
           MODE: ${{ inputs.mode }}
+          KEYS: ${{ inputs.keys }}
         run: |
           annotate() { echo "::error title=$1::$2"; }
           finish() {
@@ -123,14 +131,16 @@ jobs:
           case "${MODE:-transfer}" in
             counts) step="что в базах сейчас (только чтение)" ;;
             sync) step="досинхронизация (источник только читается, ничего не удаляется)" ;;
+            archive) step="убрать матчи в архив: $KEYS" ;;
             transfer|"") step="перенос данных (источник только читается, цель должна быть пустой)" ;;
-            *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts или sync)"; exit 1 ;;
+            *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts, sync или archive)"; exit 1 ;;
           esac
           echo "Режим: ${MODE:-transfer} — $step"
           set +e
           case "${MODE:-transfer}" in
             counts) node scripts/db-migrate.mjs --counts ;;
             sync) node scripts/db-migrate.mjs --sync ;;
+            archive) node scripts/db-migrate.mjs "--archive=$KEYS" ;;
             *) node scripts/db-migrate.mjs ;;
           esac
           code=$?
