@@ -31,14 +31,15 @@ if (!snap.body?.events) {
 const now = snap.body.now ?? Date.now();
 const events = snap.body.events;
 const stale = events.filter((e) => e.state !== "post" && now - (e.ts ?? 0) > 45 * MIN);
-console.log(`Снимок ${hm(now)}: событий ${events.length}, зависших ${stale.length}, «Задержка» по счётчику ${JSON.stringify(snap.body.counts?.sport?.delayed ?? {})}`);
-for (const e of stale) {
-  const p = e.pred ?? null;
-  console.log(
-    `СОБЫТИЕ ${e.key} | ${e.cat} | ${e.league} | ${e.home} — ${e.away} | старт ${hm(e.ts)} (${Math.round(((now - e.ts) / HOUR) * 10) / 10} ч назад) | state=${e.state} счёт ${e.hs ?? "—"}:${e.as ?? "—"} | статус «${e.status ?? ""}» | прогноз ${p ? `${p.status} «${p.pick?.label ?? p.pick ?? "?"}»` : "нет"}`,
-  );
-}
-for (const e of stale.slice(0, 8)) {
+// Прогноз в ожидании, а матч уже должен был закончиться — то, что пользователь видит как «не рассчиталось»
+const unsettled = events.filter((e) => (e.pred ?? null)?.status === "pending" && now - (e.ts ?? 0) > 2 * HOUR);
+console.log(`Снимок ${hm(now)}: событий ${events.length}, зависших ${stale.length}, нерассчитанных прогнозов ${unsettled.length}, «Задержка» по счётчику ${JSON.stringify(snap.body.counts?.sport?.delayed ?? {})}`);
+const predText = (p) => (p ? `${p.status} ${JSON.stringify(p.pick ?? p.label ?? null).slice(0, 90)}` : "нет");
+const line = (e) =>
+  `СОБЫТИЕ ${e.key} | ${e.cat} | ${e.league} | ${e.home} — ${e.away} | старт ${hm(e.ts)} (${Math.round(((now - e.ts) / HOUR) * 10) / 10} ч назад) | state=${e.state} счёт ${e.hs ?? "—"}:${e.as ?? "—"} | статус «${e.status ?? ""}» | завершён ${hm(e.finishedAt)} | прогноз ${predText(e.pred ?? null)}`;
+for (const e of unsettled) console.log(`НЕ РАССЧИТАН ${line(e)}`);
+for (const e of stale) console.log(`ЗАВИС ${line(e)}`);
+for (const e of [...new Map([...unsettled, ...stale].map((e) => [e.key, e])).values()].slice(0, 12)) {
   const m = await get(`/api/match?id=${encodeURIComponent(e.key)}`, 90_000);
   const ev = m.body?.ev ?? null;
   const d = m.body?.detail ?? null;
