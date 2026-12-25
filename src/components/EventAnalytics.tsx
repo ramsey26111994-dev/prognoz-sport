@@ -458,7 +458,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   const odds = en?.odds;
   const books = odds?.books ?? [];
   const otBooks = odds?.ot ?? [];
+  const dcBooks = odds?.dc ?? [];
   const bttsBooks = odds?.btts ?? [];
+  const hcpBooks = odds?.hcps ?? [];
+  const marketUnit = (unit?: "sets" | "games" | null) =>
+    unit === "games" ? " геймов" : unit === "sets" ? (ev.kind === "esport" ? " карт" : " сетов") : ev.kind === "esport" ? " карт" : "";
   // Основная линия тотала: та, где «больше» и «меньше» почти равны
   const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
@@ -783,7 +787,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               )}
             </>
           ) : (
-            <NoDataBox title="Рынки ещё рассчитываются" checks={en?.oddsChecks} />
+            <NoDataBox title="Рынки ещё рассчитываются" note={ev.noCalcNote} checks={en?.oddsChecks} />
           )}
         </Block>
 
@@ -798,14 +802,14 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           title="Линия букмекера / оценка модели"
           source={odds?.source}
         >
-          {books.length > 0 || otBooks.length > 0 || totalBooks.length > 0 ? (
+          {books.length > 0 || otBooks.length > 0 || dcBooks.length > 0 || bttsBooks.length > 0 || totalBooks.length > 0 || hcpBooks.length > 0 ? (
             <div className="space-y-2">
               {books.slice(0, 4).map((b) => {
                 const margin = (1 / b.h + (b.d ? 1 / b.d : 0) + 1 / b.a - 1) * 100;
                 const nv = b.d ? [1 / b.h, 1 / b.d, 1 / b.a] : [1 / b.h, 1 / b.a];
                 const nvSum = nv.reduce((s, v) => s + v, 0);
                 return (
-                  <div key={b.book} className="rounded-xl bg-panel2 p-2.5 text-[12px]">
+                  <div key={`${b.book}:${b.d ? "3" : "2"}`} className="rounded-xl bg-panel2 p-2.5 text-[12px]">
                     <div className="mb-1.5 flex items-center justify-between">
                       <b className="text-fg">{b.book}</b>
                       <span className="tnum text-[10.5px] text-mut2">
@@ -873,26 +877,48 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               )}
 
-              {totalBooks.length > 0 && (
-                <div className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+              {totalBooks.slice(0, 4).map((t) => (
+                <div key={`${t.book}:${t.unit ?? ""}:${t.line}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
                   <span className="text-mut">
-                    Тотал {totalBooks[0].line} ({totalBooks[0].book})
+                    Тотал {t.line}{marketUnit(t.unit)} ({t.book})
                   </span>
                   <span className="flex gap-2">
                     <span className="rounded bg-panel px-2 py-0.5">
-                      ТБ <b>{totalBooks[0].over.toFixed(2)}</b>
+                      ТБ <b>{t.over.toFixed(2)}</b>
                     </span>
                     <span className="rounded bg-panel px-2 py-0.5">
-                      ТМ <b>{totalBooks[0].under.toFixed(2)}</b>
+                      ТМ <b>{t.under.toFixed(2)}</b>
                     </span>
                   </span>
                 </div>
-              )}
+              ))}
+
+              {dcBooks.slice(0, 2).map((d) => (
+                <div key={`${d.book}:${d.hx}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+                  <span className="text-mut">Двойной шанс ({d.book})</span>
+                  <span className="flex gap-2">
+                    <span className="rounded bg-panel px-2 py-0.5">1X <b>{d.hx.toFixed(2)}</b></span>
+                    <span className="rounded bg-panel px-2 py-0.5">X2 <b>{d.xa.toFixed(2)}</b></span>
+                  </span>
+                </div>
+              ))}
+
+              {hcpBooks.slice(0, 4).map((h) => (
+                <div key={`${h.book}:${h.unit ?? ""}:${h.line}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+                  <span className="text-mut">
+                    Фора {h.line > 0 ? "+" : ""}{h.line}{marketUnit(h.unit)} ({h.book})
+                  </span>
+                  <span className="flex gap-2">
+                    <span className="rounded bg-panel px-2 py-0.5">П1 <b>{h.h.toFixed(2)}</b></span>
+                    <span className="rounded bg-panel px-2 py-0.5">П2 <b>{h.a.toFixed(2)}</b></span>
+                  </span>
+                </div>
+              ))}
             </div>
           ) : (
             <NoDataBox
-              title="Букмекерская котировка не опубликована — в расчёте использована собственная линия модели"
-              note={
+              title={ev.noCalcNote ? "Линия загружена, но прогноза пока нет" : "Букмекерская котировка не опубликована — в расчёте использована собственная линия модели"}
+              note={ev.noCalcNote ?? (
                 d?.probs
                   ? `Справедливые кф модели: ${
                       [
@@ -906,7 +932,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         .join(" · ") || "все исходы ниже 1.20 — такие коэффициенты не показываем"
                     }`
                   : undefined
-              }
+              )}
               checks={en?.oddsChecks}
             />
           )}

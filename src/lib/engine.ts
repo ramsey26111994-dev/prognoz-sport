@@ -77,6 +77,8 @@ import {
   theOddsApiLookup,
 } from "./leagues";
 import { LP_WIKIS, dotaRoster, dotaTeams, lolRosters, wikiRosters, fetchDotaSeries, fetchLeaguepedia, fetchLiquipedia } from "./esports";
+import { hasMovioddsApi, movioddsLookup } from "./moviodds";
+import { mergeOdds } from "./odds";
 import {
   CAT_RU,
   CONFIG,
@@ -225,7 +227,7 @@ function sanitizeOdds(o?: Odds | null): Odds | null {
   const btts = Array.isArray(o.btts) ? o.btts.map((b) => ({ ...b, prio: b.prio ?? 5 })) : [];
   const totals = Array.isArray(o.totals) ? o.totals.map((b) => ({ ...b, prio: b.prio ?? 5 })) : [];
   const hcps = Array.isArray(o.hcps) ? o.hcps.map((b) => ({ ...b, prio: b.prio ?? 5 })) : [];
-  if (!books.length && !ot.length && !totals.length && !btts.length && !hcps.length) return null;
+  if (!books.length && !ot.length && !dc.length && !totals.length && !btts.length && !hcps.length) return null;
   return { books, ot, dc, btts, totals, hcps, source: o.source };
 }
 
@@ -1022,16 +1024,24 @@ async function analyseEsports(teams: Map<string, { rating: number }>) {
     if (e.state === "in" || e.state === "off" || e.ts > Date.now() + 3 * DAY || (e.state === "post" && S.preds.has(e.key))) continue;
     const [a, b] = [teams.get(norm(e.home)), teams.get(norm(e.away))];
     const rating = e.game === "dota2" && a && b && e.state === "pre" ? { h: a.rating, a: b.rating } : null;
+    const oddsChecks: SourceCheck[] = [];
+    const moviOdds =
+      e.state === "pre" && e.kind === "esport" && hasMovioddsApi()
+        ? await check(oddsChecks, "MoviOdds · bet365", () => movioddsLookup(e), (o) => Boolean(sanitizeOdds(o)))
+        : null;
     const en: Enrich = {
       at: Date.now(),
       home: games(e, e.home),
       away: games(e, e.away),
       h2h: games(e, e.home, e.away),
-      odds: null,
+      odds: sanitizeOdds(moviOdds),
+      oddsChecks: oddsChecks.length ? oddsChecks : undefined,
       injuries: null,
       injurySource: { name: e.source, status: "no_data" },
       rating,
     };
+    const line = en.odds?.books[0];
+    if (line) e.line = { h: line.h, d: line.d, a: line.a, book: line.book };
     S.enrich.set(e.key, en);
     S.dirty.add(e.key);
     await applyPick(e, en);
@@ -1202,13 +1212,20 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const oddsChecks: SourceCheck[] = [];
   const hasLine = (o: Odds) => Boolean(sanitizeOdds(o));
 
-  const [games, primaryOdds, fsOdds, inj, espnRanks] = await Promise.all([
-    fetchH2H(ev),
-    !post && process.env.ODDS_API_KEY ? check(oddsChecks, "The Odds API", () => theOddsApiLookup(ev), hasLine) : Promise.resolve(null),
-    check(oddsChecks, "Flashscore · линии букмекеров", () => fetchOdds(ev, post), hasLine),
-    team && ev.prio >= 55 ? check(checks, "Flashscore", () => fetchInjuries(ev), filled) : Promise.resolve(null),
-    ev.cat === "tennis" ? fetchTennisRanks(ev).catch(() => null) : Promise.resolve(null),
-    ev.cat === "tennis" ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
+  // LiveTennisAPI-only события не имеют Flashscore ref. Не отправляем их id
+  // в Flashscore, но отдельно пробуем реальную предматчевую линию MoviOdds.
+  const hasFsRef = Boolean(ev.ref);
+  const emptyGames = { home: [] as Game[], away: [] as Game[], h2h: [] as Game[] };
+  const [games, primaryOdds, fsOdds, moviOdds, inj, espnRanks] = await Promise.all([
+    hasFsRef ? fetchH2H(ev) : Promise.resolve(emptyGames),
+    !post && hasFsRef && process.env.ODDS_API_KEY ? check(oddsChecks, "The Odds API", () => theOddsApiLookup(ev), hasLine) : Promise.resolve(null),
+    hasFsRef ? check(oddsChecks, "Flashscore · линии букмекеров", () => fetchOdds(ev, post), hasLine) : Promise.resolve(null),
+    !post && ev.cat === "tennis" && hasMovioddsApi()
+      ? check(oddsChecks, "MoviOdds · bet365", () => movioddsLookup(ev), hasLine)
+      : Promise.resolve(null),
+    team && hasFsRef && ev.prio >= 55 ? check(checks, "Flashscore", () => fetchInjuries(ev), filled) : Promise.resolve(null),
+    ev.cat === "tennis" && hasFsRef ? fetchTennisRanks(ev).catch(() => null) : Promise.resolve(null),
+    ev.cat === "tennis" && hasFsRef ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
   ]);
 
   // Второй источник формы и личных встреч: 5DollarFootballAPI. Не заменяет Flashscore,
@@ -1231,7 +1248,11 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     if (bo?.btts) extraBtts = [{ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo }];
   }
 
-  let odds = sanitizeOdds(primaryOdds ?? fsOdds);
+  // Для тенниса не отбрасываем Flashscore, когда ответил другой агрегатор:
+  // разные конторы нужны для сравнения no-vig и edge. Hockey и остальные виды
+  // сохраняют прежний priority/fallback, чтобы не менять старые правила.
+  const combinedOdds = ev.cat === "tennis" ? mergeOdds(primaryOdds, fsOdds, moviOdds) : (primaryOdds ?? fsOdds);
+  let odds = sanitizeOdds(combinedOdds);
   if (extraBtts.length && odds) {
     const list = (odds.btts ??= []);
     for (const b of extraBtts) if (!list.some((x) => /bet ?365/i.test(x.book))) list.push(b);
@@ -1328,7 +1349,8 @@ function nextTarget(workerIdx: number): EvFull | null {
   let idx = 0;
   for (const e of S.events.values()) {
     idx++;
-    if (e.kind !== "sport" || !e.ref) continue;
+    const canWithoutFsRef = e.kind === "sport" && e.cat === "tennis" && e.state === "pre" && hasMovioddsApi();
+    if (e.kind !== "sport" || (!e.ref && !canWithoutFsRef)) continue;
     if (S.tried.has(`lock:${e.key}`)) continue;
     const en = S.enrich.get(e.key);
     const tried = S.tried.get(e.key) ?? 0;
@@ -2246,7 +2268,7 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
   const job = (async () => {
     const now = Date.now();
     let en = S.enrich.get(ev.key) ?? null;
-    if (!en && ev.ref) {
+    if (!en && (ev.ref || (ev.cat === "tennis" && hasMovioddsApi()))) {
       en = await buildEnrich(ev).catch(() => null);
       if (en) {
         S.enrich.set(ev.key, en);
@@ -2411,6 +2433,7 @@ function view(e: EvFull, full = false): Ev {
       ? ({ ...p.pick, status: p.status, retro: p.retro, clv: calcClv(p) } as PredView)
       : null;
   let noCalc = false;
+  let noCalcNote: string | undefined;
   if (!predView && !isSuppressedPick(e)) {
     const computed = en ? predict(e, en, S.model) : null;
     if (computed) {
@@ -2424,6 +2447,12 @@ function view(e: EvFull, full = false): Ev {
       // Данные уже дотянуты, но прогноза построить нельзя: не обещаем
       // «расчёт готовится» бесконечно — карточка честно показывает причину.
       noCalc = true;
+      const hasIndependentData = Boolean(
+        en.home.length + en.away.length > 0 || en.rating || en.tennisRanks?.hRank || en.tennisRanks?.aRank,
+      );
+      if (!hasIndependentData && en.odds) {
+        noCalcNote = "Коэффициенты загружены, но для прогноза не хватает независимой формы или рейтинга";
+      }
     }
     // Чисто котировочной «предварительной» оценки больше нет: без независимых
     // данных (статистика/рейтинги) прогноза не показываем вообще.
@@ -2434,6 +2463,7 @@ function view(e: EvFull, full = false): Ev {
   return {
     ...rest,
     ...(noCalc ? { noCalc: true } : {}),
+    ...(noCalcNote ? { noCalcNote } : {}),
     line: rest.line ?? (b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
     rest: restObj,
     pred: predView && !full ? slim(predView) : predView,

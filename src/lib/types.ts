@@ -175,6 +175,8 @@ export interface Ev {
   pred?: PredView | null;
   /** Данные дотянуты, но прогноза построить нельзя (нет формы, рейтингов и линии) */
   noCalc?: boolean;
+  /** Explanation when no prediction can be calculated despite available odds. */
+  noCalcNote?: string;
   source: string;
   fallbackNote?: string;
 }
