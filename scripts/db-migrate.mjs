@@ -1028,6 +1028,105 @@ export async function sync({ srcRaw, dstRaw, log = console.log, applicationName 
  * Источник эту правку не затрёт (состояние не откатывается назад), а настоящий результат
  * от источника — наоборот, вернёт матч и рассчитает его. Нужен --archive=k1,k2,...
  */
+/**
+ * Чистка коэффициентов ниже 1.20 в сохранённых прогнозах.
+ *
+ * В рекомендациях модели (pick.recs) рынки с кф ниже 1.20 убираем; главный прогноз
+ * с кф ниже 1.20 заменяем на самый вероятный из оставшихся рынков с кф от 1.20
+ * (для «Магнитка — Динамо СПб» это «Х2 · Динамо СПб не проиграет»). Подходящей замены
+ * нет — прогноз не трогаем, о нём пишем в отчёт.
+ *
+ * Изменения сразу подхватывает работающее приложение: у затронутых событий
+ * обновляется updated_at, и через ~25 секунд pullChanges() применяет новые строки.
+ */
+export async function fixLowCoef(dstRaw, { apply = false, applicationName = "prognoz-migrate-coef" } = {}) {
+  const u = parseUrl(dstRaw);
+  if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("чистить можно только целевую базу (Aiven), это похоже на Supabase");
+  const db = clientFor(dstRaw, applicationName);
+  db.on("error", () => {});
+  const MIN = 1.2;
+  const shown = (o, f) => o ?? f ?? null;
+  const ok = (o, f) => {
+    const c = shown(o, f);
+    return c != null && c >= MIN;
+  };
+  const out = [];
+  try {
+    await db.connect();
+    const { rows } = await db.query(
+      "select event_key, home, away, pick from public.predictions where status = 'pending' and commence > now() - interval '6 hours' order by commence",
+    );
+    for (const r of rows) {
+      const pick = r.pick && typeof r.pick === "object" ? r.pick : null;
+      if (!pick) continue;
+      const recsAll = Array.isArray(pick.recs) ? pick.recs : [];
+      const recs = recsAll.filter((x) => ok(x?.odds, x?.fair));
+      const mainOk = ok(pick.odds, pick.fair);
+      const droppedRecs = recsAll.length - recs.length;
+      if (!mainOk && !recs.length) {
+        out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "оставлен как есть", why: `главный «${pick.label}» с кф ${shown(pick.odds, pick.fair)} ниже 1.20, замены с кф от 1.20 нет` });
+        continue;
+      }
+      if (mainOk && !droppedRecs) continue;
+
+      let next = { ...pick, recs };
+      let action = droppedRecs ? `убрано рынков из рекомендаций: ${droppedRecs}` : "без изменений";
+      if (!mainOk) {
+        const best = [...recs].sort((a, b) => (b?.p ?? 0) - (a?.p ?? 0))[0];
+        const rest = recs.filter((x) => x !== best);
+        const factors = (Array.isArray(pick.factors) ? pick.factors : []).filter((f) => !/кф/i.test(String(f)));
+        next = {
+          ...next,
+          market: best.market,
+          sel: best.sel,
+          label: best.label,
+          line: best.line ?? null,
+          unit: best.unit ?? null,
+          p: best.p,
+          noVigP: best.noVigP ?? null,
+          odds: best.odds ?? null,
+          book: best.book ?? null,
+          fair: best.fair,
+          edge: best.edge ?? null,
+          ev: best.ev ?? null,
+          published: Boolean(best.safe),
+          lowConf: false,
+          fixedAt: Date.now(),
+          recs: rest,
+          factors: [best.odds ? `${best.book}: кф ${Number(best.odds).toFixed(2)}` : `Модельный кф ${Number(best.fair).toFixed(2)}`, ...factors],
+          why: `Главный прогноз заменён: у прежнего «${pick.label}» кф ${shown(pick.odds, pick.fair)} ниже 1.20`,
+        };
+        action = `главный прогноз «${pick.label}» (кф ${shown(pick.odds, pick.fair)}) заменён на «${best.label}» (${Math.round((best.p ?? 0) * 100)}%, кф ${Number(shown(best.odds, best.fair)).toFixed(2)})`;
+      }
+      out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action, before: pick.label, after: next.label, newPick: next });
+    }
+    if (apply) {
+      await db.query("begin");
+      try {
+        for (const c of out) {
+          if (!c.newPick) continue;
+          await db.query("update public.predictions set pick = $2::jsonb, market = $3, probability = $4, odds = $5 where event_key = $1 and status = 'pending'", [
+            c.key,
+            JSON.stringify(c.newPick),
+            c.newPick.market ?? null,
+            c.newPick.p ?? null,
+            c.newPick.odds ?? null,
+          ]);
+          // updated_at события — сигнал работающему приложению подтянуть новый прогноз
+          await db.query("update public.events_cache set updated_at = now() where key = $1", [c.key]);
+        }
+        await db.query("commit");
+      } catch (e) {
+        await db.query("rollback").catch(() => {});
+        throw new Error(`чистка не удалась, ничего не изменено: ${e.message}`);
+      }
+    }
+    return { checked: rows.length, found: out, applied: apply };
+  } finally {
+    await db.end().catch(() => {});
+  }
+}
+
 export async function archiveEvents(dstRaw, keys, applicationName = "prognoz-migrate-archive") {
   const u = parseUrl(dstRaw);
   if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("архивировать можно только целевую базу (Aiven), это похоже на Supabase");
@@ -1156,6 +1255,23 @@ async function main() {
       code = 0;
     } catch (e) {
       say(`Архивирование НЕ выполнено: ${maskSecrets(describeError(e))}`, true, "Архив матчей");
+      code = 1;
+    }
+    process.exit(code);
+  }
+  // --coef: чистка коэффициентов ниже 1.20 в сохранённых прогнозах (--coef-apply применить)
+  const coefArg = process.argv.find((a) => a.startsWith("--coef"));
+  if (coefArg) {
+    const apply = process.argv.includes("--coef-apply");
+    let code = 1;
+    try {
+      const r = await fixLowCoef(dstRaw, { apply });
+      say(`Проверено ожидающих прогнозов: ${r.checked}. Затронуто: ${r.found.length}.`, true, "Коэффициенты 1.20");
+      for (const c of r.found) say(`${c.key} | ${c.match}: ${c.action}${c.why ? ` — ${c.why}` : ""}`, true, "Коэффициенты 1.20");
+      say(apply ? "Готово: изменения записаны, приложение подхватит их в течение минуты." : "Это была проверка без записи. Для записи нужен --coef-apply.", true, "Коэффициенты 1.20");
+      code = 0;
+    } catch (e) {
+      say(`Чистка НЕ выполнена: ${maskSecrets(describeError(e))}`, true, "Коэффициенты 1.20");
       code = 1;
     }
     process.exit(code);
