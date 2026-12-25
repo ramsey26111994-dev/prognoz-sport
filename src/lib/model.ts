@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 14,
+  rulesRev: 15,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -870,6 +870,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     return hp != null && ap != null && Math.abs(hp - ap) >= 0.08 ? (hp > ap ? "h" : "a") : null;
   })();
 
+  // Временная защита хоккея: после серии промахов на ТМ не выдаём такие
+  // рынки как уверенный главный прогноз. Правило действует только до старта;
+  // завершённые матчи и их исторические расчеты не перезаписываются.
+  const futureHockey = ev.cat === "hockey" && ev.state === "pre" && ev.ts > Date.now();
+  const hockeyFavorite: "h" | "a" | null = futureHockey ? favBlend : null;
+  const hockeySide = (c: Pick): "h" | "a" | null => {
+    if (c.market === "ml" || c.market === "hcp") return c.sel === "1" ? "h" : c.sel === "2" ? "a" : null;
+    if (c.market === "dc") return c.sel === "1X" ? "h" : c.sel === "X2" ? "a" : null;
+    return null;
+  };
+
   const bestQuote = <T extends { book: string }>(all: T[], getV: (x: T) => number, getOpen?: (x: T) => number | null | undefined) => {
     if (!all.length) return { odds: null, open: null, book: null };
     // Контора, у которой коэффициент намного выше остальных, просто не обновила линию: выгоды там нет
@@ -991,6 +1002,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
   }
 
+  // Временный хоккейный режим: ТМ не попадают ни в главный прогноз, ни в
+  // fallback/lowConf, ни в рекомендации. Это не меняет ретро-расчёты.
+  if (futureHockey) cands = cands.filter((c) => c.market !== "total" || c.sel !== "under");
   // Фильтруем кандидатов до всех способов выбора: главный прогноз, fallback,
   // lowConf и блок recs не могут обойти рейтинговое ограничение. Нейтральные
   // тоталы остаются доступными, поскольку они не являются прогнозом на аутсайдера.
@@ -1076,9 +1090,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Если у рейтингового фаворита есть допустимая котировка, сначала выбираем
   // её, а не нейтральный тотал с формально высокой вероятностью.
   const favoriteFirst = (list: Pick[]) => {
-    if (!rankGuard) return list;
-    const favorite = list.filter((c) => tennisPickSide(c.market, c.sel) === rankGuard.favorite);
-    return favorite.length ? favorite : list;
+    if (rankGuard) {
+      const favorite = list.filter((c) => tennisPickSide(c.market, c.sel) === rankGuard.favorite);
+      return favorite.length ? favorite : list;
+    }
+    // Для хоккея при явном фаворите не подменяем его исход нейтральным
+    // тоталом или аутсайдером: если допустимой котировки фаворита нет,
+    // безопаснее не показывать главный прогноз вообще.
+    if (futureHockey && hockeyFavorite) return list.filter((c) => hockeySide(c) === hockeyFavorite);
+    return list;
   };
   const pool = favoriteFirst(
     mainCands.filter(
@@ -1106,7 +1126,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
-  const sortedForRecs = [...cands]
+  const recCands = futureHockey && hockeyFavorite ? cands.filter((c) => hockeySide(c) === hockeyFavorite) : cands;
+  const sortedForRecs = [...recCands]
     .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
     .sort((a, b) => {
       if (rankGuard) {
@@ -1244,6 +1265,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       name: "Защита рейтинга",
       value: `${underdogName}: разрыв ${rankGuard.rankGap}, текущая серия ${rankGuard.underdogStreak} побед`,
       impact: "Прогнозы на аутсайдера исключены из будущих главных прогнозов, fallback и recs",
+    });
+  }
+
+  if (futureHockey) {
+    best.factors.push("Хоккей · временная защита от ТМ");
+    details.push({
+      name: "Хоккей: осторожный отбор",
+      value: hockeyFavorite
+        ? `Приоритет фавориту: ${hockeyFavorite === "h" ? ev.home : ev.away}`
+        : "Фаворит по смешанной аналитике не определён",
+      impact: "ТМ исключены из главного прогноза, fallback и recs до стабилизации аналитики",
     });
   }
 

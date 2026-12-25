@@ -2454,6 +2454,7 @@ function pickSensational(events: Ev[], now: number): Ev | null {
     (e) =>
       e.kind === "sport" &&
       e.state === "pre" &&
+      !(e.cat === "hockey" && e.pred?.market === "total" && e.pred.sel === "under") &&
       dayOf(e, now) === "today" &&
       e.pred?.status === "pending" &&
       !e.pred.retro &&
