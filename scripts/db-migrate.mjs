@@ -899,6 +899,13 @@ export async function counts(raw, applicationName = "prognoz-migrate-counts") {
     } catch {
       // последовательностей нет или нет прав на них
     }
+    try {
+      out.connections = (await db.query(
+        "select count(*)::int as total, count(*) filter (where state = 'idle')::int as idle, count(*) filter (where state = 'active')::int as active, coalesce(max(current_setting('max_connections')::int), 0) as max_conn, coalesce((select string_agg(distinct coalesce(nullif(application_name, ''), 'без имени') || ':' || coalesce(state, '?'), ', '), '—') as who from pg_stat_activity where datname = current_database()) as who",
+      )).rows[0];
+    } catch {
+      // нет прав на pg_stat_activity
+    }
     return out;
   } finally {
     await db.end().catch(() => {});
@@ -1127,6 +1134,7 @@ async function main() {
           true,
           "Что в базе сейчас",
         );
+        if (c.connections) say(`${name}: соединений сейчас ${c.connections.total} из ${c.connections.max_conn} (активных ${c.connections.active}, свободных ${c.connections.idle}) — ${c.connections.who}`, true, "Что в базе сейчас");
       } catch (e) {
         bad++;
         say(`${name}: посчитать не удалось (${maskSecrets(describeError(e))})`, true, "Что в базе сейчас");
