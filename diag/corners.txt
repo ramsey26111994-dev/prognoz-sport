@@ -1,2 +1,2 @@
-Проверка 5DollarFootballAPI: 2026-12-25T07:48:39.799Z
+Проверка 5DollarFootballAPI: 2026-12-25T07:56:26.402Z
 ключ задан: НЕТ — добавьте секрет FOOTBALL_API_KEY в GitHub и переменную в Vercel
