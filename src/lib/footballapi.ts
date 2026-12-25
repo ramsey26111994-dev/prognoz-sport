@@ -43,7 +43,7 @@ const sameTeam = (a: string | null | undefined, b: string | null | undefined) =>
 export interface ApiFixture {
   id: number;
   league?: { id?: number; name?: string };
-  teams?: { home?: { name?: string }; away?: { name?: string } };
+  teams?: { home?: { id?: number; name?: string }; away?: { id?: number; name?: string } };
   kickoff_utc?: string;
   kickoff_ts?: number;
   status?: string;
@@ -172,12 +172,14 @@ export interface CornersOddsResult {
   lines: CornersLine[];
   source: SourceTag | null;
   note: string;
+  /** Сырой ответ источника: из него разбираются и карточки, и «обе забьют» */
+  raw: any;
 }
 
 /** Линии букмекера на угловые для матча: тотал, фора и тотал первого тайма. */
 export async function fetchCornersOdds(ev: EvFull): Promise<CornersOddsResult> {
   const noKey = "рынок угловых недоступен: не задан ключ FOOTBALL_API_KEY";
-  if (!hasFootballApi()) return { fixtureId: null, leagueId: null, lines: [], source: null, note: noKey };
+  if (!hasFootballApi()) return { fixtureId: null, leagueId: null, lines: [], source: null, note: noKey, raw: null };
   const fx = await findFixture(ev).catch(() => null);
   if (!fx) {
     return {
@@ -186,6 +188,7 @@ export async function fetchCornersOdds(ev: EvFull): Promise<CornersOddsResult> {
       lines: [],
       source: { name: "5DollarFootballAPI", status: "no_data", note: "матч не найден" },
       note: "рынок угловых недоступен: матча нет в источнике (бесплатный тариф покрывает топ-5 лиг)",
+      raw: null,
     };
   }
   const resp = await persisted(`fdfa-odds:${fx.id}`, 3 * HOUR, () =>
@@ -198,6 +201,7 @@ export async function fetchCornersOdds(ev: EvFull): Promise<CornersOddsResult> {
       lines: [],
       source: { name: "5DollarFootballAPI", status: "no_data", note: "котировки не получены" },
       note: "рынок угловых недоступен: источник не ответил",
+      raw: null,
     };
   }
   const { lines, book } = parseCornersOdds(resp);
@@ -211,6 +215,7 @@ export async function fetchCornersOdds(ev: EvFull): Promise<CornersOddsResult> {
       note: lines.length ? `линий на угловые: ${lines.length}` : "линий на угловые нет",
     },
     note: lines.length ? `линии на угловые: ${lines.length}` : "рынок угловых недоступен: букмекер не дал линию на угловые",
+    raw: resp,
   };
 }
 
@@ -249,4 +254,220 @@ export async function cornerTable(leagueId: number): Promise<CornerTableRow[]> {
 /** Строка таблицы угловых нашей команды. */
 export function findCornerRow(table: CornerTableRow[], team: string, alt?: string | null): CornerTableRow | null {
   return table.find((r) => sameTeam(r.team, team) || (alt ? sameTeam(r.team, alt) : false)) ?? null;
+}
+
+// ---------- форма команд, личные встречи и статистика матчей ----------
+
+/** Матч источника в том виде, в каком он нужен приложению: со счётом, угловыми и карточками. */
+export interface ApiMatch {
+  id: number;
+  ts: number;
+  league: string;
+  homeId: number | null;
+  awayId: number | null;
+  homeName: string;
+  awayName: string;
+  hs: number;
+  as: number;
+  /** Угловые и карточки этого матча: по ним считаем нашу модель угловых и карточек */
+  corners: { h: number; a: number } | null;
+  cards: { h: number; a: number } | null;
+}
+
+const toMatch = (f: any): ApiMatch | null => {
+  const hs = f?.goals?.home;
+  const as = f?.goals?.away;
+  const ts = Number(f?.kickoff_ts ?? 0) * 1000;
+  if (hs == null || as == null || !ts) return null;
+  const ch = f?.corners?.home;
+  const ca = f?.corners?.away;
+  const yh = f?.cards?.home?.yellow;
+  const ya = f?.cards?.away?.yellow;
+  const rh = f?.cards?.home?.red ?? 0;
+  const ra = f?.cards?.away?.red ?? 0;
+  return {
+    id: Number(f.id),
+    ts,
+    league: String(f?.league?.name ?? ""),
+    homeId: f?.teams?.home?.id == null ? null : Number(f.teams.home.id),
+    awayId: f?.teams?.away?.id == null ? null : Number(f.teams.away.id),
+    homeName: String(f?.teams?.home?.name ?? ""),
+    awayName: String(f?.teams?.away?.name ?? ""),
+    hs: Number(hs),
+    as: Number(as),
+    corners: ch == null || ca == null ? null : { h: Number(ch), a: Number(ca) },
+    cards: yh == null || ya == null ? null : { h: Number(yh) + Number(rh), a: Number(ya) + Number(ra) },
+  };
+};
+
+/** Сыгранные матчи команды: до 40 последних, со счётом, угловыми и карточками. */
+export async function teamMatches(teamId: number): Promise<ApiMatch[]> {
+  if (!hasFootballApi() || !teamId) return [];
+  return persisted(`fdfa-team:${teamId}`, 12 * HOUR, async () => {
+    const d = await getJson<any>(`${API}/teams/${teamId}/fixtures?status=finished&per_page=40&lang=ru`, {
+      headers: headers(),
+      retries: 0,
+      timeout: 12_000,
+    });
+    return ((d?.data ?? []) as any[]).map(toMatch).filter((m): m is ApiMatch => Boolean(m));
+  }).catch(() => [] as ApiMatch[]);
+}
+
+/** Матч → запись «Game» в формате приложения (форма команд и личные встречи). */
+const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./types").Game => {
+  const home = ourId != null ? m.homeId === ourId : sameTeam(m.homeName, ourName);
+  const [gf, ga] = home ? [m.hs, m.as] : [m.as, m.hs];
+  return {
+    id: `fdfa-${m.id}`,
+    ts: m.ts,
+    opp: home ? m.awayName : m.homeName,
+    oppLogo: null,
+    home,
+    gf,
+    ga,
+    r: gf > ga ? "W" : gf < ga ? "L" : "D",
+    league: m.league,
+  };
+};
+
+export interface FormAndH2H {
+  home: import("./types").Game[];
+  away: import("./types").Game[];
+  h2h: import("./types").Game[];
+  /** Матчи обеих команд с угловыми и карточками — для нашей модели угловых и карточек */
+  homeMatches: ApiMatch[];
+  awayMatches: ApiMatch[];
+  found: boolean;
+}
+
+/**
+ * Форма обеих команд и их личные встречи из этого источника.
+ *
+ * Отдельного эндпоинта «личные встречи» у источника нет, но матчи команды содержат всех
+ * соперников сразу: личные встречи — это те матчи хозяев, где соперником были гости.
+ * Заодно отсюда берём угловые и карточки каждого матча.
+ */
+export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
+  const empty: FormAndH2H = { home: [], away: [], h2h: [], homeMatches: [], awayMatches: [], found: false };
+  if (!hasFootballApi() || ev.cat !== "football" || !ev.ts) return empty;
+  const fx = await findFixture(ev).catch(() => null);
+  if (!fx?.teams?.home?.id || !fx?.teams?.away?.id) return empty;
+  const [hid, aid] = [Number(fx.teams.home.id), Number(fx.teams.away.id)];
+  const [hm, am] = await Promise.all([teamMatches(hid), teamMatches(aid)]);
+  const past = (m: ApiMatch) => m.ts < ev.ts - 3_600_000;
+  const homeMatches = hm.filter(past);
+  const awayMatches = am.filter(past);
+  // Личные встречи: матчи хозяев, где соперником выступали гости (в любом поле)
+  const h2h = homeMatches
+    .filter((m) => m.homeId === aid || m.awayId === aid)
+    .map((m) => toGame(m, hid, ev.home))
+    .slice(0, 20);
+  return {
+    home: homeMatches.map((m) => toGame(m, hid, ev.home)).slice(0, 10),
+    away: awayMatches.map((m) => toGame(m, aid, ev.away)).slice(0, 10),
+    h2h,
+    homeMatches,
+    awayMatches,
+    found: homeMatches.length + awayMatches.length > 0,
+  };
+}
+
+// ---------- карточки, «обе забьют» и всё остальное, что отдаёт букмекер ----------
+
+/** Все рынки, которые букмекер отдаёт по матчу: один запрос — двенадцать рынков. */
+export interface BookOdds {
+  book: string | null;
+  /** Обе забьют: цены «да» и «нет» (и открытие — для CLV) */
+  btts: { yes: number; no: number; openYes: number | null; openNo: number | null } | null;
+  lines: import("./types").SpecialLine[];
+  /** Карточки: тотал и фора */
+  cardLine: { line: number; over: number; under: number } | null;
+}
+
+/**
+ * Разбирает ответ /v1/fixtures/{id}/odds целиком: угловые, карточки и «обе забьют».
+ * Угловые разбирает parseCornersOdds, здесь добавляются карточки и ОЗ.
+ */
+export function parseBookOdds(resp: any): BookOdds {
+  const corners = parseCornersOdds(resp);
+  const out: BookOdds = { book: corners.book, btts: null, lines: [...corners.lines], cardLine: null };
+  for (const b of resp?.data?.bookmakers ?? []) {
+    const o = b?.odds ?? {};
+    const name = b?.name ?? b?.slug ?? null;
+    const stage = (m: any) => m?.closing ?? m?.opening ?? m?.inplay ?? null;
+
+    // Обе забьют: «да» и «нет»
+    const bt = o.btts;
+    const btc = stage(bt);
+    const yes = num(btc?.yes);
+    const no = num(btc?.no);
+    if (yes && no) {
+      out.book ??= name;
+      out.btts = { yes, no, openYes: num(bt?.opening?.yes), openNo: num(bt?.opening?.no) };
+      const [py, pn] = noVigOdds(yes, no);
+      out.lines.push(
+        { kind: "total", label: "Обе забьют", sel: "yes", line: 0, p: null, noVigP: r4(py), odds: yes, book: name, edge: null, ev: null, n: 0 },
+        { kind: "total", label: "Обе забьют", sel: "no", line: 0, p: null, noVigP: r4(pn), odds: no, book: name, edge: null, ev: null, n: 0 },
+      );
+    }
+
+    // Тотал карточек: «больше/меньше N карточек»
+    const cl = stage(o.card_line);
+    const clLine = num(cl?.line);
+    const [co, cu] = [num(cl?.over), num(cl?.under)];
+    if (clLine && co && cu) {
+      out.book ??= name;
+      out.cardLine = { line: clLine, over: co, under: cu };
+      const [po, pu] = noVigOdds(co, cu);
+      out.lines.push(
+        { kind: "total", label: "Тотал карточек", sel: "over", line: clLine, p: null, noVigP: r4(po), odds: co, book: name, edge: null, ev: null, n: 0 },
+        { kind: "total", label: "Тотал карточек", sel: "under", line: clLine, p: null, noVigP: r4(pu), odds: cu, book: name, edge: null, ev: null, n: 0 },
+      );
+    }
+
+    // Фора карточек (азиатская)
+    const ca = stage(o.card_asian);
+    const caLine = ca?.line == null ? null : Number(ca.line);
+    const [chh, caa] = [num(ca?.home), num(ca?.away)];
+    if (caLine != null && isFinite(caLine) && chh && caa) {
+      out.book ??= name;
+      const [ph, pa] = noVigOdds(chh, caa);
+      out.lines.push(
+        { kind: "handicap", label: "Фора карточек", sel: "1", line: caLine, p: null, noVigP: r4(ph), odds: chh, book: name, edge: null, ev: null, n: 0 },
+        { kind: "handicap", label: "Фора карточек", sel: "2", line: -caLine, p: null, noVigP: r4(pa), odds: caa, book: name, edge: null, ev: null, n: 0 },
+      );
+    }
+  }
+  return out;
+}
+
+export interface CardTableRow {
+  team: string;
+  played: number;
+  forAvg: number;
+  againstAvg: number;
+}
+
+/** Таблица карточек по лиге: сколько карточек команда получает и сколько получают соперники. */
+export async function cardTable(leagueId: number): Promise<CardTableRow[]> {
+  if (!hasFootballApi() || !leagueId) return [];
+  return persisted(`fdfa-cardtable:${leagueId}`, 24 * HOUR, async () => {
+    const d = await getJson<any>(`${API}/standings?league=${leagueId}&type=card&lang=ru`, { headers: headers(), retries: 0, timeout: 12_000 });
+    const rows = (d?.data?.table ?? []) as any[];
+    return rows
+      .map((r) => ({ team: String(r?.team?.name ?? ""), played: Number(r?.played ?? 0), forAvg: Number(r?.average_for ?? 0), againstAvg: Number(r?.average_against ?? 0) }))
+      .filter((r) => r.team && r.forAvg > 0);
+  }).catch(() => [] as CardTableRow[]);
+}
+
+/** Все рынки букмекера по матчу одним запросом: угловые, карточки и «обе забьют». */
+export async function fetchBookOdds(ev: EvFull): Promise<BookOdds | null> {
+  if (!hasFootballApi() || ev.cat !== "football" || !ev.ts) return null;
+  const fx = await findFixture(ev).catch(() => null);
+  if (!fx) return null;
+  const resp = await persisted(`fdfa-odds:${fx.id}`, 3 * HOUR, () =>
+    getJson<any>(`${API}/fixtures/${fx.id}/odds`, { headers: headers(), retries: 0, timeout: 12_000 }),
+  ).catch(() => null);
+  if (!resp) return null;
+  return parseBookOdds(resp);
 }

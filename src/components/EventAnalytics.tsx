@@ -908,51 +908,64 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           )}
         </Block>
 
-        {/* 3а. УГЛОВЫЕ: линии букмекеров и наша оценка по статистике угловых */}
-        {ev.cat === "football" && d?.corners && (
-          <Block sub="Специальные рынки" title="Угловые: тоталы, форы, индивидуальные" source={d.corners.source ?? undefined} hint={d.corners.lines.length ? `${d.corners.lines.length} линий` : undefined}>
-            {d.corners.lines.length > 0 ? (
-              <>
-                <div className="space-y-1.5">
-                  {d.corners.lines.slice(0, 8).map((l) => (
-                    <div key={`${l.kind}-${l.sel}-${l.line}`} className="flex items-center gap-2 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[12px]">
-                      <div className="min-w-0 flex-1">
-                        <div className="break-words font-bold leading-snug text-fg">
-                          {l.label} · {l.sel === "over" ? "больше" : l.sel === "under" ? "меньше" : l.sel === "1" ? "хозяева" : l.sel === "2" ? "гости" : l.sel} {Math.abs(l.line)}
-                        </div>
-                        <div className="tnum text-[10.5px] text-mut">
-                          {l.odds != null ? `${l.book ?? "букмекер"}: кф ${l.odds.toFixed(2)}` : `кф модели ${l.p != null ? (1 / l.p).toFixed(2) : "—"}`}
-                          {l.noVigP != null ? ` · без маржи ${pct(l.noVigP)}` : ""}
-                          {l.n ? ` · оценка по ${l.n} матч.` : ""}
-                        </div>
+        {/* 3а. СПЕЦИАЛЬНЫЕ РЫНКИ: угловые, карточки, фолы, обе забьют */}
+        {ev.cat === "football" && d?.corners && (d.corners.lines.length > 0 || d.corners.missing.length > 0) && (
+          <Block
+            sub="Специальные рынки"
+            title="Угловые, карточки, фолы, обе забьют"
+            source={d.corners.source ?? undefined}
+            hint={d.corners.lines.length ? `${d.corners.lines.length} линий` : undefined}
+          >
+            {d.corners.lines.length > 0 && (
+              <div className="space-y-1.5">
+                {d.corners.lines.slice(0, 14).map((l) => (
+                  <div key={`${l.kind}-${l.label}-${l.sel}-${l.line}`} className="flex items-center gap-2 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[12px]">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words font-bold leading-snug text-fg">
+                        {l.label}
+                        {l.label === "Обе забьют"
+                          ? l.sel === "yes"
+                            ? " · да"
+                            : " · нет"
+                          : ` · ${l.sel === "over" ? "больше" : l.sel === "under" ? "меньше" : l.sel === "1" ? "хозяева" : l.sel === "2" ? "гости" : l.sel} ${Math.abs(l.line)}`}
                       </div>
-                      <div className="shrink-0 text-right">
-                        <div className="tnum text-[15px] font-extrabold leading-none text-fg">{l.p != null ? pct(l.p) : "—"}</div>
-                        <div className="text-[10px] text-mut">наша оценка</div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className={`tnum text-[12px] font-bold leading-none ${(l.edge ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
-                          {l.edge != null ? `${l.edge >= 0 ? "+" : ""}${(l.edge * 100).toFixed(1)}%` : "—"}
-                        </div>
-                        <div className="text-[10px] text-mut">{l.edge != null ? "edge" : "нет линии"}</div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className={`tnum text-[12px] font-bold leading-none ${(l.ev ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
-                          {l.ev != null ? `${l.ev >= 0 ? "+" : ""}${(l.ev * 100).toFixed(1)}%` : "—"}
-                        </div>
-                        <div className="text-[10px] text-mut">EV</div>
+                      <div className="tnum text-[10.5px] text-mut">
+                        {l.odds != null ? `${l.book ?? "букмекер"}: кф ${l.odds.toFixed(2)}` : `кф модели ${l.p != null ? (1 / l.p).toFixed(2) : "—"}`}
+                        {l.noVigP != null ? ` · без маржи ${pct(l.noVigP)}` : ""}
+                        {l.n ? ` · по ${l.n} матч.` : ""}
                       </div>
                     </div>
-                  ))}
-                </div>
-                <div className="mt-2 text-[10.5px] text-mut2">
-                  {d.corners.avg.n ? `В среднем по ${d.corners.avg.n} матч.: ${ev.home} — ${d.corners.avg.home ?? "—"} угловых, ${ev.away} — ${d.corners.avg.away ?? "—"}. ` : ""}
-                  {d.corners.note}
-                </div>
-              </>
-            ) : (
-              <NoDataBox title="рынок угловых недоступен" note={d.corners.note} />
+                    <div className="shrink-0 text-right">
+                      <div className="tnum text-[15px] font-extrabold leading-none text-fg">{l.p != null ? pct(l.p) : "—"}</div>
+                      <div className="text-[10px] text-mut">наша оценка</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`tnum text-[12px] font-bold leading-none ${(l.edge ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
+                        {l.edge != null ? `${l.edge >= 0 ? "+" : ""}${(l.edge * 100).toFixed(1)}%` : "—"}
+                      </div>
+                      <div className="text-[10px] text-mut">{l.edge != null ? "edge" : "нет линии"}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`tnum text-[12px] font-bold leading-none ${(l.ev ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
+                        {l.ev != null ? `${l.ev >= 0 ? "+" : ""}${(l.ev * 100).toFixed(1)}%` : "—"}
+                      </div>
+                      <div className="text-[10px] text-mut">EV</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
+            {/* По каждому рынку без линии пишем прямо, какой именно недоступен */}
+            {d.corners.missing.map((m) => (
+              <div key={m} className="mt-1.5 rounded-xl bg-panel2 px-2.5 py-2 text-[12px] text-mut">
+                {m}
+              </div>
+            ))}
+            <div className="mt-2 text-[10.5px] text-mut2">
+              {d.corners.avg.n ? `Угловые в среднем по ${d.corners.avg.n} матч.: ${ev.home} — ${d.corners.avg.home ?? "—"}, ${ev.away} — ${d.corners.avg.away ?? "—"}. ` : ""}
+              {d.corners.cards.n ? `Карточки: ${ev.home} — ${d.corners.cards.home ?? "—"}, ${ev.away} — ${d.corners.cards.away ?? "—"}. ` : ""}
+              {d.corners.note}
+            </div>
           </Block>
         )}
 

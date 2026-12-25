@@ -66,10 +66,37 @@ if (key) {
     } catch (e) {
       out.push(`  котировки не получены: ${String(e).slice(0, 140)}`);
     }
+    // Форма команд и личные встречи: матчи каждой команды, среди них — общие
+    try {
+      const [hid, aid] = [f.teams?.home?.id, f.teams?.away?.id];
+      if (hid && aid) {
+        const [hm, am] = await Promise.all([
+          fetch(`${API}/teams/${hid}/fixtures?status=finished&per_page=40&lang=ru`, { headers: H }).then((x) => x.json()),
+          fetch(`${API}/teams/${aid}/fixtures?status=finished&per_page=40&lang=ru`, { headers: H }).then((x) => x.json()),
+        ]);
+        const [hl, al] = [hm?.data ?? [], am?.data ?? []];
+        const h2h = hl.filter((m) => m.teams?.home?.id === aid || m.teams?.away?.id === aid);
+        out.push(`  форма: ${f.teams?.home?.name} — ${hl.length} матчей, ${f.teams?.away?.name} — ${al.length} матчей; личных встреч найдено ${h2h.length}`);
+        for (const m of h2h.slice(0, 6))
+          out.push(`    ЛИЧНАЯ ${m.kickoff_utc?.slice(0, 10)} | ${m.teams?.home?.name} ${m.goals?.home}:${m.goals?.away} ${m.teams?.away?.name} | ${m.league?.name} | угловые ${m.corners?.home ?? "-"}:${m.corners?.away ?? "-"} | карточки ${m.cards?.home?.yellow ?? "-"}:${m.cards?.away?.yellow ?? "-"}`);
+        for (const [name, list2] of [[f.teams?.home?.name, hl], [f.teams?.away?.name, al]]) {
+          out.push(`    последние матчи ${name}:`);
+          for (const m of list2.slice(0, 5))
+            out.push(`      ${m.kickoff_utc?.slice(0, 10)} | ${m.teams?.home?.name} ${m.goals?.home}:${m.goals?.away} ${m.teams?.away?.name} | угловые ${m.corners?.home ?? "-"}:${m.corners?.away ?? "-"} | карточки ${m.cards?.home?.yellow ?? "-"}:${m.cards?.away?.yellow ?? "-"}`);
+        }
+      } else out.push("  у матча нет id команд — форму и личные встречи не получить");
+    } catch (e) {
+      out.push(`  форма и личные встречи не получены: ${String(e).slice(0, 140)}`);
+    }
     try {
       const s = await fetch(`${API}/standings?league=${f.league?.id}&type=corner&lang=ru`, { headers: H }).then((x) => x.json());
       const rows = s?.data?.table ?? [];
       out.push(`  таблица угловых лиги: строк ${rows.length}`);
+      const cs = await fetch(`${API}/standings?league=${f.league?.id}&type=card&lang=ru`, { headers: H }).then((x) => x.json());
+      const crows = cs?.data?.table ?? [];
+      out.push(`  таблица карточек лиги: строк ${crows.length}`);
+      for (const r of crows.filter((r) => same(r.team?.name, f.teams?.home?.name) || same(r.team?.name, f.teams?.away?.name)))
+        out.push(`    ${r.team?.name}: карточек получает ${r.average_for}, соперники ${r.average_against}`);
       for (const r of rows.filter((r) => same(r.team?.name, f.teams?.home?.name) || same(r.team?.name, f.teams?.away?.name)))
         out.push(`    ${r.team?.name}: играл ${r.played}, подаёт ${r.average_for}, допускает ${r.average_against} (1-й тайм ${r.first_half?.average_for}/${r.first_half?.average_against})`);
     } catch (e) {
