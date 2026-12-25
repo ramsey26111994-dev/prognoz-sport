@@ -75,6 +75,9 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
   const k = new Map(factors.map((f) => [f.key, f.k]));
   return events
     .filter(({ ev, pick, status }) => {
+      // Временная защита хоккея также распространяется на ноги новых
+      // экспрессов: старая pending-нога ТМ не должна обойти правило модели.
+      if (ev.cat === "hockey" && ev.state === "pre" && pick.market === "total" && pick.sel === "under") return false;
       const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
       return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor);
     })
