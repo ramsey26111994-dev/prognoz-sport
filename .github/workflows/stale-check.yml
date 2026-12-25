@@ -101,7 +101,7 @@ jobs:
           FIND: ${{ inputs.find }}
         run: |
           set +e
-          node scripts/probe-corners.mjs "$FIND" 8 > /tmp/corners.txt 2>&1
+          node scripts/probe-corners.mjs "$FIND" 4 > /tmp/corners.txt 2>&1
           code=$?
           set -e
           cat /tmp/corners.txt
