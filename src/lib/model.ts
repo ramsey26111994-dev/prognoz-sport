@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 13,
+  rulesRev: 14,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -290,6 +290,31 @@ function rates(games: Game[], mean: number) {
 
 const winRate = (g: Game[], prior = 2) =>
   (g.filter((x) => x.r === "W").length + 0.5 * g.filter((x) => x.r === "D").length + prior * 0.5) / (g.length + prior);
+
+type TennisSide = "h" | "a";
+type TennisRankGuard = {
+  favorite: TennisSide;
+  underdog: TennisSide;
+  rankGap: number;
+  underdogStreak: number;
+};
+
+/** Текущая серия побед: форма приходит от свежих матчей к более старым. */
+const currentWinStreak = (games: Game[]): number => {
+  let streak = 0;
+  for (const game of [...games].sort((a, b) => b.ts - a.ts)) {
+    if (game.r !== "W") break;
+    streak++;
+  }
+  return streak;
+};
+
+/** Сторона, на которую напрямую сделан исход; тоталы не привязаны к игроку. */
+const tennisPickSide = (market: Market, sel: string): TennisSide | null => {
+  if (market === "ml" || market === "hcp") return sel === "1" ? "h" : sel === "2" ? "a" : null;
+  if (market === "dc") return sel === "1X" ? "h" : sel === "X2" ? "a" : null;
+  return null;
+};
 
 /** H2H с затуханием по давности: последние 5 встреч (массив — от свежих к старым).
  *  Плоское среднее по 20 давало 0, когда баланс 10:10, хотя команда могла
@@ -653,6 +678,23 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   const homeG = e.home ?? [];
   const awayG = e.away ?? [];
+  // Защита рейтинга относится только к ещё не начавшимся прогнозам. Ретро-
+  // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
+  // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
+  const rankGuard: TennisRankGuard | null = ((): TennisRankGuard | null => {
+    if (ev.cat !== "tennis" || ev.state !== "pre" || ev.ts <= Date.now()) return null;
+    const ranks = e.tennisRanks;
+    if (ranks?.hRank == null || ranks.aRank == null) return null;
+    const rankGap = Math.abs(ranks.hRank - ranks.aRank);
+    if (rankGap <= 200) return null;
+    const homeIsFavorite = ranks.hRank < ranks.aRank;
+    const underdog: TennisSide = homeIsFavorite ? "a" : "h";
+    const underdogStreak = currentWinStreak(underdog === "h" ? homeG : awayG);
+    // Аутсайдер с разрывом больше 200 позиций требует хотя бы четырёх побед
+    // подряд. Без такой формы его исходы не должны попадать ни в один прогноз.
+    if (underdogStreak >= 4) return null;
+    return { favorite: homeIsFavorite ? "h" : "a", underdog, rankGap, underdogStreak };
+  })();
   const h2h = (e.h2h ?? []).slice(0, 20);
   // Теннис: статистика (форма + рейтинги) не должна быть декорацией — минимум
   // 12% веса, иначе прогноз повторяет только котировку (рейтинг 413 против 1079
@@ -691,7 +733,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       ? clamp(((imp.home.off + imp.home.def + imp.away.off + imp.away.def) * clamp((late * 100) / net, 0, 1)) / m.sigmaTotal, -0.7, 0.7) * 0.39
       : 0;
 
-  const cands: Pick[] = [];
+  let cands: Pick[] = [];
   const plattParams = st.platt[`${ev.cat}:${ev.kind}`] ?? st.platt[ev.cat];
   const guard = lw.sosGuard ?? 0.13;
 
@@ -819,7 +861,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const pOt = m ? m.h + m.d / 2 : null;
   // Фаворит по смешанной аналитике (линия без маржи + стат-модель), а не по
   // одной стат-матрице: счёт не должен показывать победу нефаворита при 90% на П1.
-  const favBlend: "h" | "a" | null = (() => {
+  // При сработавшей рейтинговой защите счёт тоже должен идти за рейтинговым
+  // фаворитом, а не показывать победу аутсайдера из-за его текущей формы.
+  const favBlend: "h" | "a" | null = rankGuard ? rankGuard.favorite : (() => {
     const p2 = two.length ? avg(two.slice(0, 2).map((b) => noVig(b.h, b.a)[0])) : null;
     const hp = p3 ? (1 - ws) * p3[0] + ws * (m?.h ?? p3[0]) : p2 != null ? (1 - ws) * p2 + ws * (m?.h ?? p2) : m?.h;
     const ap = p3 ? (1 - ws) * p3[2] + ws * (m?.a ?? p3[2]) : p2 != null ? (1 - ws) * (1 - p2) + ws * (m?.a ?? 1 - p2) : m?.a;
@@ -947,6 +991,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
   }
 
+  // Фильтруем кандидатов до всех способов выбора: главный прогноз, fallback,
+  // lowConf и блок recs не могут обойти рейтинговое ограничение. Нейтральные
+  // тоталы остаются доступными, поскольку они не являются прогнозом на аутсайдера.
+  if (rankGuard) cands = cands.filter((c) => tennisPickSide(c.market, c.sel) !== rankGuard.underdog);
   if (!cands.length) return null;
 
   // ТМ 2.5 сетов в теннисе (матч закончится в два сета) — слишком рискованно
@@ -968,8 +1016,11 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const [candPh, candPa] = [mlCandP("1"), mlCandP("2")];
   const blendHomeWinP =
     candPh != null && candPa != null && candPh + candPa > 0 ? candPh / (candPh + candPa) : m ? m.h + m.d / 2 : null;
-  const clearTennisFav: "1" | "2" | null =
-    ev.cat === "tennis" && blendHomeWinP != null && Math.abs(blendHomeWinP - 0.5) >= 0.2
+  const clearTennisFav: "1" | "2" | null = rankGuard
+    ? rankGuard.favorite === "h"
+      ? "1"
+      : "2"
+    : ev.cat === "tennis" && blendHomeWinP != null && Math.abs(blendHomeWinP - 0.5) >= 0.2
       ? blendHomeWinP > 0.5
         ? "1"
         : "2"
@@ -1022,18 +1073,28 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // тотал с меньшим шансом не должен бить более уверенный исход (П1/П2) только из-за
   // published-флага. Edge лишь подкручивает порядок при близких шансах.
   const rankScore = (c: Pick) => c.p + 0.25 * clamp(c.edge ?? -0.05, -0.05, 0.15);
-  const pool = mainCands.filter(
-    (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+  // Если у рейтингового фаворита есть допустимая котировка, сначала выбираем
+  // её, а не нейтральный тотал с формально высокой вероятностью.
+  const favoriteFirst = (list: Pick[]) => {
+    if (!rankGuard) return list;
+    const favorite = list.filter((c) => tennisPickSide(c.market, c.sel) === rankGuard.favorite);
+    return favorite.length ? favorite : list;
+  };
+  const pool = favoriteFirst(
+    mainCands.filter(
+      (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+    ),
   );
   // Fallback для слабых данных (товарищеские матчи, ITF/M15, юниоры): независимого
   // сигнала мало (1–2 игры, только рейтинги), но он есть — стат-модель построена
   // не на одной котировке. Показываем самый вероятный исход как display-only
   // (published=false: вне банка, статистики и экспрессов) с пометкой
   // «низкая уверенность». События без m (только котировка) сюда не попадают.
-  const fallback =
+  const fallback = favoriteFirst(
     !hasData && m
       ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
-      : [];
+      : [],
+  );
   // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
   // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
   if (!pool.length && !fallback.length) return null;
@@ -1047,7 +1108,14 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const usedKeys = new Set<string>();
   const sortedForRecs = [...cands]
     .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
-    .sort((a, b) => b.p - a.p);
+    .sort((a, b) => {
+      if (rankGuard) {
+        const aFavorite = tennisPickSide(a.market, a.sel) === rankGuard.favorite ? 1 : 0;
+        const bFavorite = tennisPickSide(b.market, b.sel) === rankGuard.favorite ? 1 : 0;
+        if (aFavorite !== bFavorite) return bFavorite - aFavorite;
+      }
+      return b.p - a.p;
+    });
   for (const c of sortedForRecs) {
     const mKey = `${c.market}:${c.sel}`;
     if (usedKeys.has(mKey)) continue;
@@ -1169,6 +1237,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     });
   }
 
+  if (rankGuard) {
+    const underdogName = rankGuard.underdog === "h" ? ev.home : ev.away;
+    best.factors.push(`Рейтинговый разрыв ${rankGuard.rankGap} · серия аутсайдера ${rankGuard.underdogStreak}/4`);
+    details.push({
+      name: "Защита рейтинга",
+      value: `${underdogName}: разрыв ${rankGuard.rankGap}, текущая серия ${rankGuard.underdogStreak} побед`,
+      impact: "Прогнозы на аутсайдера исключены из будущих главных прогнозов, fallback и recs",
+    });
+  }
+
   best.factorDetails = details;
 
   const mlOf = (sel: string) => cands.find((c) => c.market === "ml" && c.sel === sel)?.p;
@@ -1179,9 +1257,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const favPct = Math.round((ph != null && pa != null ? Math.max(ph, pa) : Math.max(pHomeWin, 1 - pHomeWin)) * 100);
   const withOt = ev.cat === "hockey" ? " с учётом овертайма" : "";
   const scTxt = best.score ? `, ожидаемый счёт ${best.score[0]}:${best.score[1]}` : "";
+  const verdictLeader = rankGuard
+    ? `${rankGuard.favorite === "h" ? ev.home : ev.away} — лидер по рейтингу`
+    : best.published
+      ? `${favName} — фаворит модели`
+      : `${favName} имеет игровой перевес`;
+  const verdictPct = rankGuard ? "" : ` (${favPct}%${withOt})`;
   best.verdict = best.published
-    ? `${favName} — фаворит модели (${favPct}%${withOt})${scTxt}. Главный рынок — «${best.label}» (${Math.round(best.p * 100)}%${best.edge != null ? `, edge +${(best.edge * 100).toFixed(1)}%` : ""}).`
-    : `${favName} имеет игровой перевес (${favPct}%${withOt})${scTxt}. Лучшая оценка среди рынков — «${best.label}» (${Math.round(best.p * 100)}%).`;
+    ? `${verdictLeader}${verdictPct}${scTxt}. Главный рынок — «${best.label}» (${Math.round(best.p * 100)}%${best.edge != null ? `, edge +${(best.edge * 100).toFixed(1)}%` : ""}).`
+    : `${verdictLeader}${verdictPct}${scTxt}. Лучшая оценка среди рынков — «${best.label}» (${Math.round(best.p * 100)}%).`;
 
   if (m?.mean) {
     const [H, A] = [homeG, awayG].map((g) => ({ gf: avg(g.map((x) => x.gf)), ga: avg(g.map((x) => x.ga)) }));
