@@ -1,4 +1,4 @@
-Проверка 5DollarFootballAPI: 2026-12-25T08:14:03.692Z
+Проверка 5DollarFootballAPI: 2026-12-25T08:23:30.749Z
 ключ задан: да (40 симв.)
 2026-12-25: HTTP 200 · матчей 0 · Only fixtures in leagues your plan covers are listed. Free covers the five big European leagues; Pro ($5/month) covers 130+ competitions — every top flight & second division. The full list is at /docs/league-coverage. See /pricing.
 2026-12-26: HTTP 200 · матчей 7 · Only fixtures in leagues your plan covers are listed. Free covers the five big European leagues; Pro ($5/month) covers 130+ competitions — every top flight & second division. The full list is at /docs/league-coverage. See /pricing.
@@ -17,7 +17,23 @@
     corner_line_half: {"opening":{"line":4.5,"over":2.075,"under":1.725},"closing":{"line":4.5,"over":2.075,"under":1.725},"inplay":null}
     btts: {"opening":{"yes":1.7,"no":2.05},"closing":{"yes":1.7,"no":2.05},"inplay":null}
     goal_line_fixed: [{"line":0.5,"opening":{"over":1.05,"under":11},"closing":{"over":1.05,"under":11},"inplay":null},{"line":1.5,"opening":{"over":1.286,"under":3.75},"closing":{"over":1.286,"under":3.75},"inplay":null},{"line":2.5,"opening":{"over":1.909,"under":1.909},"closing":{"over":1.909,"under":1.909},"inplay":
+  форма: Астон Вилла — 11 матчей, Лидс — 11 матчей; личных встреч найдено 0
+    последние матчи Астон Вилла:
+      2026-12-21 | Челси 0:2 Астон Вилла | угловые 8:0 | карточки 2:4
+      2026-12-13 | Ковентри 0:6 Астон Вилла | угловые 4:6 | карточки 2:2
+      2026-12-05 | Астон Вилла 3:3 Кристал Пэлас | угловые 12:0 | карточки 1:5
+      2026-12-02 | Астон Вилла 2:1 Эвертон | угловые 9:6 | карточки 3:4
+      2026-11-28 | Ipswich 2:2 Астон Вилла | угловые 4:7 | карточки 2:5
+    последние матчи Лидс:
+      2026-12-19 | Лидс 3:0 Фулхэм | угловые 5:1 | карточки 3:2
+      2026-12-12 | Ливерпуль 0:0 Лидс | угловые 9:3 | карточки 2:1
+      2026-12-05 | Лидс 2:1 Ipswich | угловые 3:2 | карточки 2:3
+      2026-12-02 | Ман Сити 2:0 Лидс | угловые 5:5 | карточки 0:0
+      2026-11-28 | Лидс 3:0 Ковентри | угловые 9:3 | карточки 1:1
   таблица угловых лиги: строк 20
+  таблица карточек лиги: строк 20
+    Астон Вилла: карточек получает 2.31, соперники null
+    Лидс: карточек получает 1.81, соперники null
     Астон Вилла: играл 16, подаёт 4.69, допускает 4.75 (1-й тайм 2.69/2.56)
     Лидс: играл 16, подаёт 4.38, допускает 4 (1-й тайм 1.94/1.44)
 МАТЧ 37908842 | Англия - Премьер-лига | Эвертон — Сандерленд | старт 2026-12-26T15:00:00+00:00 | scheduled
@@ -34,41 +50,23 @@
     corner_line_half: {"opening":{"line":4.5,"over":2,"under":1.8},"closing":{"line":4.5,"over":2.025,"under":1.775},"inplay":null}
     btts: {"opening":{"yes":2,"no":1.75},"closing":{"yes":1.95,"no":1.8},"inplay":null}
     goal_line_fixed: [{"line":0.5,"opening":{"over":1.071,"under":8.5},"closing":{"over":1.071,"under":8.5},"inplay":null},{"line":1.5,"opening":{"over":1.4,"under":3},"closing":{"over":1.364,"under":3.2},"inplay":null},{"line":2.5,"opening":{"over":2.2,"under":1.667},"closing":{"over":2.1,"under":1.727},"inplay":null},
+  форма: Эвертон — 11 матчей, Сандерленд — 11 матчей; личных встреч найдено 0
+    последние матчи Эвертон:
+      2026-12-20 | Ноттингем Форест 2:1 Эвертон | угловые 4:3 | карточки 2:3
+      2026-12-13 | Брайтон 2:1 Эвертон | угловые 1:6 | карточки 2:2
+      2026-12-06 | Эвертон 2:2 Фулхэм | угловые 11:5 | карточки 1:2
+      2026-12-02 | Астон Вилла 2:1 Эвертон | угловые 9:6 | карточки 3:4
+      2026-11-29 | Эвертон 1:1 Ливерпуль | угловые 5:9 | карточки 2:1
+    последние матчи Сандерленд:
+      2026-12-20 | Сандерленд 2:2 Кристал Пэлас | угловые 7:2 | карточки 2:2
+      2026-12-13 | Сандерленд 2:2 Ноттингем Форест | угловые 3:2 | карточки 2:3
+      2026-12-06 | Ньюкасл 0:1 Сандерленд | угловые 16:0 | карточки 2:3
+      2026-12-02 | Ливерпуль 2:1 Сандерленд | угловые 10:2 | карточки 1:1
+      2026-11-29 | Сандерленд 0:2 Тоттенхэм | угловые 1:5 | карточки 2:2
   таблица угловых лиги: строк 20
+  таблица карточек лиги: строк 20
+    Сандерленд: карточек получает 2, соперники null
+    Эвертон: карточек получает 1.94, соперники null
     Эвертон: играл 16, подаёт 5, допускает 5.5 (1-й тайм 2.38/2.94)
     Сандерленд: играл 16, подаёт 3.44, допускает 5.12 (1-й тайм 1.44/2.44)
-МАТЧ 2436021711 | Англия - Премьер-лига | Фулхэм — Брайтон | старт 2026-12-26T15:00:00+00:00 | scheduled
-  букмекер: Bet 365 (bet365) · рынков в ответе: 12
-    1x2: {"opening":{"home":3.9,"draw":3.6,"away":1.833,"opened_at":"2026-12-12T17:05:00+00:00"},"closing":{"home":3.9,"draw":3.7,"away":1.909},"inplay":null}
-    asian_handicap: {"opening":{"line":0.5,"home":2,"away":1.85},"closing":{"line":0.5,"home":1.975,"away":1.875},"inplay":null}
-    goal_line: {"opening":{"line":2.75,"over":2.025,"under":1.825},"closing":{"line":2.5,"over":1.825,"under":2.025},"inplay":null}
-    corner_line: {"opening":{"line":9.5,"over":1.9,"under":1.9},"closing":{"line":9.5,"over":1.9,"under":1.9},"inplay":null}
-    corner_asian: {"opening":{"line":0.5,"home":1.85,"away":1.95},"closing":{"line":0.5,"home":1.85,"away":1.95},"inplay":null}
-    card_line: {"opening":{"line":4,"over":2,"under":1.8},"closing":{"line":4,"over":2,"under":1.8},"inplay":null}
-    card_asian: {"opening":{"line":0.5,"home":1.8,"away":2},"closing":{"line":0.5,"home":1.75,"away":2.05},"inplay":null}
-    asian_handicap_half: {"opening":{"line":0.25,"home":1.825,"away":1.975},"closing":{"line":0.25,"home":1.8,"away":2},"inplay":null}
-    goal_line_half: {"opening":{"line":1,"over":1.725,"under":2.075},"closing":{"line":1,"over":1.75,"under":2.05},"inplay":null}
-    corner_line_half: {"opening":{"line":4.5,"over":2,"under":1.8},"closing":{"line":4.5,"over":2,"under":1.8},"inplay":null}
-    btts: {"opening":{"yes":1.667,"no":2.1},"closing":{"yes":1.7,"no":2.05},"inplay":null}
-    goal_line_fixed: [{"line":0.5,"opening":{"over":1.05,"under":11},"closing":{"over":1.04,"under":12},"inplay":null},{"line":1.5,"opening":{"over":1.25,"under":4},"closing":{"over":1.25,"under":4},"inplay":null},{"line":2.5,"opening":{"over":1.8,"under":2},"closing":{"over":1.8,"under":2},"inplay":null},{"line":3.5,"o
-  таблица угловых лиги: строк 20
-    Фулхэм: играл 14, подаёт 5.36, допускает 5.14 (1-й тайм 2.14/2.57)
-    Брайтон: играл 16, подаёт 5.12, допускает 4.44 (1-й тайм 2.31/1.56)
-МАТЧ 1344866902 | Англия - Премьер-лига | Ipswich — Брентфорд | старт 2026-12-26T15:00:00+00:00 | scheduled
-  букмекер: Bet 365 (bet365) · рынков в ответе: 12
-    1x2: {"opening":{"home":4.333,"draw":3.9,"away":1.667,"opened_at":"2026-12-12T17:13:00+00:00"},"closing":{"home":4.75,"draw":4.1,"away":1.65},"inplay":null}
-    asian_handicap: {"opening":{"line":0.75,"home":1.95,"away":1.9},"closing":{"line":0.75,"home":2.025,"away":1.825},"inplay":null}
-    goal_line: {"opening":{"line":3,"over":1.975,"under":1.875},"closing":{"line":3,"over":1.95,"under":1.9},"inplay":null}
-    corner_line: {"opening":{"line":9.5,"over":1.95,"under":1.85},"closing":{"line":9.5,"over":1.95,"under":1.85},"inplay":null}
-    corner_asian: {"opening":{"line":1,"home":1.95,"away":1.85},"closing":{"line":1,"home":1.95,"away":1.85},"inplay":null}
-    card_line: {"opening":{"line":5,"over":1.9,"under":1.9},"closing":{"line":4.5,"over":1.925,"under":1.875},"inplay":null}
-    card_asian: {"opening":{"line":0,"home":2,"away":1.8},"closing":{"line":0,"home":1.85,"away":1.95},"inplay":null}
-    asian_handicap_half: {"opening":{"line":0.25,"home":2,"away":1.8},"closing":{"line":0.25,"home":2.025,"away":1.775},"inplay":null}
-    goal_line_half: {"opening":{"line":1.25,"over":1.95,"under":1.85},"closing":{"line":1.25,"over":1.95,"under":1.85},"inplay":null}
-    corner_line_half: {"opening":{"line":4.5,"over":2.025,"under":1.775},"closing":{"line":4.5,"over":2.025,"under":1.775},"inplay":null}
-    btts: {"opening":{"yes":1.571,"no":2.25},"closing":{"yes":1.615,"no":2.2},"inplay":null}
-    goal_line_fixed: [{"line":0.5,"opening":{"over":1.03,"under":15},"closing":{"over":1.03,"under":15},"inplay":null},{"line":1.5,"opening":{"over":1.2,"under":4.5},"closing":{"over":1.167,"under":5},"inplay":null},{"line":2.5,"opening":{"over":1.667,"under":2.2},"closing":{"over":1.571,"under":2.375},"inplay":null},{"
-  таблица угловых лиги: строк 20
-    Брентфорд: играл 16, подаёт 4.06, допускает 5.25 (1-й тайм 1.94/2.25)
-    Ipswich: играл 15, подаёт 3.4, допускает 5.6 (1-й тайм 1.2/3.13)
 ВСЕ РЫНКИ В ОТВЕТЕ: 1x2, asian_handicap, goal_line, corner_line, corner_asian, card_line, card_asian, asian_handicap_half, goal_line_half, corner_line_half, btts, goal_line_fixed
