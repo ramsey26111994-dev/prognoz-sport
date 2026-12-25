@@ -320,14 +320,15 @@ const toMatch = (f: any): ApiMatch | null => {
 };
 
 /** Сыгранные матчи команды: до 100 последних, со счётом, угловыми и карточками.
- *  endTime позволяет запросить историю именно до старта текущего матча, а не
- *  только самые свежие 40 игр, где старая личная встреча могла потеряться. */
+ *  endTime выбирает UTC-сутки истории; ответ кэшируется для всех матчей команды
+ *  в эти сутки, а фильтр по фактическому старту выполняется в formAndH2H. */
 export async function teamMatches(teamId: number, endTime?: number): Promise<ApiMatch[]> {
   if (!hasFootballApi() || !teamId) return [];
   const end = endTime ? Math.floor(endTime / 1000) : null;
-  const key = `fdfa-team-v2:${teamId}:${end ?? "latest"}`;
+  const dayEnd = end ? (Math.floor(end / 86_400) + 1) * 86_400 : null;
+  const key = `fdfa-team-v2:${teamId}:${dayEnd ?? "latest"}`;
   return persisted(key, 12 * HOUR, async () => {
-    const window = end ? `&end_time=${end}` : "";
+    const window = dayEnd ? `&end_time=${dayEnd}` : "";
     const d = await getJson<any>(`${API}/teams/${teamId}/fixtures?status=finished&per_page=100${window}&lang=ru`, {
       headers: headers(),
       retries: 0,
