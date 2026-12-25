@@ -1,6 +1,6 @@
-Проверено: 2026-12-25T05:15:15Z
+Проверено: 2026-12-25T05:22:59Z
 URL: https://prognoz-sport.vercel.app
 health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'ok'}
-snapshot HTTP 200: {'events': 1080, 'delayedCount': None, 'stalePre': 0, 'todayEvents': 201, 'todayPreds': 137, 'tomorrowEvents': 590, 'statsWon': 164, 'statsLost': 46, 'statsPending': 1081, 'chartPoints': 30, 'chartRetro': False, 'bank': 3740000, 'retroN': 812, 'syncedAt': 1798175597095}
-home HTML: delayedSection=True, feedHeader=True, header=True, len=454861
+snapshot HTTP 200: {'events': 1071, 'delayedCount': 1, 'stalePre': 1, 'todayEvents': 200, 'todayPreds': 136, 'tomorrowEvents': 588, 'statsWon': 164, 'statsLost': 46, 'statsPending': 1077, 'chartPoints': 30, 'chartRetro': False, 'bank': 3740000, 'retroN': 812, 'syncedAt': 1798176129043}
+home HTML: delayedSection=True, feedHeader=True, header=True, len=449864
 VERDICT=GOOD
