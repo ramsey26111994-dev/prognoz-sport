@@ -595,6 +595,13 @@ await test("досинхронизация отказывается, если в
   assert.equal(await countPublic(PORT.c), 0, "в пустую цель ничего не записано");
 });
 
+await test("подсчёт строк понимает пароль в [скобках] так же, как перенос", async () => {
+  const c = await counts(urlPw(PORT_A, "postgres", "[localpw]"));
+  assert.equal(c.tables.predictions, 1234);
+  assert.equal(c.maxId, "1234");
+  assert.equal(Object.values(c.status).reduce((a, b) => a + b, 0), 1234);
+});
+
 await test("перенос в базу на другом сервере, и обратно из перенесённой базы", async () => {
   await resetPublic(PORT.c);
   const before = log.length;
