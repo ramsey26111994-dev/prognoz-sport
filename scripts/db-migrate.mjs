@@ -1014,6 +1014,44 @@ export async function sync({ srcRaw, dstRaw, log = console.log, applicationName 
   }
 }
 
+/**
+ * Убрать матч в архив: событию в целевой базе ставится состояние «off» (матч не состоялся /
+ * источник замолчал). Событие уходит из ленты, а прогнозы по нему приложение само переводит
+ * в «возврат» при ближайшем проходе (правило: состояние off и больше 3 часов после старта).
+ * Источник эту правку не затрёт (состояние не откатывается назад), а настоящий результат
+ * от источника — наоборот, вернёт матч и рассчитает его. Нужен --archive=k1,k2,...
+ */
+export async function archiveEvents(dstRaw, keys, applicationName = "prognoz-migrate-archive") {
+  const u = parseUrl(dstRaw);
+  if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("архивировать можно только целевую базу (Aiven), это похоже на Supabase");
+  if (!keys.length) throw new Error("не указаны ключи событий: --archive=ключ1,ключ2");
+  const db = clientFor(dstRaw, applicationName);
+  db.on("error", () => {});
+  const out = [];
+  try {
+    await db.connect();
+    const found = (await db.query("select key, payload->>'state' as state, payload->>'status' as status, payload->>'hs' as hs, payload->>'as' as as, updated_at from public.events_cache where key = any($1)", [keys])).rows;
+    const missing = keys.filter((k) => !found.some((f) => f.key === k));
+    await db.query("begin");
+    try {
+      for (const k of keys) {
+        const r = await db.query(
+          "update public.events_cache set payload = jsonb_set(payload, '{state}', '\"off\"'::jsonb), payload = jsonb_set(payload, '{status}', '\"Не состоялся\"'::jsonb), updated_at = now() where key = $1 returning key",
+          [k],
+        );
+        out.push({ key: k, changed: r.rowCount === 1 });
+      }
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback").catch(() => {});
+      throw new Error(`архивирование не удалось, ничего не изменено: ${e.message}`);
+    }
+    return { before: found, missing, changed: out };
+  } finally {
+    await db.end().catch(() => {});
+  }
+}
+
 async function main() {
   const srcRaw = process.env.SOURCE_URL;
   const dstRaw = process.env.TARGET_URL;
@@ -1095,6 +1133,24 @@ async function main() {
       }
     }
     process.exit(bad ? 1 : 0);
+  }
+  // --archive: убрать перечисленные матчи в архив (событию ставится состояние «off»)
+  const archiveArg = process.argv.find((a) => a.startsWith("--archive="));
+  if (archiveArg) {
+    const keys = archiveArg.slice("--archive=".length).split(",").map((s) => s.trim()).filter(Boolean);
+    let code = 1;
+    try {
+      const r = await archiveEvents(dstRaw, keys);
+      for (const b of r.before) say(`БЫЛО ${b.key}: state=${b.state} счёт ${b.hs ?? "—"}:${b.as ?? "—"} статус «${b.status ?? ""}»`, true, "Архив матчей");
+      for (const m of r.missing) say(`НЕ НАЙДЕН в целевой базе: ${m}`, true, "Архив матчей");
+      for (const c of r.changed) say(`${c.changed ? "УБРАН В АРХИВ" : "НЕ ИЗМЕНЁН"} ${c.key}`, true, "Архив матчей");
+      say("Готово: события ушли в архив. Приложение само переведёт прогнозы по ним в «возврат» в ближайшие минуты.", true, "Архив матчей");
+      code = 0;
+    } catch (e) {
+      say(`Архивирование НЕ выполнено: ${maskSecrets(describeError(e))}`, true, "Архив матчей");
+      code = 1;
+    }
+    process.exit(code);
   }
   // --sync: дописать в цель свежие строки источника. Ничего не удаляет, источник только читается.
   if (process.argv.includes("--sync")) {

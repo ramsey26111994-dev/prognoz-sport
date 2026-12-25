@@ -35,6 +35,12 @@ const stale = events.filter((e) => e.state !== "post" && now - (e.ts ?? 0) > 45 
 const unsettled = events.filter((e) => (e.pred ?? null)?.status === "pending" && now - (e.ts ?? 0) > 2 * HOUR);
 console.log(`Снимок ${hm(now)}: событий ${events.length}, зависших ${stale.length}, нерассчитанных прогнозов ${unsettled.length}, «Задержка» по счётчику ${JSON.stringify(snap.body.counts?.sport?.delayed ?? {})}`);
 const predText = (p) => (p ? `${p.status} ${JSON.stringify(p.pick ?? p.label ?? null).slice(0, 90)}` : "нет");
+const find = process.env.FIND ? new RegExp(process.env.FIND, "i") : null;
+if (find) {
+  const named = events.filter((e) => find.test(`${e.home} ${e.away} ${e.league}`));
+  console.log(`ПОИСК «${process.env.FIND}»: найдено ${named.length}`);
+  for (const e of named) console.log(`НАЙДЕН ${line(e)}`);
+}
 const line = (e) =>
   `СОБЫТИЕ ${e.key} | ${e.cat} | ${e.league} | ${e.home} — ${e.away} | старт ${hm(e.ts)} (${Math.round(((now - e.ts) / HOUR) * 10) / 10} ч назад) | state=${e.state} счёт ${e.hs ?? "—"}:${e.as ?? "—"} | статус «${e.status ?? ""}» | завершён ${hm(e.finishedAt)} | прогноз ${predText(e.pred ?? null)}`;
 for (const e of unsettled) console.log(`НЕ РАССЧИТАН ${line(e)}`);
