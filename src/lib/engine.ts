@@ -34,14 +34,16 @@ import type {
   RestMatchSample,
   Snapshot,
   SourceCheck,
+  SourceTag,
+  SpecialLine,
   StatsView,
   TableRow,
   TennisProfile,
-  CornersView,
+  SpecialsView,
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
-import { cornerTable, fetchCornersOdds, findCornerRow } from "./footballapi";
-import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, teamCorners } from "./corners";
+import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
+import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -963,6 +965,20 @@ async function tableRowsFor(ev: EvFull): Promise<{ rows: TableRow[]; source: str
   return rows.length ? { rows, source: "Flashscore Standings" } : null;
 }
 
+/**
+ * Объединяет матчи двух источников: свои (Flashscore) оставляем как есть, недостающие
+ * добавляем из второго источника. Дубликаты узнаём по дню матча и сопернику.
+ */
+function mergeGames(primary: Game[], extra: Game[], limit = 10): Game[] {
+  if (!extra.length) return primary;
+  const day = (ts: number) => Math.round(ts / 86_400_000);
+  const key = (g: Game) => `${day(g.ts)}:${String(g.opp ?? "").toLowerCase().replace(/[^a-zа-я0-9]/g, "").slice(0, 6)}`;
+  const seen = new Set(primary.map(key));
+  const add = extra.filter((g) => !seen.has(key(g)));
+  if (!add.length) return primary;
+  return [...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit);
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
   const team = ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball";
@@ -979,7 +995,44 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     ev.cat === "tennis" ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
   ]);
 
+  // Второй источник формы и личных встреч: 5DollarFootballAPI. Не заменяет Flashscore,
+  // а дополняет его — берём объединение, поэтому данных становится больше, а не меньше.
+  let extraForm: FormAndH2H | null = null;
+  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
+    extraForm = await check(checks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
+    if (extraForm?.found) {
+      games.home = mergeGames(games.home, extraForm.home);
+      games.away = mergeGames(games.away, extraForm.away);
+      games.h2h = mergeGames(games.h2h, extraForm.h2h, 20);
+    }
+  }
+
+  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
+  // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
+  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
+    const bo = await check(oddsChecks, "5DollarFootballAPI · обе забьют", () => fetchBookOdds(ev), (r) => Boolean(r?.btts));
+    if (bo?.btts && fsOdds) {
+      const list = (fsOdds.btts ??= []);
+      if (!list.some((b) => /bet ?365/i.test(b.book)))
+        list.push({ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo });
+    }
+  }
+
+  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
+  // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
+  let extraBtts: Odds["btts"] = [];
+  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
+    const bo = await check(oddsChecks, "5DollarFootballAPI · обе забьют", () => fetchBookOdds(ev), (r) => Boolean(r?.btts));
+    if (bo?.btts) extraBtts = [{ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo }];
+  }
+
   let odds = sanitizeOdds(primaryOdds ?? fsOdds);
+  if (extraBtts.length && odds) {
+    const list = (odds.btts ??= []);
+    for (const b of extraBtts) if (!list.some((x) => /bet ?365/i.test(x.book))) list.push(b);
+  } else if (extraBtts.length && !odds) {
+    odds = sanitizeOdds({ books: [], ot: [], dc: [], btts: extraBtts, totals: [], hcps: [] });
+  }
   if (!odds && !post && espnSlugFor(ev)) {
     odds = sanitizeOdds(await check(oddsChecks, "ESPN · DraftKings", () => espnOddsFallback(ev), hasLine));
   }
@@ -1029,6 +1082,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   return {
     at: Date.now(),
     ...games,
+    apiMatches: extraForm?.found ? { home: extraForm.homeMatches.slice(0, 20), away: extraForm.awayMatches.slice(0, 20) } : null,
     standing,
     odds,
     oddsChecks,
@@ -1842,18 +1896,45 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
  * по статистике угловых уже сыгранных матчей. Считаем только для матчей больших лиг
  * (prio ≥ 66) — у бесплатного тарифа API-Football всего 100 запросов в день.
  */
-async function buildCorners(ev: EvFull, now: number): Promise<CornersView | null> {
+async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise<SpecialsView | null> {
   if (ev.cat !== "football" || ev.prio < 66) return null;
   const statsOf = (key: string) => S.detail.get(key)?.stats ?? null;
   const events = [...S.events.values()];
-  // Своя оценка: сначала берём готовую таблицу угловых лиги (источник считает её по всем
-  // матчам сезона), и только если её нет — считаем по угловым уже сыгранных матчей в кэше.
+  const missing: string[] = [];
+  const avg0 = { home: null as number | null, away: null as number | null, n: 0 };
+  const form = en?.apiMatches as { home: ApiMatch[]; away: ApiMatch[] } | null | undefined;
+
+  // ---- угловые: таблица угловых лиги, затем матчи команд из источника, затем свой кэш
   let home = teamCorners(ev.home, cornerRecordsFor(ev.home, events, statsOf, now));
   let away = teamCorners(ev.away, cornerRecordsFor(ev.away, events, statsOf, now));
+  // Матчи из второго источника несут угловые каждого матча — это точнее нашего кэша
+  const fromMatches = (list: ApiMatch[] | undefined, name: string): TeamCorners | null => {
+    const withC = (list ?? []).filter((m) => m.corners);
+    if (!withC.length) return null;
+    const ours = (m: ApiMatch) => (norm(m.homeName) === norm(name) ? [m.corners!.h, m.corners!.a] : [m.corners!.a, m.corners!.h]);
+    const f = withC.map((m) => ours(m)[0]);
+    const a = withC.map((m) => ours(m)[1]);
+    return {
+      name,
+      forAvg: Math.round((f.reduce((s, x) => s + x, 0) / f.length) * 100) / 100,
+      againstAvg: Math.round((a.reduce((s, x) => s + x, 0) / a.length) * 100) / 100,
+      n: withC.length,
+    };
+  };
+  home = fromMatches(form?.home, ev.home) ?? home;
+  away = fromMatches(form?.away, ev.away) ?? away;
   let exp = cornersExpectation(home, away);
   let halfExp: ReturnType<typeof halfTimeExpectation> = null;
+  let lines: SpecialLine[] = [];
+  let source: SourceTag | null = null;
+  let fixtureId: number | null = null;
+  let note = "";
+
   try {
     const r = await fetchCornersOdds(ev);
+    source = r.source;
+    fixtureId = r.fixtureId;
+    note = r.note;
     const table = r.leagueId ? await cornerTable(r.leagueId) : [];
     const hr = findCornerRow(table, ev.home, ev.ref?.hs);
     const ar = findCornerRow(table, ev.away, ev.ref?.as);
@@ -1861,29 +1942,69 @@ async function buildCorners(ev: EvFull, now: number): Promise<CornersView | null
     if (ar) away = { name: ev.away, forAvg: ar.forAvg, againstAvg: ar.againstAvg, n: ar.played };
     if (hr || ar) exp = cornersExpectation(home, away);
     halfExp = halfTimeExpectation(hr?.forAvgHalf ?? null, hr?.againstAvgHalf ?? null, ar?.forAvgHalf ?? null, ar?.againstAvgHalf ?? null, Math.min(home.n, away.n));
-    const graded = gradeCornersLines(r.lines, exp);
-    // Тотал первого тайма оцениваем по первому тайму, остальное — по всему матчу
-    const lines = graded.map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l));
-    // Индивидуальных тоталов угловых у букмекера нет — считаем своей моделью
-    const individual = exp ? individualCornerLines(exp) : [];
-    const all = [...lines, ...individual];
-    const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
-    const est = exp ? `наша оценка: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total} угловых в среднем` : null;
-    return {
-      at: now,
-      source: r.source,
-      fixtureId: r.fixtureId,
-      lines: all,
-      avg,
-      note: lines.length
-        ? [r.note, est, individual.length ? "индивидуальные тоталы угловых посчитаны нашей моделью — у букмекера такого рынка нет" : null].filter(Boolean).join("; ")
-        : [r.note, est].filter(Boolean).join("; "),
-    };
+    const book = parseBookOdds(r.raw);
+    // Угловые оцениваем по угловым, карточки — по карточкам, «обе забьют» — по модели
+    const cornersLines = book.lines.filter((l) => /углов/i.test(l.label));
+    const cardLines = book.lines.filter((l) => /карточ/i.test(l.label));
+    const bttsLines = book.lines.filter((l) => /обе забьют/i.test(l.label));
+    lines = [
+      ...gradeCornersLines(cornersLines, exp).map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l)),
+      ...bttsLines,
+    ];
+    if (!cornersLines.length) missing.push(note || "рынок угловых недоступен");
+    if (!cardLines.length) missing.push("рынок карточек недоступен: букмекер не дал линию на карточки");
   } catch (e) {
-    log(`угловые ${ev.home} — ${ev.away}: ${String(e).slice(0, 120)}`);
-    const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
-    return { at: now, source: null, fixtureId: null, lines: [], avg, note: "рынок угловых недоступен: источник не ответил" };
+    log(`спецрынки ${ev.home} — ${ev.away}: ${String(e).slice(0, 120)}`);
+    missing.push("рынок угловых недоступен: источник не ответил");
   }
+
+  // ---- карточки: свои средние по матчам команд и по уже собранной статистике матчей
+  const cardFrom = (list: ApiMatch[] | undefined, name: string) => {
+    const withC = (list ?? []).filter((m) => m.cards);
+    if (!withC.length) return null;
+    const ours = (m: ApiMatch) => (norm(m.homeName) === norm(name) ? [m.cards!.h, m.cards!.a] : [m.cards!.a, m.cards!.h]);
+    return {
+      name,
+      forAvg: Math.round((withC.reduce((s, m) => s + ours(m)[0], 0) / withC.length) * 100) / 100,
+      againstAvg: Math.round((withC.reduce((s, m) => s + ours(m)[1], 0) / withC.length) * 100) / 100,
+      n: withC.length,
+    };
+  };
+  const cardRe = /карточ|card/i;
+  let chome: SimpleAvg = cardFrom(form?.home, ev.home) ?? statAverages(ev.home, events, statsOf, cardRe, now);
+  let caway: SimpleAvg = cardFrom(form?.away, ev.away) ?? statAverages(ev.away, events, statsOf, cardRe, now);
+  const cardExp = simpleExpectation(chome, caway);
+  const cardBook = lines.filter((l) => /карточ/i.test(l.label));
+  if (cardExp) lines = [...lines, ...gradeCornersLines(cardBook, cardExp)];
+  else if (cardBook.length) lines = [...lines, ...cardBook];
+
+  // ---- фолы: линии букмекера на фолы в источнике нет, поэтому считаем своей моделью
+  const foulRe = /фол|foul/i;
+  const fhome = statAverages(ev.home, events, statsOf, foulRe, now);
+  const faway = statAverages(ev.away, events, statsOf, foulRe, now);
+  const foulExp = simpleExpectation(fhome, faway);
+  if (foulExp) lines = [...lines, ...modelTotalLines("Фолы · наша линия", foulExp)];
+  else missing.push("рынок фолов недоступен: нет ни линии букмекера, ни нашей статистики по фолам");
+
+  // ---- индивидуальные тоталы угловых и общий тотал угловых своей моделью
+  if (exp) {
+    lines = [...lines, ...individualCornerLines(exp)];
+    if (!lines.some((l) => /углов/i.test(l.label) && l.odds != null)) lines = [...lines, ...modelTotalLines("Тотал угловых · наша линия", exp)];
+  }
+  if (!lines.some((l) => /обе забьют/i.test(l.label))) missing.push("рынок «обе забьют» недоступен: букмекер не дал линию");
+
+  const est = exp ? `угловые: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total}` : null;
+  const cardEst = cardExp ? `карточки: хозяева ${cardExp.h}, гости ${cardExp.a}, всего ${cardExp.total}` : null;
+  return {
+    at: now,
+    source,
+    fixtureId,
+    lines,
+    avg: { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) },
+    cards: { home: chome.forAvg, away: caway.forAvg, n: Math.min(chome.n, caway.n) },
+    missing,
+    note: [note, est, cardEst].filter(Boolean).join("; "),
+  };
 }
 
 function loadDetail(ev: EvFull): Promise<Detail | null> {
@@ -1919,7 +2040,7 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
       ]);
       // Угловые: линии букмекеров и наша оценка по статистике — сохраняются вместе
       // с карточкой, то есть попадают в event_snapshots.
-      d.corners = await buildCorners(ev, now).catch(() => null);
+      d.corners = await buildCorners(ev, now, en).catch(() => null);
       d.colors = colors;
       ev.colors = colors;
       if (rows.length > 1) {

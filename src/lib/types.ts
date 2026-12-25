@@ -313,6 +313,8 @@ export interface Enrich {
   /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
    *  влиять на фаворита, а не только на последние 10 игр и линию. */
   standing?: { hPos: number; aPos: number; hWinPct: number; aWinPct: number; hStreak: number; aStreak: number } | null;
+  /** Матчи команд из второго источника: в них есть угловые и карточки каждого матча */
+  apiMatches?: { home: unknown[]; away: unknown[] } | null;
   tennisRanks?: {
     hRank: number | null;
     hPts: number | null;
@@ -396,13 +398,13 @@ export interface RecView {
   status: PickStatus;
 }
 
-/** Одна линия на угловые: наша вероятность, линия букмекера и перевес над ней. */
-export interface CornersLine {
-  /** total — тотал угловых; handicap — фора; home-total / away-total — индивидуальные тоталы */
+/** Одна линия специального рынка: наша вероятность, цена букмекера и перевес над ней. */
+export interface SpecialLine {
+  /** total — тотал; handicap — фора; home-total / away-total — индивидуальные тоталы */
   kind: "total" | "handicap" | "home-total" | "away-total";
   /** Название рынка: «Тотал угловых», «Фора угловых», «Угловые хозяев», «Угловые гостей» */
   label: string;
-  /** Исход: over / under для тоталов, 1 / 2 для фор */
+  /** Исход: over / under для тоталов, 1 / 2 для фор, yes / no для «обе забьют» */
   sel: string;
   /** Линия: 9.5, -1.5, 4.5 */
   line: number;
@@ -422,17 +424,25 @@ export interface CornersLine {
 }
 
 /** Рынки угловых в карточке события. */
-export interface CornersView {
+export interface SpecialsView {
   at: number;
   source: SourceTag | null;
-  /** id матча в API-Football, по которому взяты линии */
+  /** id матча в источнике, по которому взяты линии */
   fixtureId: number | null;
-  lines: CornersLine[];
+  /** Угловые, карточки, фолы, обе забьют — одной лентой */
+  lines: SpecialLine[];
   /** Средние угловые команд по нашим данным: сколько подаёт каждая */
   avg: { home: number | null; away: number | null; n: number };
-  /** Пояснение для пользователя; если линии нет — «рынок угловых недоступен» */
+  /** Средние карточки команд по нашим данным */
+  cards: { home: number | null; away: number | null; n: number };
+  /** Рынки, по которым линии нет: «рынок угловых недоступен: …» и тому подобное */
+  missing: string[];
+  /** Пояснение для пользователя */
   note: string;
 }
+/** Прежние названия — оставлены, чтобы не ломать уже написанный код */
+export type CornersLine = SpecialLine;
+export type CornersView = SpecialsView;
 
 export interface Detail {
   at: number;
@@ -454,8 +464,8 @@ export interface Detail {
   probs: { h: number; d: number | null; a: number } | null;
   noVigProbs: { h: number; d: number | null; a: number; book: string } | null;
   colors: { home: TeamColors; away: TeamColors };
-  /** Рынки угловых: котировки API-Football и наша оценка по статистике угловых */
-  corners?: CornersView | null;
+  /** Специальные рынки: угловые, карточки, фолы, обе забьют */
+  corners?: SpecialsView | null;
 }
 
 export interface PlattParams {

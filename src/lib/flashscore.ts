@@ -716,7 +716,11 @@ export async function fetchStats(ev: EvFull) {
     if (f.SG && f.SH != null && f.SI != null && !out.some((s) => s.label === f.SG))
       out.push({ label: f.SG, h: f.SH, a: f.SI, hv: parseFloat(f.SH) || 0, av: parseFloat(f.SI) || 0 });
   }
-  return out.slice(0, 9);
+  // Первые девять строк протокола плюс угловые, карточки и фолы — они нужны
+  // модели специальных рынков, а в девятку не всегда попадают.
+  const keep = out.filter((s) => /углов|corner|карточ|card|фол|foul/i.test(s.label));
+  const head = out.slice(0, 9);
+  return [...head, ...keep.filter((k) => !head.includes(k))];
 }
 
 export async function fetchIncidents(ev: EvFull) {

@@ -200,3 +200,71 @@ export function halfTimeExpectation(hForHalf: number | null, hAgHalf: number | n
   if (h == null || a == null) return null;
   return { h: Math.round(h * 100) / 100, a: Math.round(a * 100) / 100, total: Math.round((h + a) * 100) / 100, n };
 }
+
+// ---------- карточки и фолы: та же пуассоновская механика ----------
+
+export interface SimpleAvg {
+  name: string;
+  /** Сколько набирает сама */
+  forAvg: number | null;
+  /** Сколько набирают соперники */
+  againstAvg: number | null;
+  n: number;
+}
+
+/** Ожидаемое число карточек (или фолов) в матче: как у угловых, но по своим средним. */
+export function simpleExpectation(home: SimpleAvg, away: SimpleAvg): CornersExpectation | null {
+  const h = home.forAvg != null && away.againstAvg != null ? (home.forAvg + away.againstAvg) / 2 : (home.forAvg ?? away.againstAvg);
+  const a = away.forAvg != null && home.againstAvg != null ? (away.forAvg + home.againstAvg) / 2 : (away.forAvg ?? home.againstAvg);
+  if (h == null || a == null) return null;
+  return { h: Math.round(h * 100) / 100, a: Math.round(a * 100) / 100, total: Math.round((h + a) * 100) / 100, n: Math.min(home.n, away.n) };
+}
+
+/**
+ * Средние по строке статистики уже сыгранных матчей: карточки, фолы — что угодно.
+ * Работает по тому, что приложение само собрало в карточках матчей.
+ */
+export function statAverages(
+  team: string,
+  events: EvFull[],
+  statsOf: (key: string) => { label: string; hv: number; av: number }[] | null | undefined,
+  rowRe: RegExp,
+  now: number,
+  days = 200,
+): SimpleAvg {
+  const t = norm(team);
+  const since = now - days * 24 * 3_600_000;
+  const mine: { f: number; a: number }[] = [];
+  for (const ev of events) {
+    if (ev.cat !== "football" || ev.state !== "post" || ev.ts < since) continue;
+    const home = norm(ev.home) === t;
+    const away = norm(ev.away) === t;
+    if (!home && !away) continue;
+    const st = statsOf(ev.key);
+    const row = Array.isArray(st) ? st.find((s) => rowRe.test(String(s?.label ?? ""))) : null;
+    if (!row) continue;
+    const [hv, av] = [Number(row.hv), Number(row.av)];
+    if (!isFinite(hv) || !isFinite(av)) continue;
+    mine.push({ f: home ? hv : av, a: home ? av : hv });
+  }
+  if (!mine.length) return { name: team, forAvg: null, againstAvg: null, n: 0 };
+  return {
+    name: team,
+    forAvg: Math.round((mine.reduce((s, x) => s + x.f, 0) / mine.length) * 100) / 100,
+    againstAvg: Math.round((mine.reduce((s, x) => s + x.a, 0) / mine.length) * 100) / 100,
+    n: mine.length,
+  };
+}
+
+/** Линии тотала, посчитанные нашей моделью: у букмекера такого рынка может не быть. */
+export function modelTotalLines(label: string, exp: CornersExpectation, kind: CornersLine["kind"] = "total"): CornersLine[] {
+  if (!(exp.total > 0)) return [];
+  const line = Math.max(0.5, Math.round(exp.total * 2) / 2 - 0.5);
+  const pOver = poissonOver(exp.total, line);
+  const out: CornersLine[] = [];
+  for (const [sel, p] of [["over", pOver] as const, ["under", 1 - pOver] as const]) {
+    if (!(p > 0.02 && p < 0.98)) continue;
+    out.push({ kind, label, sel, line, p: Math.round(p * 10000) / 10000, noVigP: null, odds: null, book: null, edge: null, ev: null, n: exp.n });
+  }
+  return out;
+}
