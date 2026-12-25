@@ -5,7 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       find:
-        description: "Образец для поиска матча по названию (например: Тагути|Богард)"
+        description: "Образец для поиска матча по названию в снимке сайта (например: Тагути|Богард)"
+        required: false
+        default: ""
+        type: string
+      feed:
+        description: "Спросить сам источник (Flashscore) про матч по названию (например: Вебер|Приходько)"
         required: false
         default: ""
         type: string
@@ -24,6 +29,7 @@ jobs:
         env:
           SITE_URL: https://prognoz-sport.vercel.app
           FIND: ${{ inputs.find }}
+          FEED: ${{ inputs.feed }}
         run: |
           set +e
           node scripts/check-stale.mjs > /tmp/stale.txt 2>&1

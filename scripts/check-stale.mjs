@@ -8,6 +8,55 @@ const BASE = process.env.SITE_URL ?? "https://prognoz-sport.vercel.app";
 const MIN = 60_000;
 const HOUR = 3_600_000;
 
+// Прямой запрос к источнику (Flashscore): что он знает про матч прямо сейчас.
+//   FEED=Вебер|Приходько node scripts/check-stale.mjs
+const FEED = "https://46.flashscore.ninja/46/x/feed/";
+const FS = [{ id: 2, name: "теннис" }, { id: 1, name: "футбол" }, { id: 3, name: "баскетбол" }, { id: 4, name: "хоккей" }, { id: 12, name: "волейбол" }];
+const blocks = (text) =>
+  text.split("~").map((b) => {
+    const f = {};
+    for (const x of b.split("¬")) {
+      const i = x.indexOf("÷");
+      if (i > 0) f[x.slice(0, i)] = x.slice(i + 1);
+    }
+    return f;
+  });
+const askFeed = async (sport, day) => {
+  const url = `${FEED}f_${sport.id}_${day}_3_ru_1`;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(45_000), headers: { "x-fsign": "SW9D1eZo", Referer: "https://www.flashscorekz.com/" } });
+    return blocks(await r.text());
+  } catch (e) {
+    return [{ error: String(e?.message ?? e) }];
+  }
+};
+const feedFind = process.env.FEED ? new RegExp(process.env.FEED, "i") : null;
+if (feedFind) {
+  console.log(`ПРЯМОЙ ЗАПРОС К ИСТОЧНИКУ «${process.env.FEED}»`);
+  for (const sport of FS) {
+    for (const day of [0, -1]) {
+      const bs = await askFeed(sport, day);
+      if (bs[0]?.error) {
+        console.log(`${sport.name}, день ${day}: источник недоступен (${bs[0].error})`);
+        continue;
+      }
+      let z = {};
+      for (const f of bs) {
+        if (f.ZA) {
+          z = f;
+          continue;
+        }
+        if (!f.AA || !f.AE || !f.AF) continue;
+        if (!feedFind.test(`${f.AE} ${f.AF}`)) continue;
+        console.log(
+          `ИСТОЧНИК ${sport.name} день ${day}: ${f.AA} | ${z.ZA ?? ""} | ${f.AE} — ${f.AF} | старт ${f.AD ? new Date(+f.AD * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "—"} | код состояния AB=${f.AB ?? "—"} AC=${f.AC ?? "—"} | счёт AG=${f.AG ?? "—"} AH=${f.AH ?? "—"} | сеты ${f.AK ?? "—"}/${f.AL ?? "—"} | статус ${f.AX ?? f.AY ?? "—"}`,
+        );
+      }
+    }
+  }
+  if (!process.env.SKIP_SNAPSHOT) process.exit(0);
+}
+
 const get = async (path, timeout = 90_000) => {
   try {
     const r = await fetch(BASE + path, { signal: AbortSignal.timeout(timeout), headers: { "cache-control": "no-store" } });
