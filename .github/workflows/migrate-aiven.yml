@@ -1,0 +1,77 @@
+name: Миграция Supabase → Aiven
+# Ручная миграция БД одной кнопкой: дамп из Supabase (прямой порт 5432) и
+# восстановление в Aiven. Прод не трогает: DATABASE_URL в Vercel меняется отдельно.
+# Секреты (Settings → Secrets → Actions):
+#   SUPABASE_DIRECT_URL  — Supabase Dashboard → Connect → Direct connection (порт 5432)
+#   AIVEN_DATABASE_URL   — connection string из Aiven Service Details
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Подтверждение: введите migrate-aiven"
+        required: true
+        type: string
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Проверка секретов и защита от опечатки
+        env:
+          SRC: ${{ secrets.SUPABASE_DIRECT_URL }}
+          DST: ${{ secrets.AIVEN_DATABASE_URL }}
+        run: |
+          [ "${{ inputs.confirm }}" = "migrate-aiven" ] || { echo "Подтверждение не совпало: введите migrate-aiven"; exit 1; }
+          [ -n "$SRC" ] || { echo "Нет секрета SUPABASE_DIRECT_URL"; exit 1; }
+          [ -n "$DST" ] || { echo "Нет секрета AIVEN_DATABASE_URL"; exit 1; }
+          case "$DST" in *supabase.co*) echo "ОШИБКА: AIVEN_DATABASE_URL указывает на Supabase — восстановление отменил"; exit 1;; esac
+          case "$DST" in *":6543/"*|*":6543?"*) echo "ОШИБКА: в AIVEN_DATABASE_URL порт 6543 (pooler) — нужен прямой порт"; exit 1;; esac
+          case "$SRC" in *":6543/"*|*":6543?"*) echo "ОШИБКА: в SUPABASE_DIRECT_URL порт 6543 (pooler) — pg_dump требует прямой порт 5432"; exit 1;; esac
+          echo "Секреты на месте, стражи пройдены."
+
+      - name: Установить postgresql-client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Дамп Supabase (только чтение)
+        env:
+          SRC: ${{ secrets.SUPABASE_DIRECT_URL }}
+        run: |
+          mkdir -p backup
+          pg_dump "$SRC" -Fc -Z 6 -f backup/prognoz.dump
+          test -s backup/prognoz.dump && echo "Дамп готов: $(du -h backup/prognoz.dump | cut -f1)"
+
+      - name: Восстановить в Aiven
+        env:
+          DST: ${{ secrets.AIVEN_DATABASE_URL }}
+        run: |
+          DBNAME="$(printf '%s' "$DST" | sed -E 's#.*/([a-zA-Z0-9_]+)([?].*)?$#\1#')"
+          ADMIN="$(printf '%s' "$DST" | sed -E "s#/([a-zA-Z0-9_]+)([?].*)?\$$#/postgres\2#")"
+          echo "Целевая БД (пересоздастся): $DBNAME"
+          psql "$ADMIN" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DBNAME\" WITH (FORCE);" -c "CREATE DATABASE \"$DBNAME\";"
+          set +e
+          pg_restore --no-owner --no-privileges "$DST" backup/prognoz.dump
+          code=$?
+          set -e
+          echo "pg_restore exit code: $code (1 — обычно безвредные предупреждения о ролях/расширениях)"
+          [ "$code" -le 1 ] || { echo "pg_restore завершился с серьёзной ошибкой"; exit 1; }
+
+      - name: Проверка содержимого
+        env:
+          DST: ${{ secrets.AIVEN_DATABASE_URL }}
+        run: |
+          ok=1
+          for t in predictions events_cache meta expresses adjustments visits event_snapshots source_cache; do
+            n="$(psql "$DST" -tAc "SELECT count(*) FROM \"$t\";" 2>/dev/null || echo 'нет таблицы')"
+            echo "  $t: $n"
+            [ "$t" = "predictions" ] && [ "$n" = "0" ] && ok=0
+          done
+          [ "$ok" = 1 ] || { echo "predictions пуст — миграция не удалась"; exit 1; }
+          echo "Миграция завершена. Дальше: заменить DATABASE_URL в Vercel на AIVEN_DATABASE_URL (Production + Preview)."
+
+      - name: Дамп как артефакт (страховка, 3 дня)
+        uses: actions/upload-artifact@v4
+        with:
+          name: prognoz-dump
+          path: backup/prognoz.dump
+          retention-days: 3

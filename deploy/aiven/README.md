@@ -13,7 +13,19 @@
 а `sslmode=require` в строке Aiven сам включает TLS (см. `useSsl`).
 Пул `max: 1` на экземпляр — 20 соединений хватает (Vercel Hobby ≤ 10 параллельных).
 
-## Шаги (только по вашему сигналу)
+## Вариант А — миграция одной кнопкой (без компьютера)
+
+1. Создать аккаунт Aiven (email, без карты) → New Service → PostgreSQL → Free plan.
+   Записать connection string (URI) из Service Details.
+2. В GitHub (Settings → Secrets → Actions) добавить два секрета:
+   - `SUPABASE_DIRECT_URL` — Supabase Dashboard → Connect → Direct connection (порт **5432**).
+   - `AIVEN_DATABASE_URL` — connection string из Aiven.
+3. Actions → «Миграция Supabase → Aiven» → Run workflow → в поле `confirm`
+   ввести `migrate-aiven`. Workflow сам сделает дамп, восстановление и проверку
+   счётчиков таблиц. Дамп сохранится как артефакт на 3 дня.
+4. Дальше — шаги 4–5 ниже (смена `DATABASE_URL` в Vercel).
+
+## Вариант Б — вручную (нужен компьютер с psql)
 
 1. Создать аккаунт Aiven (email, без карты) → New Service → PostgreSQL → Free plan.
    Записать connection string (URI) и пароль из Service Details.
