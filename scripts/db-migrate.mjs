@@ -1063,11 +1063,15 @@ export async function fixLowCoef(dstRaw, { apply = false, applicationName = "pro
       const recs = recsAll.filter((x) => ok(x?.odds, x?.fair));
       const mainOk = ok(pick.odds, pick.fair);
       const droppedRecs = recsAll.length - recs.length;
-      if (!mainOk && !recs.length) {
-        out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "оставлен как есть", why: `главный «${pick.label}» с кф ${shown(pick.odds, pick.fair)} ниже 1.20, замены с кф от 1.20 нет` });
+      const dump = `главный «${pick.label}» odds=${pick.odds ?? "null"} fair=${pick.fair ?? "null"} p=${pick.p} | рекомендаций ${recsAll.length}, с кф от 1.20 ${recs.length}`;
+      if (mainOk && !droppedRecs) {
+        if (process.env.DUMP_ALL) out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "всё в порядке", dump });
         continue;
       }
-      if (mainOk && !droppedRecs) continue;
+      if (!mainOk && !recs.length) {
+        out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "оставлен как есть", why: `главный «${pick.label}» с кф ${shown(pick.odds, pick.fair)} ниже 1.20, замены с кф от 1.20 нет`, dump });
+        continue;
+      }
 
       let next = { ...pick, recs };
       let action = droppedRecs ? `убрано рынков из рекомендаций: ${droppedRecs}` : "без изменений";
@@ -1098,7 +1102,7 @@ export async function fixLowCoef(dstRaw, { apply = false, applicationName = "pro
         };
         action = `главный прогноз «${pick.label}» (кф ${shown(pick.odds, pick.fair)}) заменён на «${best.label}» (${Math.round((best.p ?? 0) * 100)}%, кф ${Number(shown(best.odds, best.fair)).toFixed(2)})`;
       }
-      out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action, before: pick.label, after: next.label, newPick: next });
+      out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action, before: pick.label, after: next.label, newPick: next, dump: `главный «${pick.label}» odds=${pick.odds ?? "null"} fair=${pick.fair ?? "null"} p=${pick.p} | рекомендаций ${recsAll.length}, из них с кф от 1.20 ${recs.length}` });
     }
     if (apply) {
       await db.query("begin");
@@ -1267,7 +1271,7 @@ async function main() {
     try {
       const r = await fixLowCoef(dstRaw, { apply });
       say(`Проверено ожидающих прогнозов: ${r.checked}. Затронуто: ${r.found.length}.`, true, "Коэффициенты 1.20");
-      for (const c of r.found) say(`${c.key} | ${c.match}: ${c.action}${c.why ? ` — ${c.why}` : ""}`, true, "Коэффициенты 1.20");
+      for (const c of r.found) say(`${c.key} | ${c.match}: ${c.action}${c.why ? ` — ${c.why}` : ""}${c.dump ? ` || ${c.dump}` : ""}`, true, "Коэффициенты 1.20");
       say(apply ? "Готово: изменения записаны, приложение подхватит их в течение минуты." : "Это была проверка без записи. Для записи нужен --coef-apply.", true, "Коэффициенты 1.20");
       code = 0;
     } catch (e) {
