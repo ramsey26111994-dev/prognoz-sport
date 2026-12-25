@@ -1,6 +1,8 @@
 name: Зависшие матчи
 # Только чтение: смотрим, какие матчи висят в «Задержке» и есть ли у источника результат.
 # Ничего не меняет ни на сайте, ни в базе. Отчёт кладётся в diag/stale.txt.
+# Вход markets: разбирает, какие рынки (угловые, карточки, фолы, ОЗ) и статистика доступны
+# у источника — отчёт кладётся в diag/markets.txt.
 on:
   workflow_dispatch:
     inputs:
@@ -14,10 +16,16 @@ on:
         required: false
         default: ""
         type: string
+      markets:
+        description: "Разобрать доступные рынки и статистику (угловые, карточки, фолы, ОЗ)"
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
   check:
+    if: ${{ !inputs.markets }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,5 +53,34 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add diag/stale.txt
           git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  markets:
+    if: ${{ inputs.markets }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Какие рынки и статистика доступны
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-markets.mjs > /tmp/markets.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/markets.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/markets.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Разбор рынков::$msg"
+          mkdir -p diag
+          cp /tmp/markets.txt diag/markets.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/markets.txt
+          git commit -q -m "Разбор рынков: отчёт проверки" || true
           git push -q || true
           exit $code
