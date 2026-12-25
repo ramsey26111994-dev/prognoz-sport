@@ -45,6 +45,11 @@ on:
         required: false
         default: false
         type: boolean
+      dump:
+        description: "Для режима coef: показать также те прогнозы, где всё в порядке"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -121,6 +126,7 @@ jobs:
           MODE: ${{ inputs.mode }}
           KEYS: ${{ inputs.keys }}
           APPLY: ${{ inputs.apply }}
+          DUMP_ALL: ${{ inputs.dump }}
         run: |
           annotate() { echo "::error title=$1::$2"; }
           finish() {
