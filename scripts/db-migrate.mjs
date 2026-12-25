@@ -1039,7 +1039,7 @@ export async function sync({ srcRaw, dstRaw, log = console.log, applicationName 
  * Изменения сразу подхватывает работающее приложение: у затронутых событий
  * обновляется updated_at, и через ~25 секунд pullChanges() применяет новые строки.
  */
-export async function fixLowCoef(dstRaw, { apply = false, applicationName = "prognoz-migrate-coef" } = {}) {
+export async function fixLowCoef(dstRaw, { apply = false, only = [], applicationName = "prognoz-migrate-coef" } = {}) {
   const u = parseUrl(dstRaw);
   if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("чистить можно только целевую базу (Aiven), это похоже на Supabase");
   const db = clientFor(dstRaw, applicationName);
@@ -1053,9 +1053,9 @@ export async function fixLowCoef(dstRaw, { apply = false, applicationName = "pro
   const out = [];
   try {
     await db.connect();
-    const { rows } = await db.query(
-      "select event_key, home, away, pick from public.predictions where status = 'pending' and commence > now() - interval '6 hours' order by commence",
-    );
+    const { rows } = only.length
+      ? await db.query("select event_key, home, away, pick from public.predictions where event_key = any($1)", [only])
+      : await db.query("select event_key, home, away, pick from public.predictions where status = 'pending' and commence > now() - interval '6 hours' order by commence");
     for (const r of rows) {
       const pick = r.pick && typeof r.pick === "object" ? r.pick : null;
       if (!pick) continue;
@@ -1065,7 +1065,7 @@ export async function fixLowCoef(dstRaw, { apply = false, applicationName = "pro
       const droppedRecs = recsAll.length - recs.length;
       const dump = `главный «${pick.label}» odds=${pick.odds ?? "null"} fair=${pick.fair ?? "null"} p=${pick.p} | рекомендаций ${recsAll.length}, с кф от 1.20 ${recs.length}`;
       if (mainOk && !droppedRecs) {
-        if (process.env.DUMP_ALL) out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "всё в порядке", dump });
+        if (process.env.DUMP_ALL && process.env.DUMP_ALL !== "false") out.push({ key: r.event_key, match: `${r.home} — ${r.away}`, action: "всё в порядке", dump });
         continue;
       }
       if (!mainOk && !recs.length) {
@@ -1267,9 +1267,10 @@ async function main() {
   const coefArg = process.argv.find((a) => a.startsWith("--coef"));
   if (coefArg) {
     const apply = process.argv.includes("--coef-apply");
+    const only = (process.argv.find((a) => a.startsWith("--coef-keys=")) ?? "").slice("--coef-keys=".length).split(",").map((s) => s.trim()).filter(Boolean);
     let code = 1;
     try {
-      const r = await fixLowCoef(dstRaw, { apply });
+      const r = await fixLowCoef(dstRaw, { apply, only });
       say(`Проверено ожидающих прогнозов: ${r.checked}. Затронуто: ${r.found.length}.`, true, "Коэффициенты 1.20");
       for (const c of r.found) say(`${c.key} | ${c.match}: ${c.action}${c.why ? ` — ${c.why}` : ""}${c.dump ? ` || ${c.dump}` : ""}`, true, "Коэффициенты 1.20");
       say(apply ? "Готово: изменения записаны, приложение подхватит их в течение минуты." : "Это была проверка без записи. Для записи нужен --coef-apply.", true, "Коэффициенты 1.20");
