@@ -98,6 +98,78 @@ export function describeUrl(raw) {
   return { host: u.host, port: u.port, database: u.database, user: u.user, sslmode: u.sslmode || "(нет)" };
 }
 
+const HOST_PUBLIC = /^[a-z0-9][a-z0-9.-]*\.(supabase\.(co|com)|aivencloud\.com|neon\.tech|amazonaws\.com|azure\.com)$/i;
+// Имя базы называем, только если оно из обычных: при неудачной вставке пароль мог оказаться и на её месте.
+const DB_PUBLIC = /^(postgres|defaultdb|template1|main|app|prognoz|test)$/i;
+
+/**
+ * Строка подключения без пароля и без содержимого полей: её можно показывать даже в открытом
+ * журнале GitHub Actions (репозиторий открытый). Имя пользователя и имя базы называются,
+ * только если они безобидны; иначе — «другое имя, N символов».
+ */
+export function safeUrlLine(raw) {
+  let u;
+  try {
+    u = parseUrl(raw);
+  } catch (e) {
+    return `строка не разбирается (${e.message})`;
+  }
+  const host = HOST_PUBLIC.test(u.host) || /^(localhost|127\.0\.0\.1)$/i.test(u.host) ? u.host : `не распознан (${u.host.length} символов)`;
+  const user = /^postgres\.[a-z0-9]{10,}$/i.test(u.user)
+    ? "postgres.<номер проекта>"
+    : u.user === "postgres"
+      ? "postgres (без номера проекта)"
+      : `другое имя (${u.user.length} символов)`;
+  const database = DB_PUBLIC.test(u.database) ? u.database : `другое имя (${u.database.length} символов)`;
+  return `хост ${host}, порт ${u.port}, база ${database}, пользователь ${user}, sslmode ${u.sslmode || "не указан"}`;
+}
+
+/** Приметы пароля: что в нём не так. Сам пароль никогда не возвращается — только приметы. */
+export function passwordHints(password) {
+  const p = String(password ?? "");
+  const hints = [];
+  if (!p) return ["пароль пустой"];
+  if (/^\[[\s\S]*\]$/.test(p)) hints.push("весь пароль взят в квадратные скобки [ ] — так Supabase показывает заглушку, скобки нужно убрать");
+  else if (/[[\]]/.test(p)) hints.push("в пароле есть квадратные скобки [ ]");
+  if (/^[\[(<]?\s*(your[-_ ]?password|ваш[-_ ]?пароль|пароль|password)\s*[\])>]?$/i.test(p)) hints.push("пароль совпадает с заглушкой, а не с настоящим паролем");
+  if (/\s/.test(p)) hints.push("в пароле есть пробел или перенос строки");
+  if (/%(?![0-9a-f]{2})/i.test(p)) hints.push("в пароле есть одиночный знак %");
+  else if (/%[0-9a-f]{2}/i.test(p)) hints.push("в пароле есть %-последовательности");
+  return hints.length ? hints : ["скобок, пробелов и заглушек в пароле нет"];
+}
+
+/** Пароль из строки как есть, без раскодирования %-последовательностей (null, если не достать). */
+export function rawPassword(raw) {
+  const s = String(raw ?? "").trim().replace(/^["']|["']$/g, "");
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(s);
+  if (!scheme) return null;
+  const rest = s.slice(scheme[0].length);
+  const at = rest.lastIndexOf("@");
+  if (at < 0) return null;
+  const userinfo = rest.slice(0, at);
+  const colon = userinfo.indexOf(":");
+  return colon < 0 ? null : userinfo.slice(colon + 1);
+}
+
+/**
+ * Как ещё можно прочесть пароль из той же строки: интерфейсы часто показывают его в [скобках],
+ * а пароль со знаком % в строке бывает закодирован. Перебираются только попытки входа
+ * в источник (ничего не пишется), и берётся первая, которую сервер принял.
+ */
+export function passwordVariants(raw) {
+  const given = parseUrl(raw).password;
+  const out = [{ label: "как записан в секрете", password: given }];
+  const push = (label, password) => {
+    if (password && !out.some((v) => v.password === password)) out.push({ label, password });
+  };
+  const br = /^\[([\s\S]*)\]$/.exec(given);
+  if (br) push("без квадратных скобок [ ] вокруг пароля", br[1]);
+  push("без пробелов и переносов строки по краям", given.trim());
+  const rawPw = rawPassword(raw);
+  if (rawPw) push("без раскодирования %-последовательностей", rawPw);
+  return out;
+}
+
 const isSupabaseHost = (h) => /(^|\.)supabase\.(co|com)$/i.test(h);
 
 /** Проверки до единого соединения: опечатка не должна привести к записи не туда. */
@@ -114,13 +186,13 @@ export function assertSafe(srcRaw, dstRaw) {
   return { src, dst };
 }
 
-export function clientFor(raw, application_name) {
+export function clientFor(raw, application_name, password) {
   const u = parseUrl(raw);
   return new pg.Client({
     host: u.host,
     port: u.port,
     user: u.user,
-    password: u.password,
+    password: password === undefined ? u.password : password,
     database: u.database || "postgres",
     // Шифрование включено всегда; сертификат проверяем по sslmode=verify-*
     ssl: u.sslmode === "disable" ? false : { rejectUnauthorized: u.sslmode === "verify-full" || u.sslmode === "verify-ca" },
@@ -128,6 +200,33 @@ export function clientFor(raw, application_name) {
     connectionTimeoutMillis: 20_000,
     keepAlive: true,
   });
+}
+
+/**
+ * Вход в источник. Сама строка не меняется, но если сервер отверг пароль, пробуем прочесть
+ * тот же пароль иначе (скобки [ ] вокруг, пробелы по краям, %-последовательности): источник
+ * при этом по-прежнему только читается, а в цель ничего не пишется до успешного входа.
+ */
+export async function connectSource(srcRaw, application_name, log = () => {}) {
+  const variants = passwordVariants(srcRaw);
+  let last;
+  for (let i = 0; i < variants.length; i++) {
+    const v = variants[i];
+    const client = clientFor(srcRaw, application_name, v.password);
+    client.on("error", () => {});
+    try {
+      await client.connect();
+      if (i > 0) log(`Источник принял вход, если пароль прочесть ${v.label}. Перенос продолжается.`);
+      return client;
+    } catch (e) {
+      last = e;
+      await client.end().catch(() => {});
+      const refused = ["28P01", "28000"].includes(String(e?.code ?? "")) || /authentication failed/i.test(String(e?.message ?? ""));
+      if (!refused || i === variants.length - 1) throw e;
+      log(`Источник отверг вход, когда пароль прочитан ${v.label}; пробую прочесть его иначе.`);
+    }
+  }
+  throw last;
 }
 
 // ---------- структура базы ----------
@@ -441,6 +540,15 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
   } catch (e) {
     report.error = maskSecrets(describeError(e));
     report.errorCode = e?.code ?? e?.cause?.code ?? null;
+    // Отказ на входе в источник: показываем, как понята строка и что не так с паролем (без самого пароля).
+    if (report.step === "соединение с источником") {
+      try {
+        report.sourceShape = safeUrlLine(srcRaw);
+        report.sourcePassword = passwordHints(parseUrl(srcRaw).password);
+      } catch {
+        // строка не разобралась — об этом уже сказано в тексте ошибки
+      }
+    }
     e.report = report;
     throw e;
   } finally {
@@ -454,14 +562,14 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     log(`Источник: ${srcU.host}:${srcU.port}/${srcU.database} (только чтение)`);
     log(`Цель:     ${dstU.host}:${dstU.port}/${dstU.database} (должна быть пустой)`);
 
-    src = clientFor(srcRaw, `${applicationName}-src`);
+    src = null;
     dst = clientFor(dstRaw, `${applicationName}-dst`);
     // Оборванное соединение не должно ронять процесс необработанной ошибкой: текущий запрос упадёт сам,
     // и перенос завершится отказом на текущем шаге.
-    src.on("error", (e) => log(`Источник: соединение прервано (${maskSecrets(e?.message ?? e)})`));
     dst.on("error", (e) => log(`Цель: соединение прервано (${maskSecrets(e?.message ?? e)})`));
     report.step = "соединение с источником";
-    await src.connect();
+    src = await connectSource(srcRaw, `${applicationName}-src`, log);
+    src.on("error", (e) => log(`Источник: соединение прервано (${maskSecrets(e?.message ?? e)})`));
     report.step = "соединение с целевой базой";
     await dst.connect();
     // localhost, 127.0.0.1 и имя хоста могут вести на один и тот же сервер, а пулер — на тот же Postgres
@@ -677,6 +785,12 @@ export function reportLines(r) {
   lines.push(r.ok ? "Перенос выполнен: данные перенесены и совпали." : "Перенос НЕ выполнен.");
   lines.push(`Последний шаг: ${one(r.step)}`);
   if (r.error) lines.push(`Ошибка: ${one(r.error)}${r.errorCode ? ` (код ${one(r.errorCode)})` : ""}`);
+  if (r.sourceShape) lines.push(`Строка источника в секрете, без пароля: ${one(r.sourceShape)}`);
+  for (const h of r.sourcePassword ?? []) lines.push(`Пароль в строке источника: ${one(h)}`);
+  if (!r.ok && /соединение с источником/.test(String(r.step ?? "")) && ["28P01", "28000"].includes(String(r.errorCode ?? "")))
+    lines.push(
+      "Что делать: Supabase → Connect → Session pooler → скопируйте строку целиком, подставьте вместо [YOUR-PASSWORD] настоящий пароль базы БЕЗ квадратных скобок и запишите всю строку в секрет SUPABASE_DIRECT_URL.",
+    );
   if (r.targetCheck) {
     const t = r.targetCheck;
     if (t.error) lines.push(`Целевая база после запуска: проверить не удалось (${one(t.error)})`);
@@ -765,16 +879,30 @@ async function main() {
   }
   // --check: только показать, как поняты строки подключения (без пароля), никуда не подключаться
   if (process.argv.includes("--check")) {
-    for (const [name, raw] of [["SOURCE_URL", srcRaw], ["TARGET_URL", dstRaw]]) {
-      const shape = urlShape(raw);
-      const line = `${name}: длина ${shape.length}, схема ${shape.scheme}, хост ${shape.host}, порт ${shape.port}, база ${shape.database}, пользователь ${shape.hasUser ? "есть" : "НЕТ"}, пароль ${shape.hasPassword ? "есть" : "НЕТ"}, ${shape.tail}, перенос строки ${shape.lineBreaks ? "ЕСТЬ" : "нет"}, пробелы ${shape.spaces ? "ЕСТЬ" : "нет"}, кавычки ${shape.quotes ? "ЕСТЬ" : "нет"}, разбор: ${shape.parsed}`;
+    const say = (line, annotate) => {
       console.log(line);
+      // Пометка запуска GitHub Actions видна через API без скачивания журнала; в ней нет ни пароля, ни содержимого полей.
+      if (annotate && process.env.GITHUB_ACTIONS === "true")
+        console.log(`::notice title=Разбор строки подключения::${line.replace(/%/g, "%25").replace(/[\r\n]+/g, " ")}`);
       try {
         if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`, "utf8");
         if (process.env.MIGRATE_REPORT_FILE) appendFileSync(process.env.MIGRATE_REPORT_FILE, line + "\n", "utf8");
       } catch {
         // отчёт не записался — не беда, строка уже в журнале
       }
+    };
+    for (const [name, raw] of [["SOURCE_URL", srcRaw], ["TARGET_URL", dstRaw]]) {
+      const shape = urlShape(raw);
+      const line = `${name}: длина ${shape.length}, схема ${shape.scheme}, хост ${shape.host}, порт ${shape.port}, база ${shape.database}, пользователь ${shape.hasUser ? "есть" : "НЕТ"}, пароль ${shape.hasPassword ? "есть" : "НЕТ"}, ${shape.tail}, перенос строки ${shape.lineBreaks ? "ЕСТЬ" : "нет"}, пробелы ${shape.spaces ? "ЕСТЬ" : "нет"}, кавычки ${shape.quotes ? "ЕСТЬ" : "нет"}, разбор: ${shape.parsed}`;
+      say(line, false);
+      say(`${name}, без пароля и содержимого полей: ${safeUrlLine(raw)}`, true);
+      let hints = [];
+      try {
+        hints = passwordHints(parseUrl(raw).password);
+      } catch {
+        // строка не разбирается — приметы пароля не достать
+      }
+      for (const h of hints) say(`${name}, пароль: ${h}`, true);
     }
     process.exit(0);
   }
