@@ -29,7 +29,7 @@ const load = async (name) => {
 const EmbeddedPostgres = await load("embedded-postgres");
 const pg = (await import("pg")).default;
 const PORT = { a: 55460, b: 55461, c: 55462 };
-const { migrate, parseUrl, assertSafe, schemaDiff, introspect, TABLES, ident } = await import("./db-migrate.mjs");
+const { migrate, parseUrl, assertSafe, schemaDiff, introspect, TABLES, ident, safeUrlLine, passwordHints, passwordVariants, reportLines } = await import("./db-migrate.mjs");
 
 let failed = 0;
 const test = async (name, fn) => {
@@ -69,6 +69,30 @@ await test("защиты: Supabase как цель, 6543 в источнике �
   assert.doesNotThrow(() => assertSafe("postgres://u:p@aws-1-eu-west-1.pooler.supabase.com:5432/postgres", "postgres://u:p@pg-1.a.aivencloud.com:22862/defaultdb?sslmode=require"));
 });
 
+// ---------- строка подключения без пароля: то, что можно показать в открытом журнале ----------
+
+await test("строка источника и приметы пароля: пароля в выводе нет", () => {
+  const supa = "postgresql://postgres.abcdefghij1234567890:[s3cr3t]@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require";
+  assert.equal(safeUrlLine(supa), "хост aws-1-eu-west-1.pooler.supabase.com, порт 5432, база postgres, пользователь postgres.<номер проекта>, sslmode require");
+  assert.equal(safeUrlLine("postgres://postgres:s3cr3t@db.example.org:5432/postgres"), "хост не распознан (14 символов), порт 5432, база postgres, пользователь postgres (без номера проекта), sslmode не указан");
+  const brackets = passwordHints("[s3cr3t]");
+  assert.ok(brackets.some((h) => /квадратные скобки/.test(h)), brackets.join("; "));
+  assert.ok(passwordHints("[YOUR-PASSWORD]").some((h) => /заглушк/.test(h)));
+  assert.ok(!passwordHints("пароль1").some((h) => /заглушк/.test(h)), "настоящий пароль не должен считаться заглушкой");
+  assert.ok(passwordHints("ab cd").some((h) => /пробел/.test(h)));
+  assert.ok(passwordHints("").some((h) => /пустой/.test(h)));
+  assert.deepEqual(passwordHints("обычныйПароль1"), ["скобок, пробелов и заглушек в пароле нет"]);
+  const shown = [safeUrlLine(supa), safeUrlLine("postgres://s3cr3t:s3cr3t@password-host.example.com:5432/s3cr3t"), ...brackets, ...passwordHints("s3cr3t%41")].join("\n");
+  assert.ok(!shown.includes("s3cr3t"), `пароль в выводе:\n${shown}`);
+});
+
+await test("пароль можно прочесть из строки и иначе: скобки [ ], пробелы, %-последовательности", () => {
+  assert.deepEqual(passwordVariants("postgres://u:[pw]@h:5432/db").map((v) => v.password), ["[pw]", "pw"]);
+  assert.deepEqual(passwordVariants("postgres://u:p%41w@h:5432/db").map((v) => v.password), ["pAw", "p%41w"]);
+  assert.equal(passwordVariants("postgres://u:pw@h:5432/db").length, 1);
+  assert.equal(passwordVariants("postgres://u: pw @h:5432/db").map((v) => v.password).join("|"), " pw |pw");
+});
+
 // ---------- два настоящих Postgres ----------
 
 const base = mkdtempSync(join(tmpdir(), "migrate-test-"));
@@ -82,6 +106,7 @@ const start = async (dir, port, extra = {}) => {
   return s;
 };
 const url = (port, db) => `postgres://postgres:localpw@127.0.0.1:${port}/${db}?sslmode=disable`;
+const urlPw = (port, db, password) => `postgres://postgres:${password}@127.0.0.1:${port}/${db}?sslmode=disable`;
 const connect = async (port, db) => {
   const c = new pg.Client({ connectionString: url(port, db) });
   await c.connect();
@@ -480,6 +505,48 @@ await test("вывод командной строки: без CONFIRM, без �
   assert.match(r.stdout, /TARGET_URL: длина \d+, схема postgres, хост prognoz-x\.a\.aivencloud\.com, порт 22862, база defaultdb/);
   assert.match(plain(), /TARGET_URL: длина/);
   assert.ok(!`${r.stdout}${r.stderr}${summary()}${plain()}`.includes(secret), "пароль в выводе --check");
+  // в GitHub Actions разбор строки дополнительно становится пометкой запуска — её видно через API
+  fresh();
+  r = runCli({ CONFIRM: "yes", GITHUB_ACTIONS: "true", SOURCE_URL: `postgresql://postgres.abcdefghij1234567890:[${secret}]@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require`, TARGET_URL: `postgres://avnadmin:${secret}@prognoz-x.a.aivencloud.com:22862/defaultdb?sslmode=require` }, ["--check"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^::notice title=Разбор строки подключения::SOURCE_URL, без пароля и содержимого полей: хост aws-1-eu-west-1\.pooler\.supabase\.com, порт 5432, база postgres, пользователь postgres\.<номер проекта>, sslmode require$/m);
+  assert.match(r.stdout, /^::notice title=Разбор строки подключения::SOURCE_URL, пароль: весь пароль взят в квадратные скобки/m);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${plain()}`.includes(secret), "пароль в пометке запуска");
+  fresh();
+  r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") }, ["--check"]);
+  assert.ok(!/::notice/.test(r.stdout), "вне GitHub Actions пометок быть не должно");
+});
+
+await test("в секрете пароль в [скобках]: вход всё равно принимается, перенос идёт", async () => {
+  await resetPublic(PORT_B);
+  const before = log.length;
+  const r = await migrate({ srcRaw: urlPw(PORT_A, "postgres", "[localpw]"), dstRaw: url(PORT_B, "postgres"), log: (s) => log.push(s) });
+  assert.equal(r.ok, true, log.slice(before).join("\n"));
+  assert.ok(log.slice(before).some((s) => /без квадратных скобок/.test(s)), log.slice(before).join("\n"));
+  assert.deepEqual(r.tables.predictions, { source: 1234, target: 1234, same: true });
+  assert.ok(!log.slice(before).join("\n").includes("localpw"), "пароль в журнале");
+});
+
+await test("неверный пароль источника: в отчёте приметы и подсказка, самого пароля нет", async () => {
+  const secret = "NE-TOT-PAROL-1";
+  const inTarget = await countPublic(PORT_B);
+  let r;
+  try {
+    r = await migrate({ srcRaw: urlPw(PORT_A, "postgres", `[${secret}]`), dstRaw: url(PORT_B, "postgres"), log: () => {} });
+    assert.fail("перенос с неверным паролем источника должен был отказать");
+  } catch (e) {
+    r = e.report;
+  }
+  assert.equal(r.ok, false);
+  assert.equal(r.step, "соединение с источником");
+  assert.equal(r.errorCode, "28P01");
+  assert.match(String(r.sourceShape), /хост 127\.0\.0\.1, порт 55460, база postgres, пользователь postgres/);
+  assert.ok((r.sourcePassword ?? []).some((h) => /квадратные скобки/.test(h)), (r.sourcePassword ?? []).join("; "));
+  const lines = reportLines(r).join("\n");
+  assert.match(lines, /Строка источника в секрете, без пароля: /);
+  assert.match(lines, /Что делать: Supabase → Connect → Session pooler/);
+  assert.ok(!`${lines}${r.error}`.includes(secret), `пароль в отчёте:\n${lines}`);
+  assert.equal(await countPublic(PORT_B), inTarget, "в цель ничего не писали");
 });
 
 await test("перенос в базу на другом сервере, и обратно из перенесённой базы", async () => {
