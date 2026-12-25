@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 11,
+  rulesRev: 12,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -926,6 +926,24 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // выигрывает ≥65%, «+1.5» аутсайдера — ставка против счёта 2:0, а смесь с
   // рынком (no-vig ~75% на кэф 1.32) маскирует это. Главный прогноз должен
   // идти за фаворитом модели, а не против него.
+  // Глубокая фора аутсайдера по геймам — та же ловушка, только тоньше: среди
+  // линий всегда найдётся «+7.5» с вероятностью ~74% при кф 1.31, и отбор по
+  // максимальной вероятности выберет её вместо лидера, даже если лидер оценён
+  // в 83% на победу (Беднарж — Милованова, 25.12.2026: рейтинг 748 против 421,
+  // форма 1–3 против 4–1, рынок 4.6/1.16 — а главным ушёл «+7.5» аутсайдера).
+  // Поэтому при явном лидере по смешанной оценке (линия без маржи + статистика,
+  // не одна стат-модель) форы проигравшей стороны главным прогнозом не становятся:
+  // выбираем котировку на лидера — его победу, если кф не ниже 1.2, или его фору.
+  const mlCandP = (sel: string) => cands.find((c) => c.market === "ml" && c.sel === sel)?.p;
+  const [candPh, candPa] = [mlCandP("1"), mlCandP("2")];
+  const blendHomeWinP =
+    candPh != null && candPa != null && candPh + candPa > 0 ? candPh / (candPh + candPa) : m ? m.h + m.d / 2 : null;
+  const clearTennisFav: "1" | "2" | null =
+    ev.cat === "tennis" && blendHomeWinP != null && Math.abs(blendHomeWinP - 0.5) >= 0.2
+      ? blendHomeWinP > 0.5
+        ? "1"
+        : "2"
+      : null;
   const mainCands = cands.filter((c) => {
     // Коэффициенты ниже 1.2 не берём ни в одном виде спорта — ни букмекерские,
     // ни модельные (fair = 1/p при отсутствии линии).
@@ -934,6 +952,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
       if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
     }
+    // Явный лидер в теннисе (≥70% по смешанной оценке): фора аутсайдера не может
+    // быть главным прогнозом — смотрим котировки на лидера (П1/П2 или его фору).
+    if (clearTennisFav && c.market === "hcp" && c.sel !== clearTennisFav) return false;
     // Иранская Премьер-лига: на 67-71% проигрывала сериями — берём только ≥83%.
     if (ev.cat === "football" && /иран|iran/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) && c.p < 0.83) return false;
     // Суперлига России (баскетбол): серия поражений на 66–73% — главный прогноз
