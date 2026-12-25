@@ -201,11 +201,7 @@ function explain(lost: ExpressLeg[], find: (key: string) => { ev?: EvFull; pick?
   });
 }
 
-/** Стабильно опускает экспрессы с уже проигранной ногой, не меняя остальной порядок. */
-export function sortExpressesByLostLeg(list: Express[]): Express[] {
-  const lost = (x: Express) => x.legs.some((l) => l.status === "lost");
-  return [...list].sort((a, b) => Number(lost(a)) - Number(lost(b)));
-}
+export { sortExpressesByLostLeg } from "./expressOrder";
 
 export function expressStats(all: Express[], factors: ExpressStats["factors"]): ExpressStats {
   const done = all.filter((x) => x.status === "won" || x.status === "lost");

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { sortExpressesByLostLeg } from "@/lib/express";
+import { sortExpressesByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
