@@ -3,7 +3,7 @@
 // копия структуры приложения + данные → перенос → сверка. Никуда в сеть не ходит.
 //   node scripts/db-migrate.test.mjs            (нужен npm i embedded-postgres, необязательная зависимость)
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -408,7 +408,12 @@ await test("вывод командной строки: без CONFIRM, без �
   const { fileURLToPath } = await import("node:url");
   const script = fileURLToPath(new URL("./db-migrate.mjs", import.meta.url));
   const env = { PATH: process.env.PATH, NODE_PATH: String(process.env.NODE_PATH ?? "") };
-  const runCli = (extra) => spawnSync(process.execPath, [script], { env: { ...env, ...extra }, encoding: "utf8", timeout: 60_000 });
+  const summaryFile = `${base}/summary.md`;
+  const reportFile = `${base}/report.md`;
+  const runCli = (extra) => spawnSync(process.execPath, [script], { env: { ...env, GITHUB_STEP_SUMMARY: summaryFile, MIGRATE_SUMMARY_FILE: reportFile, ...extra }, encoding: "utf8", timeout: 60_000 });
+  const summary = () => (existsSync(summaryFile) ? readFileSync(summaryFile, "utf8") : "");
+  const reportText = () => (existsSync(reportFile) ? readFileSync(reportFile, "utf8") : "");
+  const fresh = () => { rmSync(summaryFile, { force: true }); rmSync(reportFile, { force: true }); };
   let r = runCli({});
   assert.equal(r.status, 2);
   assert.match(r.stderr, /CONFIRM/);
@@ -424,12 +429,36 @@ await test("вывод командной строки: без CONFIRM, без �
   assert.equal(r.status, 1);
   assert.match(r.stderr, /ОШИБКА/);
   assert.ok(!`${r.stdout}${r.stderr}`.includes(secret), "пароль в выводе");
-  // настоящий запуск командой: цель пустая → код 0 и строка ГОТОВО
+  // настоящий запуск командой: цель пустая → код 0, строка ГОТОВО и сводка для GitHub Actions
   await resetPublic(PORT_B);
+  fresh();
   r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /ГОТОВО/);
   assert.ok(!`${r.stdout}${r.stderr}`.includes("localpw"), "пароль в выводе");
+  assert.match(summary(), /Перенос выполнен/);
+  assert.match(summary(), /\| predictions \| 1234 \| 1234 \| да \|/);
+  assert.equal(reportText(), summary(), "отчёт в файле тот же, что в сводке");
+  assert.ok(!summary().includes("localpw") && !reportText().includes("localpw"), "пароль в сводке");
+  // повторный запуск в уже заполненную цель: код 1, шаг и причина названы, в сводке видно, что цель не тронута
+  fresh();
+  r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /ОШИБКА: .*не пустая/);
+  assert.match(r.stderr, /Последний шаг: проверка, что целевая база пустая/);
+  assert.match(summary(), /Перенос НЕ выполнен/);
+  assert.match(summary(), /не начиналась/);
+  assert.match(reportText(), /Последний шаг: проверка, что целевая база пустая/);
+  assert.ok(!summary().includes("localpw") && !reportText().includes("localpw"), "пароль в сводке");
+  // недоступная цель: причина и шаг названы, цель не тронута, пароль не напечатан
+  fresh();
+  r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: `postgres://postgres:${secret}@127.0.0.1:2/postgres?sslmode=disable` });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Последний шаг: соединение с целевой базой/);
+  assert.match(r.stderr, /ECONNREFUSED/);
+  assert.match(summary(), /Последний шаг: соединение с целевой базой/);
+  assert.match(reportText(), /Последний шаг: соединение с целевой базой/);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${reportText()}`.includes(secret), "пароль в выводе");
 });
 
 await test("перенос в базу на другом сервере, и обратно из перенесённой базы", async () => {
