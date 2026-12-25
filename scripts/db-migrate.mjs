@@ -1036,7 +1036,7 @@ export async function archiveEvents(dstRaw, keys, applicationName = "prognoz-mig
     try {
       for (const k of keys) {
         const r = await db.query(
-          "update public.events_cache set payload = jsonb_set(payload, '{state}', '\"off\"'::jsonb), payload = jsonb_set(payload, '{status}', '\"Не состоялся\"'::jsonb), updated_at = now() where key = $1 returning key",
+          "update public.events_cache set payload = jsonb_set(jsonb_set(payload, '{state}', '\"off\"'::jsonb), '{status}', '\"Не состоялся\"'::jsonb), updated_at = now() where key = $1 returning key",
           [k],
         );
         out.push({ key: k, changed: r.rowCount === 1 });
