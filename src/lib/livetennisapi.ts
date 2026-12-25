@@ -130,6 +130,35 @@ function validMatch(row: LiveTennisMatch): boolean {
   return Boolean(row && Number.isInteger(id) && id > 0 && row.players?.p1?.name && row.players?.p2?.name);
 }
 
+/** Safe result for the explicit LiveTennisAPI health check. */
+export interface LiveTennisApiCheckResult {
+  ok: boolean;
+  configured: boolean;
+  matches: number;
+  error?: string;
+}
+
+/**
+ * Explicit, uncached health check for the protected operations workflow.
+ * It returns only status/count information and never returns the API key.
+ */
+export async function checkLiveTennisApi(): Promise<LiveTennisApiCheckResult> {
+  if (!hasLiveTennisApi()) {
+    return { ok: false, configured: false, matches: 0, error: "LIVETENNISAPI_KEY is not configured" };
+  }
+  try {
+    const response = await request<LiveTennisPage>("/matches", { status: "live", limit: 1, offset: 0 });
+    if (!Array.isArray(response?.data)) {
+      return { ok: false, configured: true, matches: 0, error: "Invalid LiveTennisAPI response" };
+    }
+    return { ok: true, configured: true, matches: response.data.length };
+  } catch (e) {
+    const key = liveTennisApiKey();
+    const message = String(e).split(key).join("[redacted]").slice(0, 300);
+    return { ok: false, configured: true, matches: 0, error: message };
+  }
+}
+
 /**
  * Current-state match lists. Live responses are short-lived; upcoming responses
  * are cached for half a day. The live slate is normally below 200 rows; upcoming
