@@ -1,57 +1,71 @@
-# Замена Supabase на Aiven Free — подготовка (прод не трогаем)
+# Перенос базы с Supabase Free на Aiven Free
 
-Почему Aiven, а не «50 ГБ»: у нас база весит ~0,06 ГБ, а лимит Supabase Free
-сгорает по **egress 5 ГБ/мес**. У Aiven Free:
-- 1 GB storage, 1 CPU, 1 GB RAM, dedicated VM, без карты, без срока [1](https://aiven.io/free-postgresql-database)
-- networking costs включены в бесплатный тариф (egress не ограничен как на Supabase) [1](https://aiven.io/free-postgresql-database)
-- бэкапы включены, есть pg_restore-совместимый managed PostgreSQL
+Почему Aiven: у нас база весит ~0,06 ГБ, а лимит Supabase Free сгорает по **egress 5 ГБ/мес**
+(сейчас 152 %, размер базы при этом 13 % квоты). У Aiven Free:
+- 1 GB storage, 1 CPU, 1 GB RAM, dedicated VM, без карты, без срока (aiven.io/free-postgresql-database)
+- networking включён в бесплатный тариф — egress не считается как на Supabase
+- бэкапы включены, managed PostgreSQL
 
-Минусы: нет connection pooling, `max_connections = 20`, сервис может
-отключаться при долгой неактивности (у нас polling постоянный — неактивности нет).
+Минусы: нет connection pooling, `max_connections = 20`, сервис может отключаться при долгой
+неактивности (у нас опрос постоянный — неактивности нет).
 
-Код приложения менять НЕ нужно: `src/db/index.ts` берёт `DATABASE_URL`,
-а `sslmode=require` в строке Aiven сам включает TLS (см. `useSsl`).
-Пул `max: 1` на экземпляр — 20 соединений хватает (Vercel Hobby ≤ 10 параллельных).
+Код приложения менять НЕ нужно: `src/db/index.ts` берёт `DATABASE_URL`, а `sslmode=require`
+в строке Aiven сам включает TLS. Пул `max: 1` на экземпляр — 20 соединений хватает.
 
-## Вариант А — миграция одной кнопкой (без компьютера)
+## Как переносятся данные
 
-1. Создать аккаунт Aiven (email, без карты) → New Service → PostgreSQL → Free plan.
-   Записать connection string (URI) из Service Details.
-2. В GitHub (Settings → Secrets → Actions) добавить два секрета:
-   - `SUPABASE_DIRECT_URL` — Supabase Dashboard → Connect → Direct connection (порт **5432**).
-   - `AIVEN_DATABASE_URL` — connection string из Aiven.
-3. Actions → «Миграция Supabase → Aiven» → Run workflow → в поле `confirm`
-   ввести `migrate-aiven`. Workflow сам сделает дамп, восстановление и проверку
-   счётчиков таблиц. Дамп сохранится как артефакт на 3 дня.
-4. Дальше — шаги 4–5 ниже (смена `DATABASE_URL` в Vercel).
+Скрипт `scripts/db-migrate.mjs` (обычный Node + драйвер `pg`, без `pg_dump`/`psql`):
+- источник (Supabase) открывает **только на чтение** — одной транзакцией READ ONLY, в которой и читаются все таблицы;
+- цель (Aiven) до начала работы должна быть **пустой**: если в ней есть хоть одна таблица — отказ, ничего не меняется;
+- создаёт в цели те же таблицы, столбцы, ключи и индексы, копирует строки, выставляет счётчики `serial`;
+- сверяет по каждой таблице число строк и контрольную сумму содержимого, а также последовательности и структуру;
+- запись в цель идёт одной транзакцией: при любой ошибке откатывается, цель остаётся пустой;
+- пароль в квадратных скобках (`[пароль]`, так его показывает Supabase) понимается как обычный пароль;
+  в журнал не попадают ни пароль, ни строка подключения — только адрес сервера, порт и имя базы.
 
-## Вариант Б — вручную (нужен компьютер с psql)
+Защиты: цель не должна быть Supabase, порт 6543 (Transaction pooler) не принимается ни для цели,
+ни для источника (для источника нужен Session pooler Supabase, порт 5432), источник и цель не могут быть одной базой.
+Проверено тестами `scripts/db-migrate.test.mjs` на настоящем Postgres (17 проверок; нужен
+`npm i --no-save embedded-postgres`; в CI не запускается).
 
-1. Создать аккаунт Aiven (email, без карты) → New Service → PostgreSQL → Free plan.
-   Записать connection string (URI) и пароль из Service Details.
-2. Дамп Supabase (прямой порт 5432, НЕ pooler 6543) — скрипт уже есть:
+## Шаги
 
-   ```bash
-   SOURCE_DATABASE_URL='postgresql://postgres:***@db-xxx.supabase.co:5432/postgres?sslmode=require' \
-     ./scripts/oracle-dump.sh
-   ```
+1. Сервис Aiven создан (PostgreSQL, Free plan). Нужна строка подключения из
+   Service → Overview → Connection information → **PostgreSQL service URI** (с `?sslmode=require`).
+2. В GitHub → Settings → Secrets and variables → Actions → New repository secret — два секрета
+   (их добавляет владелец репозитория):
+   - `SUPABASE_DIRECT_URL` — Supabase Dashboard → Connect → **Session pooler**, порт **5432**.
+     Строка с портом 6543 (это `DATABASE_URL` из Vercel) не подойдёт: скрипт её отклонит.
+   - `AIVEN_DATABASE_URL` — строка Aiven из п. 1.
+3. Actions → «Миграция Supabase → Aiven» → Run workflow → в поле `confirm` ввести `migrate-aiven`.
+   Это делает дамп-аналог, перенос и сверку. В журнале по каждой таблице будет
+   `источник N, цель N — совпадает`, в конце `ГОТОВО: данные перенесены и совпали.`
+   Если что-то не так, шаг завершится ошибкой и скажет почему; повторный запуск безопасен,
+   пока цель не пустая — скрипт откажется писать поверх.
+4. Смена базы на сайте: Vercel → проект → Settings → Environment Variables → `DATABASE_URL`
+   заменить на строку Aiven — в **Production и Preview** — затем Redeploy.
+5. Проверка: `/api/health` → `"db": "ok"`, счётчики сайта не ниже прежних.
+   То же самое делает workflow «Мониторинг сайта» (Actions → Run workflow):
+   в `diag/latest.txt` должны быть `db: ok`, `won 159`, `lost 44`, `pending 689`,
+   `bank 3725000`, `events 1079` (или больше) — это состояние до переноса (2026-12-24T22:00:10Z).
 
-3. Восстановить в Aiven (цель пересоздаётся; Supabase не трогается):
+## Откат
 
-   ```bash
-   CONFIRM=oracle-restore \
-   TARGET_DATABASE_URL='<connection string Aiven, sslmode=require>' \
-     ./scripts/oracle-restore.sh backup/prognoz-YYYYMMDD-HHMMSS.dump
-   ```
-
-   > Скрипт назван oracle-*, но работает с любыми Postgres-URL: только SOURCE/TARGET.
-
-4. Проверить на staging: временно задать `DATABASE_URL` (Aiven) в Vercel Preview
-   проекта, открыть предпросмотр, проверить `/api/health` → `db: ok`, банк, счётчики.
-5. Cutover: заменить `DATABASE_URL` (Production + Preview) в Vercel на строку Aiven.
-   Supabase оставить как резерв ≥ 1 недели. Откат — вернуть старый `DATABASE_URL`.
+Вернуть в Vercel старый `DATABASE_URL` (строка Supabase) и сделать Redeploy. Supabase
+не трогаем и не удаляем **не меньше недели**: всё это время там остаются живые данные.
 
 ## Что НЕ делать
 
-- Не удалять Supabase и не менять `DATABASE_URL` в Production до проверки шага 4.
-- Не восстанавливать дамп в Supabase (там и так живые данные).
+- Не удалять проект Supabase и не нажимать там «Reset database password», пока сайт работает на Supabase:
+  живой сайт сразу потеряет связь с базой.
+- Не менять `DATABASE_URL` в Production до успешного шага 3.
+- Не запускать перенос второй раз, когда в Aiven уже есть рабочие данные сайта, — скрипт откажется сам,
+  но и обходить этот отказ не нужно.
+- Строки подключения и пароли не пересылать в чат и не вставлять в код — только в Secrets GitHub и в Vercel.
+
+## Если понадобится перенести ещё раз или в другое место (с компьютера)
+
+```bash
+npm i pg
+SOURCE_URL='<строка источника>' TARGET_URL='<строка пустой цели>' CONFIRM=yes node scripts/db-migrate.mjs
+```
