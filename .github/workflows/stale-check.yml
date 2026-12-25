@@ -1,0 +1,29 @@
+name: Зависшие матчи
+# Только чтение: смотрим, какие матчи висят в «Задержке» и есть ли у источника результат.
+# Ничего не меняет ни на сайте, ни в базе.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Что висит в задержке
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+        run: |
+          set +e
+          node scripts/check-stale.mjs > /tmp/stale.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/stale.txt
+          while IFS= read -r line; do
+            [ -n "$line" ] && echo "::notice title=Зависшие матчи::$line"
+          done < /tmp/stale.txt
+          exit $code
