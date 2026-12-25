@@ -320,7 +320,19 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
       </div>
 
       {sport ? (
-        <ExpressBlock />
+        <>
+          <div className="mb-1 flex justify-end">
+            <button
+              type="button"
+              aria-label="Открыть экспрессы дня"
+              onClick={() => window.dispatchEvent(new CustomEvent("prognoz:toggle-expresses"))}
+              className="rounded-full border border-gold/50 bg-gold/10 px-2.5 py-0.5 text-[11px] font-bold text-gold hover:bg-gold/20"
+            >
+              (нажми) ↓
+            </button>
+          </div>
+          <ExpressBlock />
+        </>
       ) : (
         <div className="mb-4 grid grid-cols-4 gap-2">
           {[
