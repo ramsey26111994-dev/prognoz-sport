@@ -410,10 +410,12 @@ await test("вывод командной строки: без CONFIRM, без �
   const env = { PATH: process.env.PATH, NODE_PATH: String(process.env.NODE_PATH ?? "") };
   const summaryFile = `${base}/summary.md`;
   const reportFile = `${base}/report.md`;
-  const runCli = (extra) => spawnSync(process.execPath, [script], { env: { ...env, GITHUB_STEP_SUMMARY: summaryFile, MIGRATE_SUMMARY_FILE: reportFile, ...extra }, encoding: "utf8", timeout: 60_000 });
+  const plainFile = `${base}/plain.txt`;
+  const runCli = (extra, args = []) => spawnSync(process.execPath, [script, ...args], { env: { ...env, GITHUB_STEP_SUMMARY: summaryFile, MIGRATE_SUMMARY_FILE: reportFile, MIGRATE_REPORT_FILE: plainFile, ...extra }, encoding: "utf8", timeout: 60_000 });
+  const plain = () => (existsSync(plainFile) ? readFileSync(plainFile, "utf8") : "");
   const summary = () => (existsSync(summaryFile) ? readFileSync(summaryFile, "utf8") : "");
   const reportText = () => (existsSync(reportFile) ? readFileSync(reportFile, "utf8") : "");
-  const fresh = () => { rmSync(summaryFile, { force: true }); rmSync(reportFile, { force: true }); };
+  const fresh = () => { for (const f of [summaryFile, reportFile, plainFile]) rmSync(f, { force: true }); };
   let r = runCli({});
   assert.equal(r.status, 2);
   assert.match(r.stderr, /CONFIRM/);
@@ -439,6 +441,10 @@ await test("вывод командной строки: без CONFIRM, без �
   assert.match(summary(), /Перенос выполнен/);
   assert.match(summary(), /\| predictions \| 1234 \| 1234 \| да \|/);
   assert.equal(reportText(), summary(), "отчёт в файле тот же, что в сводке");
+  assert.match(plain(), /^Перенос выполнен: данные перенесены и совпали\.$/m);
+  assert.match(plain(), /^Последний шаг: готово$/m);
+  assert.match(plain(), /^Таблицы: .*predictions 1234\/1234.*visits 0\/0/m);
+  assert.ok(!plain().includes("localpw"), "пароль в отчёте");
   assert.ok(!summary().includes("localpw") && !reportText().includes("localpw"), "пароль в сводке");
   // повторный запуск в уже заполненную цель: код 1, шаг и причина названы, в сводке видно, что цель не тронута
   fresh();
@@ -449,7 +455,11 @@ await test("вывод командной строки: без CONFIRM, без �
   assert.match(summary(), /Перенос НЕ выполнен/);
   assert.match(summary(), /не начиналась/);
   assert.match(reportText(), /Последний шаг: проверка, что целевая база пустая/);
-  assert.ok(!summary().includes("localpw") && !reportText().includes("localpw"), "пароль в сводке");
+  assert.match(plain(), /^Перенос НЕ выполнен\.$/m);
+  assert.match(plain(), /^Последний шаг: проверка, что целевая база пустая$/m);
+  assert.match(plain(), /^Ошибка: .*не пустая/m);
+  assert.match(plain(), /^Целевая база после запуска: не пустая/m);
+  assert.ok(!`${summary()}${reportText()}${plain()}`.includes("localpw"), "пароль в сводке");
   // недоступная цель: причина и шаг названы, цель не тронута, пароль не напечатан
   fresh();
   r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: `postgres://postgres:${secret}@127.0.0.1:2/postgres?sslmode=disable` });
@@ -458,7 +468,18 @@ await test("вывод командной строки: без CONFIRM, без �
   assert.match(r.stderr, /ECONNREFUSED/);
   assert.match(summary(), /Последний шаг: соединение с целевой базой/);
   assert.match(reportText(), /Последний шаг: соединение с целевой базой/);
-  assert.ok(!`${r.stdout}${r.stderr}${summary()}${reportText()}`.includes(secret), "пароль в выводе");
+  assert.match(plain(), /^Последний шаг: соединение с целевой базой$/m);
+  assert.match(plain(), /^Ошибка: .*ECONNREFUSED/m);
+  assert.match(plain(), /^Целевая база после запуска: проверить не удалось/m);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${reportText()}${plain()}`.includes(secret), "пароль в выводе");
+  // --check: показывает, как поняты строки подключения, и не подключается никуда
+  fresh();
+  r = runCli({ CONFIRM: "yes", SOURCE_URL: `postgresql://u.ser:${secret}[x]@db-abcdefgh.supabase.co:5432/postgres?sslmode=require`, TARGET_URL: `postgres://avnadmin:${secret}@prognoz-x.a.aivencloud.com:22862/defaultdb?sslmode=require` }, ["--check"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /SOURCE_URL: длина \d+, схема postgresql, хост db-abcdefgh\.supabase\.co, порт 5432, база postgres, пользователь есть, пароль есть, параметры: sslmode, перенос строки нет, пробелы нет, кавычки нет, разбор: да/);
+  assert.match(r.stdout, /TARGET_URL: длина \d+, схема postgres, хост prognoz-x\.a\.aivencloud\.com, порт 22862, база defaultdb/);
+  assert.match(plain(), /TARGET_URL: длина/);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${plain()}`.includes(secret), "пароль в выводе --check");
 });
 
 await test("перенос в базу на другом сервере, и обратно из перенесённой базы", async () => {
