@@ -46,6 +46,16 @@ on:
         required: false
         default: false
         type: boolean
+      pick:
+        description: "Разобрать главный прогноз матча: что модель знала и почему выбрала его"
+        required: false
+        default: false
+        type: boolean
+      key:
+        description: "Ключ события для разбора прогноза (например: fs-6eToDkm4)"
+        required: false
+        default: ""
+        type: string
       corners:
         description: "Проверить котировки на угловые (5DollarFootballAPI): нужен секрет FOOTBALL_API_KEY"
         required: false
@@ -55,7 +65,7 @@ permissions:
   contents: write
 jobs:
   check:
-    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum && !inputs.corners }}
+    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum && !inputs.corners && !inputs.pick }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -83,6 +93,36 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add diag/stale.txt
           git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  pick:
+    if: ${{ inputs.pick }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Разбор главного прогноза
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+          FIND: ${{ inputs.find }}
+          KEY: ${{ inputs.key }}
+        run: |
+          set +e
+          if [ -n "$KEY" ]; then node scripts/probe-pick.mjs "--key=$KEY" > /tmp/pick.txt 2>&1; else node scripts/probe-pick.mjs "$FIND" > /tmp/pick.txt 2>&1; fi
+          code=$?
+          set -e
+          cat /tmp/pick.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/pick.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Разбор прогноза::$msg"
+          mkdir -p diag
+          cp /tmp/pick.txt diag/pick.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/pick.txt
+          git commit -q -m "Разбор главного прогноза: отчёт" || true
           git push -q || true
           exit $code
   corners:
