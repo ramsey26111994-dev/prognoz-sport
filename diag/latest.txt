@@ -1,6 +1,6 @@
-Проверено: 2026-12-25T04:32:15Z
+Проверено: 2026-12-25T04:37:24Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'unavailable', 'dbError': 'self-signed certificate in certificate chain'}
-snapshot HTTP 200: {'events': 1065, 'delayedCount': 3, 'stalePre': 3, 'todayEvents': 201, 'todayPreds': 14, 'tomorrowEvents': 588, 'statsWon': 0, 'statsLost': 0, 'statsPending': 28, 'chartPoints': 8, 'chartRetro': True, 'bank': 1010000, 'retroN': 8, 'syncedAt': 1798172739946}
-home HTML: delayedSection=True, feedHeader=True, header=True, len=292656
+health HTTP 200: {'ok': True, 'storage': 'postgres', 'db': 'ok'}
+snapshot HTTP 200: {'events': 1080, 'delayedCount': 3, 'stalePre': 3, 'todayEvents': 201, 'todayPreds': 137, 'tomorrowEvents': 590, 'statsWon': 161, 'statsLost': 46, 'statsPending': 916, 'chartPoints': 30, 'chartRetro': False, 'bank': 3725000, 'retroN': 812, 'syncedAt': 1798171989852}
+home HTML: delayedSection=True, feedHeader=True, header=True, len=506931
 VERDICT=GOOD
