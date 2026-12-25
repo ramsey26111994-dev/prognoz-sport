@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
@@ -97,13 +97,27 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
 export function ExpressBlock() {
   const { snap } = useData();
   const [open, setOpen] = useState(false);
+  const openRef = useRef(false);
+  const ref = useRef<HTMLElement>(null);
+  // Подпись «(нажми)» над плашкой — тот же переключатель, что и клик по плашке
+  const flip = () => {
+    const next = !openRef.current;
+    openRef.current = next;
+    setOpen(next);
+    if (next) ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  useEffect(() => {
+    const toggle = () => flip();
+    window.addEventListener("prognoz:toggle-expresses", toggle);
+    return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
+  }, []);
   const list = snap.express ?? [];
   const going = list.filter((x) => x.status === "pending");
   const done = list.filter((x) => x.status !== "pending");
   const won = done.filter((x) => x.status === "won").length;
   return (
-    <Card className="mb-4 overflow-hidden">
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
+    <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
+      <button onClick={flip} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
         <IconZap size={16} className="shrink-0 text-gold" />
         <span className="text-[13px] font-semibold">Экспрессы дня</span>
         <span className="truncate text-[11px] text-mut2">по 3 события</span>
@@ -136,6 +150,6 @@ export function ExpressBlock() {
           </p>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
