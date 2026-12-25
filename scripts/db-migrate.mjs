@@ -1152,24 +1152,65 @@ const noVig = (...odds) => {
   return out.map((x) => x / s);
 };
 
-/** Собираем рынок, которого нет в сохранённых рекомендациях, из линии 1X2 самого события. */
-function buildFromLine(ev, market, sel) {
+/**
+ * Собираем рынок, которого нет в сохранённых рекомендациях.
+ * Основа — линия букмекера самого события (без маржи), а если у модели уже посчитаны
+ * шансы на победу (pick.winP), смешиваем их поровну: так же поступает сама модель.
+ */
+function buildFromLine(ev, market, sel, modelWinP = null) {
   const line = ev?.line;
-  if (!line || !(line.h > 1) || !(line.a > 1)) return null;
-  const names = { home: ev.home, away: ev.away };
-  if (market === "dc" && (sel === "X2" || sel === "1X")) {
-    const p = line.d ? noVig(line.h, line.d, line.a) : noVig(line.h, line.a);
-    const x2 = line.d ? p[1] + p[2] : p[1];
-    const pS = sel === "X2" ? x2 : line.d ? p[0] + p[1] : p[0];
-    const fair = Math.round((1 / pS) * 100) / 100;
-    return { market, sel, label: `${sel} · ${sel === "X2" ? names.away : names.home} не проиграет`, line: null, p: Math.round(pS * 10000) / 10000, noVigP: Math.round(pS * 10000) / 10000, odds: null, fair, book: null, edge: null, ev: null, safe: false };
-  }
-  if (market === "ml" && (sel === "1" || sel === "2")) {
-    const p = line.d ? noVig(line.h, line.d, line.a) : noVig(line.h, line.a);
-    const pS = sel === "1" ? p[0] : line.d ? p[2] : p[1];
-    const fair = Math.round((1 / pS) * 100) / 100;
-    return { market, sel, label: `${sel === "1" ? "П1" : "П2"} · ${sel === "1" ? names.home : names.away}`, line: null, p: Math.round(pS * 10000) / 10000, noVigP: Math.round(pS * 10000) / 10000, odds: null, fair, book: null, edge: null, ev: null, safe: false };
-  }
+  const names = { home: ev?.home ?? "хозяева", away: ev?.away ?? "гости" };
+  const mp = modelWinP && modelWinP.h != null && modelWinP.a != null ? modelWinP : null;
+  const hasLine = Boolean(line && line.h > 1 && line.a > 1);
+  if (!hasLine && !mp) return null;
+  // Вероятности линии без маржи: [хозяева, ничья?, гости]
+  const nv = hasLine ? (line.d ? noVig(line.h, line.d, line.a) : noVig(line.h, line.a)) : null;
+  const nv3 = nv && line.d ? nv : nv ? [nv[0], null, nv[1]] : null;
+  const lineP = (k) => {
+    if (!nv3) return null;
+    if (k === "1") return nv3[0];
+    if (k === "2") return nv3[2];
+    if (k === "1X") return nv3[1] != null ? nv3[0] + nv3[1] : nv3[0];
+    return nv3[1] != null ? nv3[1] + nv3[2] : nv3[2];
+  };
+  const modelP = (k) => {
+    if (!mp) return null;
+    const d = mp.d ?? null;
+    if (k === "1") return mp.h;
+    if (k === "2") return mp.a;
+    if (k === "1X") return d != null ? mp.h + d : mp.h;
+    return d != null ? d + mp.a : mp.a;
+  };
+  const blendP = (k) => {
+    const a = lineP(k);
+    const b = modelP(k);
+    if (a == null && b == null) return null;
+    if (a == null) return b;
+    if (b == null) return a;
+    return 0.5 * a + 0.5 * b;
+  };
+  const build = (k, label) => {
+    const pS = blendP(k);
+    if (pS == null) return null;
+    return {
+      market,
+      sel,
+      label,
+      line: null,
+      p: Math.round(pS * 10000) / 10000,
+      noVigP: lineP(k) != null ? Math.round(lineP(k) * 10000) / 10000 : null,
+      odds: null,
+      fair: Math.round((1 / pS) * 100) / 100,
+      book: null,
+      edge: null,
+      ev: null,
+      safe: false,
+    };
+  };
+  if (market === "dc" && sel === "X2") return build("X2", `X2 · ${names.away} не проиграет`);
+  if (market === "dc" && sel === "1X") return build("1X", `1X · ${names.home} не проиграет`);
+  if (market === "ml" && sel === "1") return build("1", `П1 · ${names.home}`);
+  if (market === "ml" && sel === "2") return build("2", `П2 · ${names.away}`);
   return null;
 }
 
@@ -1198,7 +1239,7 @@ export async function pickMain(dstRaw, key, market, sel, { applicationName = "pr
       // Рынка нет в сохранённых рекомендациях — собираем его из линии 1X2 события.
       const evRows = (await db.query("select payload from public.events_cache where key = $1", [key])).rows;
       const ev = evRows[0]?.payload ?? null;
-      want = buildFromLine(ev, market, sel);
+      want = buildFromLine(ev, market, sel, pick.winP ?? null);
       if (!want) throw new Error(`в рекомендациях события ${key} нет рынка ${market}:${sel} (${recsAll.map((x) => `${x?.market}:${x?.sel}`).join(", ") || "ничего"}), и собрать его из линии события не удалось`);
       built = true;
     }
