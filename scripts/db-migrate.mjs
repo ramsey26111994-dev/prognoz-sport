@@ -1136,6 +1136,43 @@ export async function fixLowCoef(dstRaw, { apply = false, only = [], application
  *   pickMain(dstRaw, key, "dc", "X2") — сделать главным «X2 · … не проиграет».
  * Прежний главный прогноз уходит в рекомендации, если его кф не ниже 1.20.
  */
+/** Вероятности из котировок без маржи — тот же степенной метод, что и в модели (lib/model.ts). */
+const noVig = (...odds) => {
+  const q = odds.map((o) => 1 / o);
+  const sum = q.reduce((t, x) => t + x, 0);
+  if (sum <= 1 || q.some((x) => x >= 1)) return q.map((x) => x / sum);
+  let [lo, hi] = [1, 4];
+  for (let i = 0; i < 40; i++) {
+    const k = (lo + hi) / 2;
+    if (q.reduce((t, x) => t + x ** k, 0) > 1) lo = k;
+    else hi = k;
+  }
+  const out = q.map((x) => x ** hi);
+  const s = out.reduce((t, x) => t + x, 0);
+  return out.map((x) => x / s);
+};
+
+/** Собираем рынок, которого нет в сохранённых рекомендациях, из линии 1X2 самого события. */
+function buildFromLine(ev, market, sel) {
+  const line = ev?.line;
+  if (!line || !(line.h > 1) || !(line.a > 1)) return null;
+  const names = { home: ev.home, away: ev.away };
+  if (market === "dc" && (sel === "X2" || sel === "1X")) {
+    const p = line.d ? noVig(line.h, line.d, line.a) : noVig(line.h, line.a);
+    const x2 = line.d ? p[1] + p[2] : p[1];
+    const pS = sel === "X2" ? x2 : line.d ? p[0] + p[1] : p[0];
+    const fair = Math.round((1 / pS) * 100) / 100;
+    return { market, sel, label: `${sel} · ${sel === "X2" ? names.away : names.home} не проиграет`, line: null, p: Math.round(pS * 10000) / 10000, noVigP: Math.round(pS * 10000) / 10000, odds: null, fair, book: null, edge: null, ev: null, safe: false };
+  }
+  if (market === "ml" && (sel === "1" || sel === "2")) {
+    const p = line.d ? noVig(line.h, line.d, line.a) : noVig(line.h, line.a);
+    const pS = sel === "1" ? p[0] : line.d ? p[2] : p[1];
+    const fair = Math.round((1 / pS) * 100) / 100;
+    return { market, sel, label: `${sel === "1" ? "П1" : "П2"} · ${sel === "1" ? names.home : names.away}`, line: null, p: Math.round(pS * 10000) / 10000, noVigP: Math.round(pS * 10000) / 10000, odds: null, fair, book: null, edge: null, ev: null, safe: false };
+  }
+  return null;
+}
+
 export async function pickMain(dstRaw, key, market, sel, { applicationName = "prognoz-migrate-pick" } = {}) {
   const u = parseUrl(dstRaw);
   if (/(^|\.)supabase\.(co|com)$/i.test(u.host)) throw new Error("менять можно только целевую базу (Aiven), это похоже на Supabase");
@@ -1155,8 +1192,16 @@ export async function pickMain(dstRaw, key, market, sel, { applicationName = "pr
     const pick = r.pick && typeof r.pick === "object" ? r.pick : null;
     if (!pick) throw new Error(`у события ${key} нет прогноза`);
     const recsAll = Array.isArray(pick.recs) ? pick.recs : [];
-    const want = recsAll.find((x) => x?.market === market && x?.sel === sel);
-    if (!want) throw new Error(`в рекомендациях события ${key} нет рынка ${market}:${sel}; есть: ${recsAll.map((x) => `${x?.market}:${x?.sel}`).join(", ") || "ничего"}`);
+    let want = recsAll.find((x) => x?.market === market && x?.sel === sel);
+    let built = false;
+    if (!want) {
+      // Рынка нет в сохранённых рекомендациях — собираем его из линии 1X2 события.
+      const evRows = (await db.query("select payload from public.events_cache where key = $1", [key])).rows;
+      const ev = evRows[0]?.payload ?? null;
+      want = buildFromLine(ev, market, sel);
+      if (!want) throw new Error(`в рекомендациях события ${key} нет рынка ${market}:${sel} (${recsAll.map((x) => `${x?.market}:${x?.sel}`).join(", ") || "ничего"}), и собрать его из линии события не удалось`);
+      built = true;
+    }
     if (!ok(want.odds, want.fair)) throw new Error(`у рынка ${want.label} кф ${shown(want.odds, want.fair)} ниже 1.20 — такой главный прогноз не ставим`);
     const rest = recsAll.filter((x) => x !== want && ok(x?.odds, x?.fair));
     if (ok(pick.odds, pick.fair) && !rest.some((x) => x.market === pick.market && x.sel === pick.sel))
@@ -1181,7 +1226,7 @@ export async function pickMain(dstRaw, key, market, sel, { applicationName = "pr
       fixedAt: Date.now(),
       recs: rest,
       factors: [want.odds ? `${want.book}: кф ${Number(want.odds).toFixed(2)}` : `Модельный кф ${Number(want.fair).toFixed(2)}`, ...factors],
-      why: `Главный прогноз назначен вручную: «${want.label}»`,
+      why: `Главный прогноз назначен вручную: «${want.label}»${built ? " (собран из линии букмекера события)" : ""}`,
     };
     await db.query("begin");
     try {
@@ -1198,7 +1243,7 @@ export async function pickMain(dstRaw, key, market, sel, { applicationName = "pr
       await db.query("rollback").catch(() => {});
       throw new Error(`назначение не удалось, ничего не изменено: ${e.message}`);
     }
-    return { key, match: `${r.home} — ${r.away}`, before: pick.label, beforeCoef: shown(pick.odds, pick.fair), after: next.label, afterP: next.p, afterCoef: shown(next.odds, next.fair), recs: rest.length };
+    return { key, match: `${r.home} — ${r.away}`, before: pick.label, beforeCoef: shown(pick.odds, pick.fair), after: next.label, afterP: next.p, afterCoef: shown(next.odds, next.fair), recs: rest.length, built };
   } finally {
     await db.end().catch(() => {});
   }
@@ -1361,7 +1406,7 @@ async function main() {
     let code = 1;
     try {
       const r = await pickMain(dstRaw, key, market, sel);
-      say(`НАЗНАЧЕН ${r.key} | ${r.match}: было «${r.before}» (кф ${r.beforeCoef ?? "—"}), стало «${r.after}» (${Math.round((r.afterP ?? 0) * 100)}%, кф ${r.afterCoef ?? "—"}), в рекомендациях осталось ${r.recs} рынков.`, true, "Главный прогноз");
+      say(`НАЗНАЧЕН ${r.key} | ${r.match}: было «${r.before}» (кф ${r.beforeCoef ?? "—"}), стало «${r.after}» (${Math.round((r.afterP ?? 0) * 100)}%, кф ${r.afterCoef ?? "—"}), в рекомендациях осталось ${r.recs} рынков.${r.built ? " Рынок собран из линии букмекера события." : ""}`, true, "Главный прогноз");
       code = 0;
     } catch (e) {
       say(`НЕ НАЗНАЧЕН: ${maskSecrets(describeError(e))}`, true, "Главный прогноз");

@@ -1198,6 +1198,8 @@ async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDr
   const pre = ev.state === "pre" && ev.ts > now;
   if (!pre && (ev.state !== "post" || old)) return;
   if (old && old.status !== "pending") return;
+  // Прогноз, назначенный вручную, модель не пересчитывает: его выбрал владелец.
+  if (old?.pick?.why?.startsWith("Главный прогноз назначен вручную")) return;
 
   const pick = predict(ev, en, S.model);
   if (!pick) {
