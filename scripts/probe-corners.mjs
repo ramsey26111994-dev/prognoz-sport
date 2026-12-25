@@ -27,15 +27,22 @@ const H = key ? { Authorization: `Bearer ${key}` } : {};
 if (key) {
   let list = [];
   let day = "";
-  for (let i = 0; i < 4 && !list.length; i++) {
-    const start = Math.floor(new Date(new Date(Date.now() + i * 864e5).toISOString().slice(0, 10) + "T00:00:00Z").getTime() / 1000);
+  const seen = new Set();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  // Проверяем и прошедшие даты: матч мог быть уже сыгран, а проба только
+  // следующих дней покажет ноль даже при наличии данных в источнике.
+  for (let i = -7; i <= 4; i++) {
+    const start = Math.floor(new Date(today.getTime() + i * 864e5).getTime() / 1000);
     const d = new Date(start * 1000).toISOString().slice(0, 10);
-    const j = await fetch(`${API}/fixtures?start_time=${start}&end_time=${start + 86399}&per_page=100&lang=ru`, { headers: H }).then((r) => r.json());
+    const response = await fetch(`${API}/fixtures?start_time=${start}&end_time=${start + 86400}&per_page=100&page=1&lang=ru`, { headers: H });
+    const j = await response.json().catch(() => ({}));
     const got = j?.data ?? [];
-    out.push(`${d}: матчей ${got.length}`);
-    if (got.length) [list, day] = [got, d];
+    out.push(`${d}: HTTP ${response.status}, матчей ${got.length}, еще страниц ${Boolean(j?.pagination?.has_more)}${j?.error ? `, ошибка ${j.error}` : ""}`);
+    if (got.length && !day) day = d;
+    for (const f of got) if (f?.id != null && !seen.has(Number(f.id))) { seen.add(Number(f.id)); list.push(f); }
   }
-  out.push(`смотрим матчи за ${day}`);
+  out.push(`смотрим матчи за ${day || "диапазон"}, всего уникальных ${list.length}`);
   const shown = list.filter((f) => find.test(`${f.teams?.home?.name} — ${f.teams?.away?.name}`)).slice(0, limit);
   for (const f of shown) {
     out.push(`МАТЧ ${f.id} | ${f.league?.name} | ${f.teams?.home?.name} — ${f.teams?.away?.name} | ${f.kickoff_utc}`);
