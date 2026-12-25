@@ -194,8 +194,10 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
   // В «Прошедших» сортируем СТРОГО сверху вниз от только что завершившихся новых к более старым!
   const list = useMemo(() => {
-    // Чип «Задержка матча»: только просроченные события, независимо от дня
+    // Чип «Задержка матча» на «Сегодня»: только просроченные события
     if (cat === "delayed") {
+      // Задержки — это расписание на «Сегодня», а не идущие матчи.
+      if (day === "live") return [];
       return snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed");
     }
     const filtered = bucket.filter((e) => cat === "all" || (sport ? e.cat : e.game) === cat);
@@ -214,9 +216,10 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     return [...m.values()];
   }, [list, limit, day]);
 
-  // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча»
+  // Автоматическую секцию задержек показываем только на «Сегодня»:
+  // во «В лайве» она не должна смешиваться с идущими событиями.
   const delayedGroups = useMemo(() => {
-    if (day !== "live" && day !== "today") return [];
+    if (day !== "today") return [];
     if (cat === "delayed") return []; // список уже показывает только задержанные
     const m = new Map<string, Ev[]>();
     for (const e of snap.events) {
@@ -266,6 +269,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
             key={d}
             onClick={() => {
               setDay(d);
+              if (d !== "today" && cat === "delayed") setCat("all");
               setLimit(40);
             }}
             aria-pressed={day === d}
@@ -300,7 +304,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 })}
           />
         ))}
-        {sport && day === "live" && (
+        {sport && day === "today" && (
           <Tile
             label="Задержка матча"
             n={delayedTotal}
@@ -360,7 +364,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </span>
       </div>
 
-      {(day === "live" || day === "today") && delayedGroups.length > 0 && (
+      {day === "today" && delayedGroups.length > 0 && (
         <div className="mb-4">
           <div className="mb-2 flex items-center gap-2">
             <span className="text-[15px] font-bold">Задержка матча</span>
