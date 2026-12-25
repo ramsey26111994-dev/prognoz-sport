@@ -662,10 +662,25 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     const seqDst = await sequenceState(dst, dstSchema);
     for (const [name, s] of seqSrc) {
       const d = seqDst.get(name);
-      const eq = Boolean(d) && d.last_value === s.last_value && d.is_called === s.is_called;
+      // Последовательности не входят в снимок транзакции: пока идёт перенос, живой источник успевает
+      // выдать новые номера, и его значение оказывается больше. Для цели важно другое — чтобы её
+      // собственный счётчик не отставал от её собственных данных, иначе новые строки упрутся в занятый id.
+      const used = s.used_by;
+      let dataMax = null;
+      if (used?.table_name && used?.col_name) {
+        const r = await dst.query(`select max(${ident(used.col_name)})::text as m from public.${ident(used.table_name)}`);
+        dataMax = r.rows[0].m;
+      }
+      const next = d && d.last_value !== null && d.last_value !== undefined ? (d.is_called ? BigInt(d.last_value) + BigInt(s.seqincrement ?? 1) : BigInt(d.last_value)) : null;
+      const eq = Boolean(d) && next !== null && (dataMax === null || next > BigInt(dataMax));
       if (!eq) ok = false;
       report.sequences[name] = { source: s.last_value, target: d?.last_value ?? null, same: eq };
-      log(`  последовательность ${name}: источник ${s.last_value}${s.is_called ? "" : " (не использовалась)"}, цель ${d ? d.last_value : "нет"} — ${eq ? "совпадает" : "РАСХОДИТСЯ"}`);
+      const tail = eq
+        ? dataMax !== null
+          ? `не отстаёт от данных цели (наибольшее значение в данных ${dataMax})`
+          : "не отстаёт от данных цели (данных нет)"
+        : `ОТСТАЁТ от данных цели (наибольшее значение в данных ${dataMax})`;
+      log(`  последовательность ${name}: источник ${s.last_value}${s.is_called ? "" : " (не использовалась)"}, цель ${d ? d.last_value : "нет"} — ${tail}`);
     }
     report.schemaDiff = schemaDiff(srcSchema, dstSchema);
     for (const d of report.schemaDiff) log(`  отличие структуры: ${d}`);
@@ -759,10 +774,20 @@ export function describeError(e) {
 /** Отчёт для сводки запуска GitHub Actions (GITHUB_STEP_SUMMARY): результат виден без скачивания журнала. */
 export function summaryMarkdown(r) {
   const lines = [];
-  lines.push(r.ok ? "### Перенос выполнен: данные перенесены и совпали" : "### Перенос НЕ выполнен");
+  lines.push(
+    r.kind === "sync"
+      ? r.ok
+        ? "### Досинхронизация выполнена: в цели теперь не меньше строк, чем в источнике"
+        : "### Досинхронизация НЕ выполнена"
+      : r.ok
+        ? "### Перенос выполнен: данные перенесены и совпали"
+        : "### Перенос НЕ выполнен",
+  );
   lines.push("", `Последний шаг: ${r.step}`);
   if (r.error) lines.push(`Ошибка: ${String(r.error).split("\n").join(" ")}${r.errorCode ? ` (код ${r.errorCode})` : ""}`);
-  if (!r.targetStarted) lines.push("Запись в целевую базу не начиналась: в ней ничего не изменено.");
+  if (r.kind === "sync") {
+    // у досинхронизации цель уже заполнена, отдельной строки про пустую цель не нужно
+  } else if (!r.targetStarted) lines.push("Запись в целевую базу не начиналась: в ней ничего не изменено.");
   else if (!r.ok && !Object.keys(r.tables).length) lines.push("Запись в целевую базу не завершилась и откатилась: она осталась пустой.");
   const names = Object.keys(r.tables);
   if (names.length) {
@@ -782,7 +807,7 @@ export function summaryMarkdown(r) {
 export function reportLines(r) {
   const one = (x) => maskSecrets(String(x)).split("\n").join(" ");
   const lines = [];
-  lines.push(r.ok ? "Перенос выполнен: данные перенесены и совпали." : "Перенос НЕ выполнен.");
+  lines.push(r.kind === "sync" ? (r.ok ? "Досинхронизация выполнена: в цели теперь не меньше строк, чем в источнике." : "Досинхронизация НЕ выполнена.") : r.ok ? "Перенос выполнен: данные перенесены и совпали." : "Перенос НЕ выполнен.");
   lines.push(`Последний шаг: ${one(r.step)}`);
   if (r.error) lines.push(`Ошибка: ${one(r.error)}${r.errorCode ? ` (код ${one(r.errorCode)})` : ""}`);
   if (r.sourceShape) lines.push(`Строка источника в секрете, без пароля: ${one(r.sourceShape)}`);
@@ -800,7 +825,8 @@ export function reportLines(r) {
   const names = Object.keys(r.tables ?? {});
   if (names.length) lines.push(`Таблицы: ${names.map((n) => `${n} ${r.tables[n].source}/${r.tables[n].target}${r.tables[n].same ? "" : " РАСХОДИТСЯ"}`).join(", ")}`);
   const seqs = Object.keys(r.sequences ?? {});
-  if (seqs.length) lines.push(`Последовательности: ${seqs.map((n) => `${n} ${r.sequences[n].source}/${r.sequences[n].target}${r.sequences[n].same ? "" : " РАСХОДИТСЯ"}`).join(", ")}`);
+  if (seqs.length)
+    lines.push(`Последовательности: ${seqs.map((n) => `${n} источник ${r.sequences[n].source}, цель ${r.sequences[n].target}${r.sequences[n].same ? "" : " — ОТСТАЁТ ОТ ДАННЫХ ЦЕЛИ"}`).join(", ")}`);
   for (const d of r.schemaDiff ?? []) lines.push(`Отличие структуры: ${one(d)}`);
   return lines;
 }
@@ -845,6 +871,149 @@ export function urlShape(raw) {
   return out;
 }
 
+/**
+ * Только чтение: сколько строк в каждой таблице и что со счётчиками. Нужно, чтобы видеть,
+ * насколько источник и цель разошлись после переноса (источник живой и продолжает меняться).
+ */
+export async function counts(raw, applicationName = "prognoz-migrate-counts") {
+  const db = clientFor(raw, applicationName);
+  db.on("error", () => {});
+  try {
+    await db.connect();
+    const out = { tables: {}, status: {}, sequences: {}, maxId: null };
+    for (const t of TABLES) {
+      try {
+        out.tables[t] = (await db.query(`select count(*)::int as n from public.${ident(t)}`)).rows[0].n;
+      } catch (e) {
+        out.tables[t] = `нет (${e?.code ?? "ошибка"})`;
+      }
+    }
+    try {
+      for (const r of (await db.query("select status, count(*)::int as n from public.predictions group by status order by status")).rows) out.status[r.status] = r.n;
+      out.maxId = (await db.query("select coalesce(max(id), 0)::text as m from public.predictions")).rows[0].m;
+    } catch {
+      // таблицы прогнозов нет — считать нечего
+    }
+    try {
+      for (const r of (await db.query("select sequencename, last_value from pg_sequences where schemaname = 'public'")).rows) out.sequences[r.sequencename] = r.last_value;
+    } catch {
+      // последовательностей нет или нет прав на них
+    }
+    return out;
+  } finally {
+    await db.end().catch(() => {});
+  }
+}
+
+/** Копия insertRows, но с обновлением уже существующих строк: повторный запуск ничего не портит. */
+async function upsertRows(db, table, cols, rows) {
+  if (!rows.length) return;
+  const t = fq(table.table_schema, table.table_name);
+  const colSql = cols.map((c) => ident(c.attname)).join(", ");
+  const casts = cols.map((c) => (c.isArray || c.json ? "" : `::${castType(c)}`));
+  const key = table.pkey.map((name) => ident(String(name)));
+  const rest = cols.filter((c) => !table.pkey.includes(c.attname)).map((c) => `${ident(c.attname)} = excluded.${ident(c.attname)}`);
+  if (!key.length) throw new Error(`в таблице ${table.table_name} нет первичного ключа, досинхронизировать её нельзя`);
+  const conflict = rest.length ? `on conflict (${key.join(", ")}) do update set ${rest.join(", ")}` : `on conflict (${key.join(", ")}) do nothing`;
+  for (let i = 0; i < rows.length; i += 100) {
+    const part = rows.slice(i, i + 100);
+    const params = [];
+    const tuples = part
+      .map((r) => `(${cols.map((c, j) => {
+        params.push(bindValue(c, r[j]));
+        return `$${params.length}${casts[j]}`;
+      }).join(", ")})`)
+      .join(", ");
+    await db.query(`insert into ${t} (${colSql}) values ${tuples} ${conflict}`, params);
+  }
+}
+
+/**
+ * Досинхронизация: свежие строки источника дописываются в уже заполненную цель, существующие
+ * обновляются, ничего не удаляется и не стирается. Нужна перед переключением сайта, чтобы
+ * в цели оказались самые свежие данные (источник всё это время живёт и меняется).
+ * Источник открывается только на чтение; в цель всё пишется одной транзакцией.
+ */
+export async function sync({ srcRaw, dstRaw, log = console.log, applicationName = "prognoz-migrate" }) {
+  const { src: srcU, dst: dstU } = assertSafe(srcRaw, dstRaw);
+  if (srcU.host.toLowerCase() === dstU.host.toLowerCase() && srcU.port === dstU.port && srcU.database === dstU.database)
+    throw new Error("источник и цель — одна и та же база, досинхронизация отменена");
+  const report = { ok: false, kind: "sync", step: "проверка строк подключения", tables: {}, sequences: {}, schemaDiff: [] };
+  let src;
+  let dst;
+  try {
+    report.step = "соединение с источником";
+    src = await connectSource(srcRaw, `${applicationName}-src`, log);
+    src.on("error", (e) => log(`Источник: соединение прервано (${maskSecrets(e?.message ?? e)})`));
+    report.step = "соединение с целевой базой";
+    dst = clientFor(dstRaw, `${applicationName}-dst`);
+    dst.on("error", (e) => log(`Цель: соединение прервано (${maskSecrets(e?.message ?? e)})`));
+    await dst.connect();
+
+    report.step = "чтение структуры";
+    await src.query("begin transaction isolation level repeatable read read only");
+    const srcSchema = await introspect(src);
+    const dstSchema = await introspect(dst);
+    const srcTables = srcSchema.classes.filter(isTable).filter((c) => TABLES.includes(c.table_name));
+    const dstTables = dstSchema.classes.filter(isTable);
+    const missing = srcTables.filter((c) => !dstTables.some((d) => d.table_name === c.table_name)).map((c) => c.table_name);
+    if (missing.length) throw new Error(`в целевой базе нет таблиц: ${missing.join(", ")} — сначала нужен обычный перенос в пустую базу`);
+
+    report.step = "чтение данных источника";
+    const tableNames = new Set(srcTables.map((c) => c.table_name));
+    const tables = srcTables.map((c) => ({ ...c, cols: colsOfTable(srcSchema, c, tableNames), pkey: pkeyColsOf(srcSchema, c) }));
+    const data = new Map();
+    for (const t of tables) data.set(t.table_name, await fetchRows(src, srcSchema, t, t.cols, t.pkey));
+
+    report.step = "запись в целевую базу";
+    await dst.query("begin");
+    try {
+      for (const t of tables) {
+        const rows = data.get(t.table_name);
+        await upsertRows(dst, t, t.cols, rows);
+        const total = (await dst.query(`select count(*)::int as n from public.${ident(t.table_name)}`)).rows[0].n;
+        report.tables[t.table_name] = { source: rows.length, target: total, same: total >= rows.length };
+        log(`  ${t.table_name}: в источнике ${rows.length}, в цели теперь ${total}`);
+      }
+      // Счётчик в цели должен быть не меньше, чем в источнике, и не меньше её собственных данных
+      const seqSrc = await sequenceState(src, srcSchema);
+      const seqDst = await sequenceState(dst, dstSchema);
+      for (const s of srcSchema.sequences) {
+        if (s.deptype === "i") continue;
+        const fromSrc = seqSrc.get(s.seq_name);
+        const fromDst = seqDst.get(s.seq_name);
+        const used = s.used_by;
+        let dataMax = null;
+        if (used?.table_name && used?.col_name) {
+          const r = await dst.query(`select max(${ident(used.col_name)})::text as m from public.${ident(used.table_name)}`);
+          dataMax = r.rows[0].m;
+        }
+        const nums = [fromSrc?.last_value, fromDst?.last_value, dataMax].filter((v) => v !== null && v !== undefined && /^-?\d+$/.test(String(v))).map((v) => BigInt(String(v)));
+        const want = nums.length ? nums.reduce((a, b) => (a >= b ? a : b)) : null;
+        if (want === null) continue;
+        await dst.query(`select setval($1, $2::bigint, true)`, [`public.${ident(s.seq_name)}`, String(want)]);
+        report.sequences[s.seq_name] = { source: fromSrc?.last_value ?? null, target: String(want), same: true };
+        log(`  последовательность ${s.seq_name}: выставлена в цели на ${want}`);
+      }
+      await dst.query("commit");
+    } catch (e) {
+      await dst.query("rollback").catch(() => {});
+      throw new Error(`досинхронизация не удалась, цель осталась прежней: ${e.message}`);
+    }
+    report.ok = Object.values(report.tables).every((t) => t.same);
+    report.step = report.ok ? "готово" : "в цели строк меньше, чем в источнике";
+    return report;
+  } catch (e) {
+    report.error = maskSecrets(describeError(e));
+    report.errorCode = e?.code ?? e?.cause?.code ?? null;
+    e.report = report;
+    throw e;
+  } finally {
+    await src?.end().catch(() => {});
+    await dst?.end().catch(() => {});
+  }
+}
+
 async function main() {
   const srcRaw = process.env.SOURCE_URL;
   const dstRaw = process.env.TARGET_URL;
@@ -877,20 +1046,21 @@ async function main() {
     console.error("Нужны переменные SOURCE_URL и TARGET_URL (строки подключения postgres://...).");
     finish(2);
   }
+  // Строка в журнал, в сводку и в файл отчёта; в GitHub Actions ещё и пометкой запуска.
+  const say = (line, annotate, title = "Разбор строки подключения") => {
+    console.log(line);
+    // Пометка запуска GitHub Actions видна через API без скачивания журнала; в ней нет ни пароля, ни содержимого полей.
+    if (annotate && process.env.GITHUB_ACTIONS === "true")
+      console.log(`::notice title=${title}::${line.replace(/%/g, "%25").replace(/[\r\n]+/g, " ")}`);
+    try {
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`, "utf8");
+      if (process.env.MIGRATE_REPORT_FILE) appendFileSync(process.env.MIGRATE_REPORT_FILE, line + "\n", "utf8");
+    } catch {
+      // отчёт не записался — не беда, строка уже в журнале
+    }
+  };
   // --check: только показать, как поняты строки подключения (без пароля), никуда не подключаться
   if (process.argv.includes("--check")) {
-    const say = (line, annotate) => {
-      console.log(line);
-      // Пометка запуска GitHub Actions видна через API без скачивания журнала; в ней нет ни пароля, ни содержимого полей.
-      if (annotate && process.env.GITHUB_ACTIONS === "true")
-        console.log(`::notice title=Разбор строки подключения::${line.replace(/%/g, "%25").replace(/[\r\n]+/g, " ")}`);
-      try {
-        if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`, "utf8");
-        if (process.env.MIGRATE_REPORT_FILE) appendFileSync(process.env.MIGRATE_REPORT_FILE, line + "\n", "utf8");
-      } catch {
-        // отчёт не записался — не беда, строка уже в журнале
-      }
-    };
     for (const [name, raw] of [["SOURCE_URL", srcRaw], ["TARGET_URL", dstRaw]]) {
       const shape = urlShape(raw);
       const line = `${name}: длина ${shape.length}, схема ${shape.scheme}, хост ${shape.host}, порт ${shape.port}, база ${shape.database}, пользователь ${shape.hasUser ? "есть" : "НЕТ"}, пароль ${shape.hasPassword ? "есть" : "НЕТ"}, ${shape.tail}, перенос строки ${shape.lineBreaks ? "ЕСТЬ" : "нет"}, пробелы ${shape.spaces ? "ЕСТЬ" : "нет"}, кавычки ${shape.quotes ? "ЕСТЬ" : "нет"}, разбор: ${shape.parsed}`;
@@ -905,6 +1075,43 @@ async function main() {
       for (const h of hints) say(`${name}, пароль: ${h}`, true);
     }
     process.exit(0);
+  }
+  // --counts: только чтение. Сколько строк в источнике и в цели — видно, насколько они разошлись.
+  if (process.argv.includes("--counts")) {
+    let bad = 0;
+    for (const [name, raw] of [["Источник (Supabase)", srcRaw], ["Цель (Aiven)", dstRaw]]) {
+      try {
+        const c = await counts(raw);
+        say(`${name}: ${safeUrlLine(raw)}`, true, "Что в базе сейчас");
+        say(`${name}: строк по таблицам — ${Object.entries(c.tables).map(([k, v]) => `${k} ${v}`).join(", ")}`, true, "Что в базе сейчас");
+        say(
+          `${name}: прогнозы по состоянию — ${Object.keys(c.status).length ? Object.entries(c.status).map(([k, v]) => `${k} ${v}`).join(", ") : "нет таблицы"}, наибольший id ${c.maxId ?? "—"}, последовательности — ${Object.entries(c.sequences).map(([k, v]) => `${k} ${v ?? "не использовалась"}`).join(", ") || "нет"}`,
+          true,
+          "Что в базе сейчас",
+        );
+      } catch (e) {
+        bad++;
+        say(`${name}: посчитать не удалось (${maskSecrets(describeError(e))})`, true, "Что в базе сейчас");
+      }
+    }
+    process.exit(bad ? 1 : 0);
+  }
+  // --sync: дописать в цель свежие строки источника. Ничего не удаляет, источник только читается.
+  if (process.argv.includes("--sync")) {
+    let report;
+    let code = 1;
+    try {
+      say("ВНИМАНИЕ: досинхронизацию делают ДО переключения сайта на Aiven. Если сайт уже работает на Aiven, запускать её нельзя — она перезапишет свежие данные старыми.", true, "Досинхронизация");
+      report = await sync({ srcRaw, dstRaw, log: (s) => say(s, true, "Досинхронизация") });
+      say("Досинхронизация выполнена: в цели теперь не меньше строк, чем в источнике.", true, "Досинхронизация");
+      code = 0;
+    } catch (e) {
+      report = e?.report ?? { ok: false, step: "не начата", tables: {}, sequences: {}, schemaDiff: [] };
+      say(`Досинхронизация НЕ выполнена. Последний шаг: ${report.step}. Причина: ${maskSecrets(describeError(e))}`, true, "Досинхронизация");
+      code = 1;
+    }
+    for (const l of reportLines(report)) say(l, true, "Досинхронизация");
+    finish(code, report);
   }
   let code = 1;
   let report;
