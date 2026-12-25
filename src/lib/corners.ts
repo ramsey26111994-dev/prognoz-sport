@@ -268,3 +268,19 @@ export function modelTotalLines(label: string, exp: CornersExpectation, kind: Co
   }
   return out;
 }
+
+/**
+ * Правдоподобны ли угловые отдельного матча.
+ *
+ * Проверено на живых данных источника: у Астон Виллы попались «угловые 12:0» и «8:1» —
+ * в Премьер-лиге такого не бывает, при этом таблица угловых лиги по той же команде
+ * сходится с линией букмекера. Значит, отдельным матчам верить нельзя, и мы их
+ * отбрасываем: ноль угловых у одной из сторон обычно означает потерянное значение,
+ * а не настоящий ноль.
+ */
+export function plausibleCorners(h: number, a: number): boolean {
+  if (!isFinite(h) || !isFinite(a)) return false;
+  if (h <= 0 || a <= 0) return false;
+  if (h > 20 || a > 20) return false;
+  return true;
+}

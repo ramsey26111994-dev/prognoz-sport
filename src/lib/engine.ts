@@ -43,7 +43,7 @@ import type {
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
 import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
-import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
+import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -1909,7 +1909,10 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   let away = teamCorners(ev.away, cornerRecordsFor(ev.away, events, statsOf, now));
   // Матчи из второго источника несут угловые каждого матча — это точнее нашего кэша
   const fromMatches = (list: ApiMatch[] | undefined, name: string): TeamCorners | null => {
-    const withC = (list ?? []).filter((m) => m.corners);
+    // Угловые отдельных матчей источника бывают неправдоподобны (встречались 12:0 и 8:1),
+    // поэтому берём только те матчи, где число угловых похоже на настоящее.
+    const withC = (list ?? []).filter((m) => m.corners && plausibleCorners(m.corners.h, m.corners.a));
+    if (withC.length < 5) return null;
     if (!withC.length) return null;
     const ours = (m: ApiMatch) => (norm(m.homeName) === norm(name) ? [m.corners!.h, m.corners!.a] : [m.corners!.a, m.corners!.h]);
     const f = withC.map((m) => ours(m)[0]);
@@ -1960,8 +1963,8 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
 
   // ---- карточки: свои средние по матчам команд и по уже собранной статистике матчей
   const cardFrom = (list: ApiMatch[] | undefined, name: string) => {
-    const withC = (list ?? []).filter((m) => m.cards);
-    if (!withC.length) return null;
+    const withC = (list ?? []).filter((m) => m.cards && m.cards.h > 0 && m.cards.a > 0 && m.cards.h <= 12 && m.cards.a <= 12);
+    if (withC.length < 5) return null;
     const ours = (m: ApiMatch) => (norm(m.homeName) === norm(name) ? [m.cards!.h, m.cards!.a] : [m.cards!.a, m.cards!.h]);
     return {
       name,
