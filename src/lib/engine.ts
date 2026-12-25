@@ -42,7 +42,7 @@ import type {
   SpecialsView,
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
-import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
+import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, hasFootballApi, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
 import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
@@ -235,8 +235,14 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
       : null,
     injurySource: raw.injurySource ?? { name: "Flashscore", status: "no_data" },
     injuryChecks: Array.isArray(raw.injuryChecks) ? raw.injuryChecks : undefined,
+    formChecks: Array.isArray(raw.formChecks) ? raw.formChecks : undefined,
     impact: raw.impact ?? null,
     rating: raw.rating ?? null,
+    standing: raw.standing ?? null,
+    apiMatches:
+      raw.apiMatches && Array.isArray(raw.apiMatches.home) && Array.isArray(raw.apiMatches.away)
+        ? { home: raw.apiMatches.home, away: raw.apiMatches.away }
+        : null,
     tennisRanks: raw.tennisRanks ?? null,
   };
 }
@@ -979,10 +985,61 @@ function mergeGames(primary: Game[], extra: Game[], limit = 10): Game[] {
   return [...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit);
 }
 
+function mergeApiMatches(base: Enrich["apiMatches"], extra: FormAndH2H): NonNullable<Enrich["apiMatches"]> {
+  const merge = (oldItems: unknown[] | undefined, next: ApiMatch[]) => {
+    const byId = new Map<number, unknown>();
+    for (const item of [...(oldItems ?? []), ...next]) {
+      const id = (item as ApiMatch | null)?.id;
+      if (typeof id === "number") byId.set(id, item);
+    }
+    return [...byId.values()].slice(-40);
+  };
+  return { home: merge(base?.home, extra.homeMatches), away: merge(base?.away, extra.awayMatches) };
+}
+
+function footballFormRetryDue(ev: EvFull, en: Enrich): boolean {
+  return Boolean(
+    hasFootballApi() &&
+      ev.kind === "sport" &&
+      ev.cat === "football" &&
+      ev.prio >= 66 &&
+      ev.ref &&
+      ev.state === "pre" &&
+      ev.ts > Date.now() &&
+      (!en.h2h.length || !en.apiMatches) &&
+      Date.now() - (S.tried.get(`football-form:${ev.key}`) ?? 0) > 6 * HOUR,
+  );
+}
+
+/** Лениво дозагружаем только отсутствующие данные у ещё не начавшегося матча. */
+async function retryFootballForm(ev: EvFull, en: Enrich): Promise<Enrich> {
+  if (!footballFormRetryDue(ev, en)) return en;
+  S.tried.set(`football-form:${ev.key}`, Date.now());
+  const extra = await formAndH2H(ev).catch(() => null);
+  if (!extra || (!extra.found && !extra.h2h.length)) return en;
+  const name = "5DollarFootballAPI · форма и личные встречи";
+  const next: Enrich = {
+    ...en,
+    at: Date.now(),
+    home: mergeGames(en.home, extra.home),
+    away: mergeGames(en.away, extra.away),
+    h2h: mergeGames(en.h2h, extra.h2h, 20),
+    apiMatches: mergeApiMatches(en.apiMatches, extra),
+    formChecks: [...(en.formChecks ?? []).filter((c) => c.name !== name), { name, status: "ok" }],
+  };
+  S.enrich.set(ev.key, next);
+  S.dirty.add(ev.key);
+  // applyPick сам не трогает начавшиеся/завершённые матчи и ручной прогноз.
+  await applyPick(ev, next, en).catch((e) => log("дозагрузка прогноза:", String(e).slice(0, 120)));
+  touch();
+  return next;
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
   const team = ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball";
   const checks: SourceCheck[] = [];
+  const formChecks: SourceCheck[] = [];
   const oddsChecks: SourceCheck[] = [];
   const hasLine = (o: Odds) => Boolean(sanitizeOdds(o));
 
@@ -999,7 +1056,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // а дополняет его — берём объединение, поэтому данных становится больше, а не меньше.
   let extraForm: FormAndH2H | null = null;
   if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
-    extraForm = await check(checks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
+    extraForm = await check(formChecks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
     if (extraForm?.found) {
       games.home = mergeGames(games.home, extraForm.home);
       games.away = mergeGames(games.away, extraForm.away);
@@ -1007,18 +1064,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     }
   }
 
-  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
-  // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
-  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
-    const bo = await check(oddsChecks, "5DollarFootballAPI · обе забьют", () => fetchBookOdds(ev), (r) => Boolean(r?.btts));
-    if (bo?.btts && fsOdds) {
-      const list = (fsOdds.btts ??= []);
-      if (!list.some((b) => /bet ?365/i.test(b.book)))
-        list.push({ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo });
-    }
-  }
-
-  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
+  // Обе забьют от Bet365: один запрос на матч. Дальше модель сама решает,
   // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
   let extraBtts: Odds["btts"] = [];
   if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
@@ -1089,6 +1135,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     injuries,
     injurySource: { name, status: injuries && filled(injuries) ? "ok" : "no_data" },
     injuryChecks,
+    formChecks,
     impact,
     tennisRanks:
       ev.cat === "tennis"
@@ -2096,6 +2143,9 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
     await Promise.race([refreshLive().catch(() => {}), sleep(8_000)]);
     ev = S.events.get(key) ?? ev;
   }
+
+  const cachedEn = S.enrich.get(key);
+  if (cachedEn) await retryFootballForm(ev, cachedEn).catch(() => cachedEn);
 
   let d = S.detail.get(key) ?? null;
   let ready = fresh(ev, d ?? undefined);

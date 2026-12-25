@@ -308,6 +308,8 @@ export interface Enrich {
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;
   injuryChecks?: SourceCheck[];
+  /** Отдельные проверки формы и личных встреч; не смешиваем их с травмами. */
+  formChecks?: SourceCheck[];
   impact?: Impact | null;
   rating?: { h: number; a: number } | null;
   /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
