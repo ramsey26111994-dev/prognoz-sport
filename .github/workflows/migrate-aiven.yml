@@ -6,8 +6,10 @@ name: Миграция Supabase → Aiven
 # Секреты (Settings → Secrets and variables → Actions → New repository secret):
 #   SUPABASE_DIRECT_URL — строка подключения Supabase Dashboard → Connect → Session pooler, порт 5432
 #   AIVEN_DATABASE_URL  — Service → Overview → Connection information → PostgreSQL service URI (sslmode=require)
-# Оба секрета добавляет владелец репозитория: в журнале запуска пароли не появляются,
-# скрипт печатает только адрес сервера, порт и имя базы.
+# Оба секрета добавляет владелец репозитория. Пароли не печатаются нигде: в журнале,
+# сводке и пометках запуска только длина строки, схема, хост, порт и имя базы.
+# Журнал запуска GitHub не всегда отдаёт на скачивание, поэтому каждая строка отчёта
+# дополнительно становится пометкой запуска (аннотацией).
 on:
   workflow_dispatch:
     inputs:
@@ -67,23 +69,44 @@ jobs:
           node-version: 22
 
       - name: Установить только драйвер Postgres
-        run: npm install --no-save --no-audit --no-fund --ignore-scripts pg@8.20.0
+        id: install
+        run: |
+          set +e
+          npm install --no-save --no-audit --no-fund --ignore-scripts pg@8.20.0
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then echo "::error title=Установка pg::npm install pg@8.20.0 не удался, код выхода $code"; fi
+          exit $code
 
-      # Журнал запуска GitHub не всегда отдаёт на скачивание, а сводка видна на странице запуска.
-      # Скрипт сам пишет отчёт в файл; здесь этот файл дописывается в сводку.
+      # Строка подключения без пароля — что именно скрипт понял из каждого секрета.
+      - name: Что понято из секретов (без пароля, никуда не подключаемся)
+        env:
+          MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
+        run: node scripts/db-migrate.mjs --check
+
+      # Журнал запуска GitHub не всегда отдаёт на скачивание, а пометки запуска (аннотации)
+      # видны через API и на странице запуска. Каждая строка отчёта становится пометкой.
       - name: Перенос данных (источник только читается, цель должна быть пустой)
         env:
           MIGRATE_SUMMARY_FILE: ${{ runner.temp }}/migrate-summary.md
+          MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
         run: |
+          annotate() { echo "::error title=$1::$2"; }
+          finish() {
+            if [ -f "$MIGRATE_REPORT_FILE" ]; then
+              echo "----- отчёт -----"; cat "$MIGRATE_REPORT_FILE"
+              while IFS= read -r line; do
+                [ -n "$line" ] && annotate "Перенос Supabase → Aiven" "$line"
+              done < "$MIGRATE_REPORT_FILE"
+            else
+              echo "Скрипт не успел записать отчёт (код выхода $1)"
+              annotate "Перенос Supabase → Aiven" "Скрипт не успел записать отчёт (код выхода $1)"
+            fi
+            if [ -f "$MIGRATE_SUMMARY_FILE" ]; then cat "$MIGRATE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
+          }
           set +e
           node scripts/db-migrate.mjs
           code=$?
           set -e
-          if [ -f "$MIGRATE_SUMMARY_FILE" ]; then
-            echo "----- сводка -----"; cat "$MIGRATE_SUMMARY_FILE"
-            cat "$MIGRATE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Скрипт не успел записать отчёт (код выхода $code)"
-            echo "### Скрипт переноса не успел записать отчёт (код выхода $code)" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          finish "$code"
           exit $code

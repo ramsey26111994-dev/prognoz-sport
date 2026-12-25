@@ -8,7 +8,7 @@
 // должна быть пустой: скрипт отказывается работать, если в ней уже есть таблицы,
 // последовательности или типы. Пароли и строки подключения никогда не печатаются —
 // только хост, порт и имя базы.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -209,6 +209,14 @@ const Q_ENUMS = `
   select t.oid, t.typname::text as typname, array_agg(e.enumlabel::text order by e.enumsortorder) as labels
   from pg_type t join pg_namespace n on n.oid = t.typnamespace left join pg_enum e on e.enumtypid = t.oid
   where n.nspname = 'public' and t.typtype = 'e' group by t.oid, t.typname order by t.typname`;
+// Всё, что может лежать в целевой базе: таблицы, представления, последовательности, сторонние типы.
+const Q_BUSY = `
+        select 'таблица ' || n.nspname || '.' || c.relname as what from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg\\_%' and c.relkind in ('r','p','v','m','S','f','c')
+        union all
+        select 'тип public.' || t.typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
+          where n.nspname = 'public' and t.typtype in ('e','d','c','r','m') and not exists (select 1 from pg_class c where c.reltype = t.oid)`;
+
 const Q_EXTENSIONS = `select extname::text as extname from pg_extension order by extname`;
 
 const isTable = (c) => c.relkind === "r" || c.relkind === "p";
@@ -466,14 +474,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
   async function run() {
     // 1. Цель пустая?
     report.step = "проверка, что целевая база пустая";
-    const busy = (
-      await dst.query(`
-        select 'таблица ' || n.nspname || '.' || c.relname as what from pg_class c join pg_namespace n on n.oid = c.relnamespace
-          where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg\\_%' and c.relkind in ('r','p','v','m','S','f','c')
-        union all
-        select 'тип public.' || t.typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
-          where n.nspname = 'public' and t.typtype in ('e','d','c','r','m') and not exists (select 1 from pg_class c where c.reltype = t.oid)`)
-    ).rows.map((r) => r.what);
+    const busy = (await dst.query(Q_BUSY)).rows.map((r) => r.what);
     if (busy.length) throw new Error(`целевая база не пустая (${busy.slice(0, 8).join(", ")}) — перенос отменён, ничего не изменено`);
 
     // 2. Источник: одна транзакция только на чтение — все таблицы на одном снимке
@@ -621,6 +622,22 @@ async function setSequences(dst, srcSchema) {
 
 export const maskSecrets = (s) => String(s).replace(new RegExp("(://[^:@/\\s]+:)[^@\\s]*@", "g"), "$1***@");
 
+/**
+ * Пустая ли целевая база. Тот же запрос, что и в migrate(), но отдельно и только на чтение:
+ * он отвечает и после отказа, чтобы было видно, начиналась ли запись в цель.
+ */
+export async function targetState(dstRaw, applicationName = "prognoz-migrate-check") {
+  const dst = clientFor(dstRaw, applicationName);
+  dst.on("error", () => {});
+  try {
+    await dst.connect();
+    const busy = (await dst.query(Q_BUSY)).rows.map((r) => r.what);
+    return { empty: busy.length === 0, objects: busy, version: (await dst.query("select current_setting('server_version')::text as v")).rows[0].v };
+  } finally {
+    await dst.end().catch(() => {});
+  }
+}
+
 /** Текст для журнала: ошибка, её причина и код Postgres — без строк подключения и паролей. */
 export function describeError(e) {
   const parts = [];
@@ -653,16 +670,87 @@ export function summaryMarkdown(r) {
   return maskSecrets(lines.join("\n") + "\n");
 }
 
+/** Отчёт простыми строками без разметки: из него workflow делает по одной пометке GitHub Actions на строку. */
+export function reportLines(r) {
+  const one = (x) => maskSecrets(String(x)).split("\n").join(" ");
+  const lines = [];
+  lines.push(r.ok ? "Перенос выполнен: данные перенесены и совпали." : "Перенос НЕ выполнен.");
+  lines.push(`Последний шаг: ${one(r.step)}`);
+  if (r.error) lines.push(`Ошибка: ${one(r.error)}${r.errorCode ? ` (код ${one(r.errorCode)})` : ""}`);
+  if (r.targetCheck) {
+    const t = r.targetCheck;
+    if (t.error) lines.push(`Целевая база после запуска: проверить не удалось (${one(t.error)})`);
+    else if (t.empty) lines.push(`Целевая база после запуска: пустая (Postgres ${one(t.version)})`);
+    else lines.push(`Целевая база после запуска: не пустая, объектов: ${t.objects.length} (${one(t.objects.slice(0, 6).join(", "))})`);
+  } else if (!r.targetStarted) lines.push("Запись в целевую базу не начиналась: в ней ничего не изменено.");
+  const names = Object.keys(r.tables ?? {});
+  if (names.length) lines.push(`Таблицы: ${names.map((n) => `${n} ${r.tables[n].source}/${r.tables[n].target}${r.tables[n].same ? "" : " РАСХОДИТСЯ"}`).join(", ")}`);
+  const seqs = Object.keys(r.sequences ?? {});
+  if (seqs.length) lines.push(`Последовательности: ${seqs.map((n) => `${n} ${r.sequences[n].source}/${r.sequences[n].target}${r.sequences[n].same ? "" : " РАСХОДИТСЯ"}`).join(", ")}`);
+  for (const d of r.schemaDiff ?? []) lines.push(`Отличие структуры: ${one(d)}`);
+  return lines;
+}
+
+/** Кусок строки подключения без пароля: только чтобы понять, что за строка лежит в секрете. */
+export function urlShape(raw) {
+  const s = String(raw ?? "").trim().replace(/^["']|["']$/g, "");
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(s);
+  let tail = "";
+  const rest = scheme ? s.slice(scheme[0].length) : s;
+  const at = rest.lastIndexOf("@");
+  if (at >= 0) {
+    const after = rest.slice(at + 1);
+    const q = after.indexOf("?");
+    tail = q < 0 ? "без параметров" : `параметры: ${after.slice(q + 1).split("&").map((p) => p.split("=")[0]).join(",")}`;
+  }
+  const out = {
+    length: s.length,
+    lineBreaks: /[\r\n]/.test(String(raw ?? "")),
+    spaces: /\s/.test(s),
+    quotes: /^["']|["']$/.test(String(raw ?? "").trim()),
+    scheme: scheme ? scheme[1].toLowerCase() : "(нет)",
+    hasUser: at > 0 && rest.slice(0, at).includes(":"),
+    hasPassword: at > 0 && rest.slice(0, at).includes(":") && rest.slice(rest.indexOf(":") + 1, at).length > 0,
+    host: "?",
+    port: null,
+    database: "?",
+    tail,
+    parsed: "не разобрана",
+  };
+  if (scheme) {
+    try {
+      const u = parseUrl(s);
+      out.host = u.host;
+      out.port = u.port;
+      out.database = u.database;
+      out.parsed = "да";
+    } catch (e) {
+      out.parsed = `нет (${e.message})`;
+    }
+  }
+  return out;
+}
+
 async function main() {
   const srcRaw = process.env.SOURCE_URL;
   const dstRaw = process.env.TARGET_URL;
-  // Сводка видна на странице запуска, даже если журнал не скачивается; но она не должна помешать самому переносу.
+  // Сводка и файл отчёта видны, даже если журнал запуска не скачивается; запись отчёта не должна помешать переносу.
   const finish = (code, report) => {
-    if (report && process.env.GITHUB_STEP_SUMMARY) {
+    if (report) {
       try {
-        appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(report), "utf8");
+        if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(report), "utf8");
       } catch (e) {
         console.error(`Не удалось записать сводку: ${e?.message ?? e}`);
+      }
+      try {
+        if (process.env.MIGRATE_SUMMARY_FILE) appendFileSync(process.env.MIGRATE_SUMMARY_FILE, summaryMarkdown(report), "utf8");
+      } catch (e) {
+        console.error(`Не удалось записать сводку в файл: ${e?.message ?? e}`);
+      }
+      try {
+        if (process.env.MIGRATE_REPORT_FILE) writeFileSync(process.env.MIGRATE_REPORT_FILE, reportLines(report).join("\n") + "\n", "utf8");
+      } catch (e) {
+        console.error(`Не удалось записать отчёт в файл: ${e?.message ?? e}`);
       }
     }
     process.exit(code);
@@ -674,6 +762,21 @@ async function main() {
   if (!srcRaw || !dstRaw) {
     console.error("Нужны переменные SOURCE_URL и TARGET_URL (строки подключения postgres://...).");
     finish(2);
+  }
+  // --check: только показать, как поняты строки подключения (без пароля), никуда не подключаться
+  if (process.argv.includes("--check")) {
+    for (const [name, raw] of [["SOURCE_URL", srcRaw], ["TARGET_URL", dstRaw]]) {
+      const shape = urlShape(raw);
+      const line = `${name}: длина ${shape.length}, схема ${shape.scheme}, хост ${shape.host}, порт ${shape.port}, база ${shape.database}, пользователь ${shape.hasUser ? "есть" : "НЕТ"}, пароль ${shape.hasPassword ? "есть" : "НЕТ"}, ${shape.tail}, перенос строки ${shape.lineBreaks ? "ЕСТЬ" : "нет"}, пробелы ${shape.spaces ? "ЕСТЬ" : "нет"}, кавычки ${shape.quotes ? "ЕСТЬ" : "нет"}, разбор: ${shape.parsed}`;
+      console.log(line);
+      try {
+        if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`, "utf8");
+        if (process.env.MIGRATE_REPORT_FILE) appendFileSync(process.env.MIGRATE_REPORT_FILE, line + "\n", "utf8");
+      } catch {
+        // отчёт не записался — не беда, строка уже в журнале
+      }
+    }
+    process.exit(0);
   }
   let code = 1;
   let report;
@@ -687,11 +790,13 @@ async function main() {
     console.error(`Последний шаг: ${report.step}`);
     code = 1;
   }
-  if (process.env.MIGRATE_SUMMARY_FILE) {
+  // После отказа отдельно смотрим, что осталось в цели (только чтение)
+  if (!report.ok) {
     try {
-      appendFileSync(process.env.MIGRATE_SUMMARY_FILE, summaryMarkdown(report), "utf8");
+      report.targetCheck = await targetState(dstRaw);
+      console.log(report.targetCheck.empty ? "Целевая база после запуска: пустая." : `Целевая база после запуска: не пустая, объектов: ${report.targetCheck.objects.length}.`);
     } catch (e) {
-      console.error(`Не удалось записать сводку в файл: ${e?.message ?? e}`);
+      report.targetCheck = { error: maskSecrets(describeError(e)) };
     }
   }
   finish(code, report);
