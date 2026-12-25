@@ -1015,9 +1015,18 @@ function footballFormRetryDue(ev: EvFull, en: Enrich): boolean {
 async function retryFootballForm(ev: EvFull, en: Enrich): Promise<Enrich> {
   if (!footballFormRetryDue(ev, en)) return en;
   S.tried.set(`football-form:${ev.key}`, Date.now());
-  const extra = await formAndH2H(ev).catch(() => null);
-  if (!extra || (!extra.found && !extra.h2h.length)) return en;
   const name = "5DollarFootballAPI · форма и личные встречи";
+  const checks: SourceCheck[] = [];
+  const extra = await check(checks, name, () => formAndH2H(ev), (r) => r.found || r.h2h.length > 0);
+  const formChecks = [...(en.formChecks ?? []).filter((c) => c.name !== name), ...checks];
+  if (!extra) {
+    // Даже пустой ответ полезно показать в карточке, но прогноз при этом не меняем.
+    const next: Enrich = { ...en, at: Date.now(), formChecks };
+    S.enrich.set(ev.key, next);
+    S.dirty.add(ev.key);
+    touch();
+    return next;
+  }
   const next: Enrich = {
     ...en,
     at: Date.now(),
@@ -1025,7 +1034,7 @@ async function retryFootballForm(ev: EvFull, en: Enrich): Promise<Enrich> {
     away: mergeGames(en.away, extra.away),
     h2h: mergeGames(en.h2h, extra.h2h, 20),
     apiMatches: mergeApiMatches(en.apiMatches, extra),
-    formChecks: [...(en.formChecks ?? []).filter((c) => c.name !== name), { name, status: "ok" }],
+    formChecks,
   };
   S.enrich.set(ev.key, next);
   S.dirty.add(ev.key);

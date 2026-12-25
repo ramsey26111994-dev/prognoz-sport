@@ -381,6 +381,8 @@ export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
   const fx = await findFixture(ev).catch(() => null);
   if (!fx?.teams?.home?.id || !fx?.teams?.away?.id) return empty;
   const [hid, aid] = [Number(fx.teams.home.id), Number(fx.teams.away.id)];
+  const homeName = fx.teams.home.name ?? ev.home;
+  const awayName = fx.teams.away.name ?? ev.away;
   const [hm, am] = await Promise.all([teamMatches(hid, ev.ts), teamMatches(aid, ev.ts)]);
   const past = (m: ApiMatch) => m.id !== fx.id && m.ts < ev.ts;
   const homeMatches = hm.filter(past).sort((a, b) => b.ts - a.ts);
@@ -389,18 +391,19 @@ export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
   // нет нужной встречи, она всё равно может быть в списке гостей.
   const all = new Map<number, ApiMatch>();
   for (const m of [...homeMatches, ...awayMatches]) if (!all.has(m.id)) all.set(m.id, m);
+  const namesPair = (m: ApiMatch, home: string | null | undefined, away: string | null | undefined) =>
+    (sameTeam(m.homeName, home) && sameTeam(m.awayName, away)) || (sameTeam(m.homeName, away) && sameTeam(m.awayName, home));
   const pair = (m: ApiMatch) =>
     (m.homeId === hid && m.awayId === aid) || (m.homeId === aid && m.awayId === hid) ||
-    (sameTeam(m.homeName, ev.home) && sameTeam(m.awayName, ev.away)) ||
-    (sameTeam(m.homeName, ev.away) && sameTeam(m.awayName, ev.home));
+    namesPair(m, ev.home, ev.away) || namesPair(m, homeName, awayName);
   const h2h = [...all.values()]
     .filter(pair)
     .sort((a, b) => b.ts - a.ts)
-    .map((m) => toGame(m, hid, ev.home))
+    .map((m) => toGame(m, hid, homeName))
     .slice(0, 20);
   return {
-    home: homeMatches.map((m) => toGame(m, hid, ev.home)).slice(0, 10),
-    away: awayMatches.map((m) => toGame(m, aid, ev.away)).slice(0, 10),
+    home: homeMatches.map((m) => toGame(m, hid, homeName)).slice(0, 10),
+    away: awayMatches.map((m) => toGame(m, aid, awayName)).slice(0, 10),
     h2h,
     homeMatches,
     awayMatches,
