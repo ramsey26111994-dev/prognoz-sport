@@ -18,6 +18,8 @@ const GAP: Record<string, number> = {
   "www.flashscorekz.com": 260,
   "api.opendota.com": 1100,
   "api.the-odds-api.com": 750,
+  // LiveTennisAPI FREE: не больше 30 запросов в минуту на ключ.
+  "api.livetennisapi.com": 2_100,
   // Правила Liquipedia: отрисовка страницы раз в 30 с, обычный запрос раз в 2 с
   "liquipedia.net": 31_000,
   "liquipedia-query": 2_100,

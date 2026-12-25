@@ -181,6 +181,8 @@ export interface Ev {
 
 /** Служебные ссылки источника — на клиент не уходят. */
 export interface EvFull extends Ev {
+  /** LiveTennisAPI match id for server-side result reconciliation; stripped by view(). */
+  ltaId?: number;
   ref?: {
     id: string;
     h: string;
