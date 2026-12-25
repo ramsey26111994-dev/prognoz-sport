@@ -46,11 +46,16 @@ on:
         required: false
         default: false
         type: boolean
+      corners:
+        description: "Проверить источник котировок на угловые (API-Football): нужен секрет API_FOOTBALL_KEY"
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
   check:
-    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum }}
+    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum && !inputs.corners }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -78,6 +83,35 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add diag/stale.txt
           git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  corners:
+    if: ${{ inputs.corners }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Котировки на угловые (API-Football)
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          FIND: ${{ inputs.find }}
+        run: |
+          set +e
+          node scripts/probe-corners.mjs "$FIND" 8 > /tmp/corners.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/corners.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/corners.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Угловые::$msg"
+          mkdir -p diag
+          cp /tmp/corners.txt diag/corners.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/corners.txt
+          git commit -q -m "Угловые: отчёт проверки источника" || true
           git push -q || true
           exit $code
   enum:

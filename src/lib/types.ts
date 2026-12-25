@@ -396,6 +396,44 @@ export interface RecView {
   status: PickStatus;
 }
 
+/** Одна линия на угловые: наша вероятность, линия букмекера и перевес над ней. */
+export interface CornersLine {
+  /** total — тотал угловых; handicap — фора; home-total / away-total — индивидуальные тоталы */
+  kind: "total" | "handicap" | "home-total" | "away-total";
+  /** Название рынка: «Тотал угловых», «Фора угловых», «Угловые хозяев», «Угловые гостей» */
+  label: string;
+  /** Исход: over / under для тоталов, 1 / 2 для фор */
+  sel: string;
+  /** Линия: 9.5, -1.5, 4.5 */
+  line: number;
+  /** Наша вероятность исхода по статистике угловых */
+  p: number | null;
+  /** Вероятность букмекера без маржи */
+  noVigP: number | null;
+  /** Коэффициент букмекера */
+  odds: number | null;
+  book: string | null;
+  /** Перевес нашей оценки над линией: p − noVigP */
+  edge: number | null;
+  /** Математическое ожидание: p × кф − 1 */
+  ev: number | null;
+  /** На скольких матчах посчитана наша оценка */
+  n: number;
+}
+
+/** Рынки угловых в карточке события. */
+export interface CornersView {
+  at: number;
+  source: SourceTag | null;
+  /** id матча в API-Football, по которому взяты линии */
+  fixtureId: number | null;
+  lines: CornersLine[];
+  /** Средние угловые команд по нашим данным: сколько подаёт каждая */
+  avg: { home: number | null; away: number | null; n: number };
+  /** Пояснение для пользователя; если линии нет — «рынок угловых недоступен» */
+  note: string;
+}
+
 export interface Detail {
   at: number;
   enrich: Enrich | null;
@@ -416,6 +454,8 @@ export interface Detail {
   probs: { h: number; d: number | null; a: number } | null;
   noVigProbs: { h: number; d: number | null; a: number; book: string } | null;
   colors: { home: TeamColors; away: TeamColors };
+  /** Рынки угловых: котировки API-Football и наша оценка по статистике угловых */
+  corners?: CornersView | null;
 }
 
 export interface PlattParams {

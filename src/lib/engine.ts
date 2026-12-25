@@ -37,8 +37,11 @@ import type {
   StatsView,
   TableRow,
   TennisProfile,
+  CornersView,
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
+import { fetchCornersOdds } from "./apifootball";
+import { cornerRecordsFor, cornersExpectation, gradeCornersLines, teamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -1834,10 +1837,41 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
   }
 }
 
+/**
+ * Рынки угловых для карточки события: линии букмекеров из API-Football и наша оценка
+ * по статистике угловых уже сыгранных матчей. Считаем только для матчей больших лиг
+ * (prio ≥ 66) — у бесплатного тарифа API-Football всего 100 запросов в день.
+ */
+async function buildCorners(ev: EvFull, now: number): Promise<CornersView | null> {
+  if (ev.cat !== "football" || ev.prio < 66) return null;
+  const statsOf = (key: string) => S.detail.get(key)?.stats ?? null;
+  const events = [...S.events.values()];
+  const home = teamCorners(ev.home, cornerRecordsFor(ev.home, events, statsOf, now));
+  const away = teamCorners(ev.away, cornerRecordsFor(ev.away, events, statsOf, now));
+  const exp = cornersExpectation(home, away);
+  const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
+  try {
+    const r = await fetchCornersOdds(ev);
+    const lines = gradeCornersLines(r.lines, exp);
+    return {
+      at: now,
+      source: r.source,
+      fixtureId: r.fixtureId,
+      lines,
+      avg,
+      note: lines.length ? r.note : exp ? `${r.note}; наша оценка: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total} угловых в среднем` : r.note,
+    };
+  } catch (e) {
+    log(`угловые ${ev.home} — ${ev.away}: ${String(e).slice(0, 120)}`);
+    return { at: now, source: null, fixtureId: null, lines: [], avg, note: "рынок угловых недоступен: источник не ответил" };
+  }
+}
+
 function loadDetail(ev: EvFull): Promise<Detail | null> {
   const run = S.detailJobs.get(ev.key);
   if (run) return run;
   const job = (async () => {
+    const now = Date.now();
     let en = S.enrich.get(ev.key) ?? null;
     if (!en && ev.ref) {
       en = await buildEnrich(ev).catch(() => null);
@@ -1864,6 +1898,9 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
         resolveTeamColors(ev).catch(() => d.colors),
         squadBlocks(ev, en, d).catch((e) => log(`составы ${ev.home}:`, String(e).slice(0, 120))),
       ]);
+      // Угловые: линии букмекеров и наша оценка по статистике — сохраняются вместе
+      // с карточкой, то есть попадают в event_snapshots.
+      d.corners = await buildCorners(ev, now).catch(() => null);
       d.colors = colors;
       ev.colors = colors;
       if (rows.length > 1) {
