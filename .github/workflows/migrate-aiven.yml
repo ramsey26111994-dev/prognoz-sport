@@ -25,7 +25,7 @@ on:
         required: true
         type: string
       mode:
-        description: "Что сделать: transfer (перенос в пустую базу) | counts (только посчитать) | sync (дописать свежие строки) | archive (убрать матчи в архив)"
+        description: "Что сделать: transfer (перенос в пустую базу) | counts (только посчитать) | sync (дописать свежие строки) | archive (убрать матчи в архив) | coef (убрать коэффициенты ниже 1.20 в прогнозах)"
         required: false
         default: "transfer"
         type: choice
@@ -34,11 +34,17 @@ on:
           - counts
           - sync
           - archive
+          - coef
       keys:
         description: "Ключи матчей через запятую — только для режима archive"
         required: false
         default: ""
         type: string
+      apply:
+        description: "Для режима coef: записать изменения (иначе только показать, что будет сделано)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -114,6 +120,7 @@ jobs:
           MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
           MODE: ${{ inputs.mode }}
           KEYS: ${{ inputs.keys }}
+          APPLY: ${{ inputs.apply }}
         run: |
           annotate() { echo "::error title=$1::$2"; }
           finish() {
@@ -132,8 +139,9 @@ jobs:
             counts) step="что в базах сейчас (только чтение)" ;;
             sync) step="досинхронизация (источник только читается, ничего не удаляется)" ;;
             archive) step="убрать матчи в архив: $KEYS" ;;
+            coef) step="убрать коэффициенты ниже 1.20 в прогнозах${APPLY:+ (с записью)}" ;;
             transfer|"") step="перенос данных (источник только читается, цель должна быть пустой)" ;;
-            *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts, sync или archive)"; exit 1 ;;
+            *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts, sync, archive или coef)"; exit 1 ;;
           esac
           echo "Режим: ${MODE:-transfer} — $step"
           set +e
@@ -141,6 +149,7 @@ jobs:
             counts) node scripts/db-migrate.mjs --counts ;;
             sync) node scripts/db-migrate.mjs --sync ;;
             archive) node scripts/db-migrate.mjs "--archive=$KEYS" ;;
+            coef) if [ "$APPLY" = "true" ]; then node scripts/db-migrate.mjs --coef-apply; else node scripts/db-migrate.mjs --coef; fi ;;
             *) node scripts/db-migrate.mjs ;;
           esac
           code=$?

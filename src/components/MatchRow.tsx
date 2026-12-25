@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { memo } from "react";
 import type { Ev } from "@/lib/types";
-import { fmtDay, fmtTime, pct } from "@/lib/format";
+import { coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { IconBookmark } from "./icons";
 import { useData } from "./data";
@@ -206,9 +206,13 @@ export const MatchRow = memo(function MatchRow({
                   <span className="tnum font-extrabold">
                     {" · "}
                     <span className={tier.textCls}>{pct(p.p)}</span>
-                    {" · "}
-                    {(p.odds ?? p.fair).toFixed(2)}
-                    {p.odds == null && <span className="font-semibold text-mut2"> кф модели</span>}
+                    {coefText(p.odds, p.fair) && (
+                      <>
+                        {" · "}
+                        {coefText(p.odds, p.fair)}
+                        {p.odds == null && <span className="font-semibold text-mut2"> кф модели</span>}
+                      </>
+                    )}
                   </span>
                 </div>
 

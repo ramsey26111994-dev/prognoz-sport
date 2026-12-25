@@ -23,7 +23,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 10,
+  rulesRev: 11,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -726,7 +726,14 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
         ? edge != null && edge >= CONFIG.edgeUncertain + bump && evVal != null && evVal >= CONFIG.evUncertain
         : (edge != null && edge >= CONFIG.edgeMin + bump && evVal != null && evVal >= CONFIG.evMin) ||
           (p >= CONFIG.pStrong && edge != null && edge >= CONFIG.edgeStrong + bump && evVal != null && evVal >= CONFIG.evStrong));
-    const modelLineOk = !uncertain && odds == null && p >= CONFIG.noLineMinP && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
+    // Без линии букмекера показываем свою, но её кф (1/p) тоже не может быть ниже 1.2.
+    const modelLineOk =
+      !uncertain && odds == null && p >= CONFIG.noLineMinP && p <= 1 / CONFIG.oddsMin && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
+
+    // Коэффициент ниже 1.2 не показываем нигде в событии: ни букмекерский, ни модельный
+    // (fair = 1/p при высокой вероятности уходит в 1.05–1.18, а такие ставки не нужны).
+    const shownCoef = odds ?? Math.round((1 / p) * 100) / 100;
+    if (shownCoef < CONFIG.oddsMin) return;
 
     cands.push({
       market,
@@ -794,8 +801,11 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     // Контора, у которой коэффициент намного выше остальных, просто не обновила линию: выгоды там нет
     const mid = all.map(getV).sort((a, b) => a - b)[Math.floor((all.length - 1) / 2)];
     const arr = all.filter((x) => getV(x) <= mid * CONFIG.quoteSpread);
+    // Коэффициент ниже 1.2 не показываем никогда: если таких линий нет,
+    // линии нет вовсе — дальше считаем по собственной модели.
     const inRange = arr.filter((x) => getV(x) >= CONFIG.oddsMin);
-    const chosen = (inRange.length ? inRange : arr).reduce((a, b) => (getV(b) > getV(a) ? b : a));
+    if (!inRange.length) return { odds: null, open: null, book: null };
+    const chosen = inRange.reduce((a, b) => (getV(b) > getV(a) ? b : a));
     return { odds: getV(chosen), open: getOpen ? (getOpen(chosen) ?? null) : null, book: chosen.book };
   };
 
@@ -917,9 +927,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // рынком (no-vig ~75% на кэф 1.32) маскирует это. Главный прогноз должен
   // идти за фаворитом модели, а не против него.
   const mainCands = cands.filter((c) => {
-    // Футбол: коэффициенты ниже 1.2 не берём — ни букмекерские (они уже
-    // отсекаются по CONFIG.oddsMin), ни модельные (fair = 1/p при отсутствии линии).
-    if (ev.cat === "football" && (c.odds ?? c.fair) < 1.2) return false;
+    // Коэффициенты ниже 1.2 не берём ни в одном виде спорта — ни букмекерские,
+    // ни модельные (fair = 1/p при отсутствии линии).
+    if ((c.odds ?? c.fair) < CONFIG.oddsMin) return false;
     if (ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5) return false;
     if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
       if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
@@ -985,7 +995,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
   const sortedForRecs = [...cands]
-    .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
+    .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
     .sort((a, b) => b.p - a.p);
   for (const c of sortedForRecs) {
     const mKey = `${c.market}:${c.sel}`;
