@@ -8,6 +8,7 @@
 // должна быть пустой: скрипт отказывается работать, если в ней уже есть таблицы,
 // последовательности или типы. Пароли и строки подключения никогда не печатаются —
 // только хост, порт и имя базы.
+import { appendFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -422,32 +423,49 @@ async function sequenceState(db, schema) {
 const serverAddress = async (c) => (await c.query("select inet_server_addr()::text as a, inet_server_port() as p, current_database()::text as d")).rows[0];
 
 export async function migrate({ srcRaw, dstRaw, log = console.log, applicationName = "prognoz-migrate" }) {
-  const { src: srcU, dst: dstU } = assertSafe(srcRaw, dstRaw);
-  const sameAddress = srcU.host.toLowerCase() === dstU.host.toLowerCase() && srcU.port === dstU.port;
-  log(`Источник: ${srcU.host}:${srcU.port}/${srcU.database} (только чтение)`);
-  log(`Цель:     ${dstU.host}:${dstU.port}/${dstU.database} (должна быть пустой)`);
-
-  const src = clientFor(srcRaw, `${applicationName}-src`);
-  const dst = clientFor(dstRaw, `${applicationName}-dst`);
-  const report = { ok: false, tables: {}, sequences: {}, schemaDiff: [] };
-  await src.connect();
+  // Отчёт возвращается и при отказе: в нём видно, на каком шаге остановились и что уже успело произойти.
+  const report = { ok: false, step: "проверка строк подключения", targetStarted: false, tables: {}, sequences: {}, schemaDiff: [] };
+  let src;
+  let dst;
   try {
-    await dst.connect();
-    try {
-      // localhost, 127.0.0.1 и имя хоста могут вести на один и тот же сервер, а пулер — на тот же Postgres
-      const [a, b] = [await serverAddress(src), await serverAddress(dst)];
-      if (a.d === b.d && ((a.a && a.a === b.a && a.p === b.p) || (sameAddress && (!a.a || !b.a))))
-        throw new Error("источник и цель — одна и та же база (после соединения), перенос отменён");
-      return await run();
-    } finally {
-      await dst.end().catch(() => {});
-    }
+    await transfer();
+    return report;
+  } catch (e) {
+    report.error = maskSecrets(describeError(e));
+    report.errorCode = e?.code ?? e?.cause?.code ?? null;
+    e.report = report;
+    throw e;
   } finally {
-    await src.end().catch(() => {});
+    await src?.end().catch(() => {});
+    await dst?.end().catch(() => {});
+  }
+
+  async function transfer() {
+    const { src: srcU, dst: dstU } = assertSafe(srcRaw, dstRaw);
+    const sameAddress = srcU.host.toLowerCase() === dstU.host.toLowerCase() && srcU.port === dstU.port;
+    log(`Источник: ${srcU.host}:${srcU.port}/${srcU.database} (только чтение)`);
+    log(`Цель:     ${dstU.host}:${dstU.port}/${dstU.database} (должна быть пустой)`);
+
+    src = clientFor(srcRaw, `${applicationName}-src`);
+    dst = clientFor(dstRaw, `${applicationName}-dst`);
+    // Оборванное соединение не должно ронять процесс необработанной ошибкой: текущий запрос упадёт сам,
+    // и перенос завершится отказом на текущем шаге.
+    src.on("error", (e) => log(`Источник: соединение прервано (${maskSecrets(e?.message ?? e)})`));
+    dst.on("error", (e) => log(`Цель: соединение прервано (${maskSecrets(e?.message ?? e)})`));
+    report.step = "соединение с источником";
+    await src.connect();
+    report.step = "соединение с целевой базой";
+    await dst.connect();
+    // localhost, 127.0.0.1 и имя хоста могут вести на один и тот же сервер, а пулер — на тот же Postgres
+    const [a, b] = [await serverAddress(src), await serverAddress(dst)];
+    if (a.d === b.d && ((a.a && a.a === b.a && a.p === b.p) || (sameAddress && (!a.a || !b.a))))
+      throw new Error("источник и цель — одна и та же база (после соединения), перенос отменён");
+    await run();
   }
 
   async function run() {
     // 1. Цель пустая?
+    report.step = "проверка, что целевая база пустая";
     const busy = (
       await dst.query(`
         select 'таблица ' || n.nspname || '.' || c.relname as what from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -459,6 +477,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     if (busy.length) throw new Error(`целевая база не пустая (${busy.slice(0, 8).join(", ")}) — перенос отменён, ничего не изменено`);
 
     // 2. Источник: одна транзакция только на чтение — все таблицы на одном снимке
+    report.step = "транзакция только на чтение в источнике";
     await src.query("begin transaction isolation level repeatable read read only");
     const sv = Number((await src.query("select current_setting('server_version_num')::int / 10000 as v")).rows[0].v);
     const dv = Number((await dst.query("select current_setting('server_version_num')::int / 10000 as v")).rows[0].v);
@@ -466,6 +485,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     if (dv < 12) throw new Error(`цель: Postgres ${dv} слишком старый`);
     if (dv < sv) log(`ВНИМАНИЕ: в цели Postgres старше, чем в источнике (${dv} < ${sv})`);
 
+    report.step = "чтение структуры источника";
     const srcSchema = await introspect(src);
     const dstExt = (await dst.query(Q_EXTENSIONS)).rows.map((r) => r.extname);
     const skippedExt = srcSchema.extensions.filter((e) => IGNORED_EXTENSIONS.includes(e));
@@ -493,6 +513,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
 
     // Данные читаются целиком до первой записи в цель
     const data = new Map();
+    report.step = "чтение данных источника";
     for (const t of tables) {
       const rows = await fetchRows(src, srcSchema, t, t.writable, t.pkey);
       data.set(t.table_name, rows);
@@ -500,6 +521,8 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     }
 
     // 3. Цель: структура и данные в одной транзакции — при любой ошибке цель остаётся пустой
+    report.targetStarted = true;
+    report.step = "запись в целевую базу";
     await dst.query("begin");
     try {
       await buildSchema(dst, srcSchema, tables);
@@ -515,6 +538,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     }
 
     // 4. Проверка: те же строки, те же контрольные суммы, те же последовательности и структура
+    report.step = "сверка источника и цели";
     const dstSchema = await introspect(dst);
     let ok = true;
     for (const t of tables) {
@@ -538,6 +562,7 @@ export async function migrate({ srcRaw, dstRaw, log = console.log, applicationNa
     for (const d of report.schemaDiff) log(`  отличие структуры: ${d}`);
     if (report.schemaDiff.length) ok = false;
     report.ok = ok;
+    report.step = ok ? "готово" : "сверка нашла расхождения";
     return report;
   }
 }
@@ -596,25 +621,80 @@ async function setSequences(dst, srcSchema) {
 
 export const maskSecrets = (s) => String(s).replace(new RegExp("(://[^:@/\\s]+:)[^@\\s]*@", "g"), "$1***@");
 
+/** Текст для журнала: ошибка, её причина и код Postgres — без строк подключения и паролей. */
+export function describeError(e) {
+  const parts = [];
+  for (let x = e, depth = 0; x && depth < 4; x = x.cause, depth++) {
+    if (x.message) parts.push(String(x.message));
+    if (x.code && !parts.some((p) => p.includes(String(x.code)))) parts.push(`код ${x.code}`);
+  }
+  return maskSecrets(parts.join(" <- "));
+}
+
+/** Отчёт для сводки запуска GitHub Actions (GITHUB_STEP_SUMMARY): результат виден без скачивания журнала. */
+export function summaryMarkdown(r) {
+  const lines = [];
+  lines.push(r.ok ? "### Перенос выполнен: данные перенесены и совпали" : "### Перенос НЕ выполнен");
+  lines.push("", `Последний шаг: ${r.step}`);
+  if (r.error) lines.push(`Ошибка: ${String(r.error).split("\n").join(" ")}${r.errorCode ? ` (код ${r.errorCode})` : ""}`);
+  if (!r.targetStarted) lines.push("Запись в целевую базу не начиналась: в ней ничего не изменено.");
+  else if (!r.ok && !Object.keys(r.tables).length) lines.push("Запись в целевую базу не завершилась и откатилась: она осталась пустой.");
+  const names = Object.keys(r.tables);
+  if (names.length) {
+    lines.push("", "| Таблица | Источник | Цель | Совпадает |", "|---|---|---|---|");
+    for (const n of names) lines.push(`| ${n} | ${r.tables[n].source} | ${r.tables[n].target} | ${r.tables[n].same ? "да" : "НЕТ"} |`);
+  }
+  const seqs = Object.keys(r.sequences);
+  if (seqs.length) {
+    lines.push("", "| Последовательность | Источник | Цель | Совпадает |", "|---|---|---|---|");
+    for (const n of seqs) lines.push(`| ${n} | ${r.sequences[n].source} | ${r.sequences[n].target} | ${r.sequences[n].same ? "да" : "НЕТ"} |`);
+  }
+  for (const d of r.schemaDiff ?? []) lines.push(`- отличие структуры: ${d}`);
+  return maskSecrets(lines.join("\n") + "\n");
+}
+
 async function main() {
   const srcRaw = process.env.SOURCE_URL;
   const dstRaw = process.env.TARGET_URL;
+  // Сводка видна на странице запуска, даже если журнал не скачивается; но она не должна помешать самому переносу.
+  const finish = (code, report) => {
+    if (report && process.env.GITHUB_STEP_SUMMARY) {
+      try {
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(report), "utf8");
+      } catch (e) {
+        console.error(`Не удалось записать сводку: ${e?.message ?? e}`);
+      }
+    }
+    process.exit(code);
+  };
   if (process.env.CONFIRM !== "yes") {
     console.error("Защита от случайного запуска: задайте CONFIRM=yes. Целевая база должна быть пустой, из источника данные только читаются.");
-    process.exit(2);
+    finish(2);
   }
   if (!srcRaw || !dstRaw) {
     console.error("Нужны переменные SOURCE_URL и TARGET_URL (строки подключения postgres://...).");
-    process.exit(2);
+    finish(2);
   }
+  let code = 1;
+  let report;
   try {
-    const r = await migrate({ srcRaw, dstRaw });
-    console.log(r.ok ? "ГОТОВО: данные перенесены и совпали." : "ПРОВЕРКА НЕ ПРОЙДЕНА: расхождения выше.");
-    process.exit(r.ok ? 0 : 1);
+    report = await migrate({ srcRaw, dstRaw });
+    console.log(report.ok ? "ГОТОВО: данные перенесены и совпали." : "ПРОВЕРКА НЕ ПРОЙДЕНА: расхождения выше.");
+    code = report.ok ? 0 : 1;
   } catch (e) {
-    console.error(`ОШИБКА: ${maskSecrets(e?.message ?? e)}`);
-    process.exit(1);
+    report = e?.report ?? { ok: false, step: "не начат", targetStarted: false, tables: {}, sequences: {}, schemaDiff: [] };
+    console.error(`ОШИБКА: ${describeError(e)}`);
+    console.error(`Последний шаг: ${report.step}`);
+    code = 1;
   }
+  if (process.env.MIGRATE_SUMMARY_FILE) {
+    try {
+      appendFileSync(process.env.MIGRATE_SUMMARY_FILE, summaryMarkdown(report), "utf8");
+    } catch (e) {
+      console.error(`Не удалось записать сводку в файл: ${e?.message ?? e}`);
+    }
+  }
+  finish(code, report);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();

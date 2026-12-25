@@ -69,5 +69,21 @@ jobs:
       - name: Установить только драйвер Postgres
         run: npm install --no-save --no-audit --no-fund --ignore-scripts pg@8.20.0
 
+      # Журнал запуска GitHub не всегда отдаёт на скачивание, а сводка видна на странице запуска.
+      # Скрипт сам пишет отчёт в файл; здесь этот файл дописывается в сводку.
       - name: Перенос данных (источник только читается, цель должна быть пустой)
-        run: node scripts/db-migrate.mjs
+        env:
+          MIGRATE_SUMMARY_FILE: ${{ runner.temp }}/migrate-summary.md
+        run: |
+          set +e
+          node scripts/db-migrate.mjs
+          code=$?
+          set -e
+          if [ -f "$MIGRATE_SUMMARY_FILE" ]; then
+            echo "----- сводка -----"; cat "$MIGRATE_SUMMARY_FILE"
+            cat "$MIGRATE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Скрипт не успел записать отчёт (код выхода $code)"
+            echo "### Скрипт переноса не успел записать отчёт (код выхода $code)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $code
