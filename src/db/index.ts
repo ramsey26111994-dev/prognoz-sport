@@ -48,6 +48,8 @@ export const pool: Pool | null = databaseUrl
   ? (globalForDb.__arenaNextJsPostgresqlPool ??
     new Pool({
       ...connectionFor(databaseUrl),
+      // Имя видно в pg_stat_activity: сразу понятно, чьи это соединения.
+      application_name: "prognoz-sport",
       // Session pooler Supabase/Neon: всего ~15 клиентов на проект.
       // Пул 5 (и даже 2) на каждый экземпляр serverless быстро исчерпывает лимит (EMAXCONNSESSION),
       // поэтому на экземпляр максимум 1 соединение.
@@ -67,7 +69,10 @@ export const pool: Pool | null = databaseUrl
 // Neon закрывает простаивающие соединения; без обработчика это роняет весь процесс
 if (pool && !pool.listenerCount("error")) pool.on("error", (e) => console.error("[прогноз] соединение с БД:", e.message));
 
-if (pool && process.env.NODE_ENV !== "production") {
+// Пул обязан быть ОДИН на экземпляр функции и в продакшене тоже: без этого каждый
+// разбор модуля (разные маршруты Next.js) заводит свой пул, а с ним и своё соединение.
+// У Aiven Free всего 20 соединений на весь сервис, и такие «свои» пулы их быстро выбирают.
+if (pool) {
   globalForDb.__arenaNextJsPostgresqlPool = pool;
 }
 
