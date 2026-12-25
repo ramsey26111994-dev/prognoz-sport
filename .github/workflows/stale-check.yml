@@ -1,10 +1,10 @@
 name: Зависшие матчи
 # Только чтение: смотрим, какие матчи висят в «Задержке» и есть ли у источника результат.
-# Ничего не меняет ни на сайте, ни в базе.
+# Ничего не меняет ни на сайте, ни в базе. Отчёт кладётся в diag/stale.txt.
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,7 +23,14 @@ jobs:
           code=$?
           set -e
           cat /tmp/stale.txt
-          while IFS= read -r line; do
-            [ -n "$line" ] && echo "::notice title=Зависшие матчи::$line"
-          done < /tmp/stale.txt
+          # Одна пометка на весь отчёт: пометок на шаг GitHub даёт всего десять.
+          msg=$(python3 -c 'import sys;print(open("/tmp/stale.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Зависшие матчи::$msg"
+          mkdir -p diag
+          cp /tmp/stale.txt diag/stale.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/stale.txt
+          git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
           exit $code
