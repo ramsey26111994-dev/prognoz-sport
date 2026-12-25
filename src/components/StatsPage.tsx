@@ -118,8 +118,13 @@ export function StatsPage() {
             </div>
             <h2 className="text-[16.5px] font-extrabold">Формула прогноза и адаптация</h2>
           </div>
-          <span className="tnum text-[11px] text-mut2">
-            пересчёт {fmtDay(s.at)}, {fmtTime(s.at)} МСК
+          <span className="tnum inline-flex flex-wrap items-center gap-2 text-[11px] text-mut2">
+            <span>
+              пересчёт {fmtDay(s.at)}, {fmtTime(s.at)} МСК
+            </span>
+            <span className="inline-flex whitespace-nowrap rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 font-semibold text-gold">
+              за сегодня
+            </span>
           </span>
         </div>
 

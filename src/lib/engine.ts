@@ -7,7 +7,6 @@ import type {
   CalibrationBucket,
   Cat,
   Counts,
-  Day,
   DayResult,
   Detail,
   Enrich,
@@ -42,7 +41,19 @@ import type {
   SpecialsView,
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
-import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
+import { dayOf } from "./eventTiming";
+import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, hasFootballApi, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
+import {
+  alignLiveTennisMatch,
+  applyLiveTennisMatch,
+  applyLiveTennisResult,
+  fetchLiveTennisMatch,
+  fetchLiveTennisMatches,
+  hasLiveTennisApi,
+  liveTennisToEvent,
+  type LiveTennisMatch,
+  type LiveTennisStatus,
+} from "./livetennisapi";
 import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
@@ -235,8 +246,14 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
       : null,
     injurySource: raw.injurySource ?? { name: "Flashscore", status: "no_data" },
     injuryChecks: Array.isArray(raw.injuryChecks) ? raw.injuryChecks : undefined,
+    formChecks: Array.isArray(raw.formChecks) ? raw.formChecks : undefined,
     impact: raw.impact ?? null,
     rating: raw.rating ?? null,
+    standing: raw.standing ?? null,
+    apiMatches:
+      raw.apiMatches && Array.isArray(raw.apiMatches.home) && Array.isArray(raw.apiMatches.away)
+        ? { home: raw.apiMatches.home, away: raw.apiMatches.away }
+        : null,
     tennisRanks: raw.tennisRanks ?? null,
   };
 }
@@ -288,16 +305,20 @@ const scoreTotal = (e: EvFull) => (e.hs ?? -1) + (e.as ?? -1);
 
 function applyRows(evs: EventRow[], preds: PredRow[]) {
   for (const r of evs) {
+    const existing = S.events.get(r.key);
     const cleanEv = sanitizeEv(r.payload as EvFull);
     // Чужая запись из БД может быть старше локального лайва: не откатываем
     // состояние и счёт (внутри одного состояния «in» старый 1:0 не должен
     // затирать свежий 2:0 с другого экземпляра).
-    const existing = S.events.get(r.key);
     const stale =
       Boolean(existing) &&
       (stateRank(existing!.state) > stateRank(cleanEv.state) ||
         (stateRank(existing!.state) === stateRank(cleanEv.state) && scoreTotal(existing!) > scoreTotal(cleanEv)));
     const evForDetail = stale ? existing! : cleanEv;
+    // An older instance may have saved the Flashscore payload before the
+    // LiveTennisAPI id was attached. Keep the key on whichever snapshot wins.
+    const ltaId = existing?.ltaId ?? cleanEv.ltaId;
+    if (ltaId != null) evForDetail.ltaId ??= ltaId;
     if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
     if (cleanEn) S.enrich.set(r.key, cleanEn);
@@ -686,6 +707,10 @@ function merge(list: EvFull[]) {
     }
     const old = S.events.get(key);
     if (old) {
+      // A secondary fallback must never replace an event backed by a primary
+      // source and discard its ref/enrichment. Safe score merging happens in
+      // syncLiveTennis; an unmatched API-only row must not overwrite either.
+      if (e.source === "LiveTennisAPI" && old.source !== "LiveTennisAPI") continue;
       e.key = key;
       e.homeLogo ??= old.homeLogo;
       e.awayLogo ??= old.awayLogo;
@@ -694,6 +719,7 @@ function merge(list: EvFull[]) {
       e.colors ??= old.colors;
       e.line ??= old.line;
       e.ranks ??= old.ranks;
+      e.ltaId ??= old.ltaId;
       tennisFaces(e);
       // Состояние никогда не откатывается: устаревший «pre» не стирает лайв
       if (stateRank(e.state) < stateRank(old.state)) continue;
@@ -711,7 +737,9 @@ function merge(list: EvFull[]) {
         e.status === old.status &&
         e.homeLogo === old.homeLogo &&
         e.homeFlag === old.homeFlag &&
-        e.awayFlag === old.awayFlag
+        e.awayFlag === old.awayFlag &&
+        (e.source !== "LiveTennisAPI" && old.source !== "LiveTennisAPI" ||
+          (e.source === old.source && Boolean(e.ref) === Boolean(old.ref)))
       )
         continue;
     } else {
@@ -722,6 +750,130 @@ function merge(list: EvFull[]) {
     S.dirty.add(e.key);
   }
   touch();
+}
+
+/**
+ * LiveTennisAPI is a fallback, not a second model input. Match by both players
+ * and keep the existing Flashscore key/enrichment whenever a safe alignment is
+ * found. New API-only events intentionally have no Flashscore ref, so no
+ * Flashscore H2H/odds/ranking request is made with a LiveTennisAPI id.
+ */
+async function syncLiveTennis(status: LiveTennisStatus): Promise<void> {
+  if (!hasLiveTennisApi()) return;
+  const matches = await fetchLiveTennisMatches(status);
+  if (!matches.length) return;
+  const events = [...S.events.values()].filter((e) => e.kind === "sport" && e.cat === "tennis");
+  const used = new Set<string>();
+  const additions: EvFull[] = [];
+  const now = Date.now();
+  let changed = false;
+
+  for (const match of matches) {
+    if (match.status !== status) continue;
+    let best: { event: EvFull; alignment: NonNullable<ReturnType<typeof alignLiveTennisMatch>> } | null = null;
+    let ambiguous = false;
+    for (const event of events) {
+      if (used.has(event.key) || event.state === "post" || event.state === "off") continue;
+      const alignment = alignLiveTennisMatch(match, event);
+      if (!alignment) continue;
+      if (!best || alignment.score > best.alignment.score) {
+        best = { event, alignment };
+        ambiguous = false;
+      } else if (alignment.score === best.alignment.score) ambiguous = true;
+    }
+    // Never guess between two similar players or two possible orientations.
+    if (ambiguous) continue;
+    if (best) {
+      const id = Number(match.id);
+      if (best.event.ltaId != null && best.event.ltaId !== id) continue;
+      // Do not overwrite a newer state written by a concurrent refresh.
+      if (S.events.get(best.event.key) !== best.event) continue;
+      used.add(best.event.key);
+      const identified = best.event.ltaId === id ? best.event : { ...best.event, ltaId: id };
+      const next = applyLiveTennisMatch(identified, match, best.alignment) ?? identified;
+      if (next !== best.event) {
+        S.events.set(best.event.key, next);
+        S.dirty.add(best.event.key);
+        changed = true;
+      }
+      continue;
+    }
+
+    const event = liveTennisToEvent(match);
+    if (!event) continue;
+    // The unfiltered upcoming slate is only a fallback for the near calendar;
+    // do not turn it into a multi-week archive dump.
+    if (status === "upcoming" && (event.ts < now - 6 * HOUR || event.ts > now + 4 * DAY)) continue;
+    additions.push(event);
+    events.push(event);
+    used.add(event.key);
+  }
+
+  if (additions.length) {
+    merge(additions);
+    changed = true;
+  }
+  if (changed) touch();
+}
+
+/** Reconcile only known LiveTennisAPI ids; never poll an archive by names. */
+async function reconcileLiveTennis(onlyKey?: string): Promise<void> {
+  if (!hasLiveTennisApi()) return;
+  const now = Date.now();
+  const candidates = [...S.events.values()]
+    .filter((e) => {
+      if (e.cat !== "tennis" || e.ltaId == null || (onlyKey != null && e.key !== onlyKey)) return false;
+      if (e.state !== "in" && !(e.state === "pre" && now - e.ts > 15 * 60_000)) return false;
+      // Explicit page checks use the detail-cache TTL as their minimum interval;
+      // background passes are deliberately sparse to preserve the free daily
+      // allowance for both discovery and result reconciliation.
+      const interval = onlyKey != null ? 5 * 60_000 : 2 * HOUR;
+      return now - (S.tried.get(`lta-result:${e.key}`) ?? 0) > interval;
+    })
+    .sort((a, b) =>
+      (S.tried.get(`lta-result:${a.key}`) ?? 0) - (S.tried.get(`lta-result:${b.key}`) ?? 0) ||
+      Number(b.state === "in") - Number(a.state === "in") || a.ts - b.ts,
+    )
+    .slice(0, onlyKey ? 1 : 2);
+  let changed = false;
+  let terminalChanged = false;
+  // Detail reads are independent. Parallelize the small batch (the shared HTTP
+  // throttle still spaces their starts) so three slow timeouts cannot turn a
+  // 45-second serverless pass into a minute-long sequential poll.
+  const found = await Promise.all(
+    candidates.map(async (event) => {
+      try {
+        S.tried.set(`lta-result:${event.key}`, now);
+        const match = await fetchLiveTennisMatch(event.ltaId!);
+        if (!match) return null;
+        const alignment = alignLiveTennisMatch(match, event);
+        return alignment ? { event, match, alignment } : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  for (const item of found) {
+    if (!item) continue;
+    const { event, match, alignment } = item;
+    // A concurrent page refresh may already have merged a newer primary score
+    // or terminal state. Never write this older snapshot over that update.
+    if (S.events.get(event.key) !== event) continue;
+    const finishedAt = now - event.ts < 5 * HOUR ? now : event.ts + sportDurationMs(event.cat);
+    const next = applyLiveTennisResult(event, match, alignment, finishedAt);
+    if (next) {
+      S.events.set(event.key, next);
+      S.dirty.add(event.key);
+      changed = true;
+      if (next.state === "post" || next.state === "off") terminalChanged = true;
+    }
+  }
+  if (changed) {
+    touch();
+    // A newly confirmed final must settle an existing pending prediction now,
+    // rather than leaving it pending until the next scheduled pass.
+    if (terminalChanged) await settleAll();
+  }
 }
 
 async function refreshDays(days: number[]) {
@@ -742,6 +894,7 @@ async function refreshDays(days: number[]) {
     if (days.includes(1)) S.worldAt = Date.now();
     await saveSync();
   }
+  if (days.includes(1)) await syncLiveTennis("upcoming").catch((e) => log("LiveTennisAPI upcoming:", String(e).slice(0, 160)));
   await settleAll();
 }
 
@@ -752,6 +905,9 @@ export function refreshLive(): Promise<void> {
       (e) => e.kind === "sport" && mskDay(e.ts) === today - 1 && (e.state === "in" || (e.state === "pre" && e.ts > Date.now() - 6 * HOUR)),
     );
     await refreshDays(tail ? [0, -1] : [0]);
+    await syncLiveTennis("live").catch((e) => log("LiveTennisAPI live:", String(e).slice(0, 160)));
+    await reconcileLiveTennis().catch((e) => log("LiveTennisAPI result check:", String(e).slice(0, 160)));
+    await syncLiveTennis("upcoming").catch((e) => log("LiveTennisAPI upcoming:", String(e).slice(0, 160)));
     await verifyEspnStates().catch((err) => log("проверка ESPN:", String(err).slice(0, 120)));
   })().finally(() => {
     S.liveJob = null;
@@ -979,10 +1135,70 @@ function mergeGames(primary: Game[], extra: Game[], limit = 10): Game[] {
   return [...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit);
 }
 
+function mergeApiMatches(base: Enrich["apiMatches"], extra: FormAndH2H): NonNullable<Enrich["apiMatches"]> {
+  const merge = (oldItems: unknown[] | undefined, next: ApiMatch[]) => {
+    const byId = new Map<number, unknown>();
+    for (const item of [...(oldItems ?? []), ...next]) {
+      const id = (item as ApiMatch | null)?.id;
+      if (typeof id === "number") byId.set(id, item);
+    }
+    return [...byId.values()].slice(-40);
+  };
+  return { home: merge(base?.home, extra.homeMatches), away: merge(base?.away, extra.awayMatches) };
+}
+
+function footballFormRetryDue(ev: EvFull, en: Enrich): boolean {
+  return Boolean(
+    hasFootballApi() &&
+      ev.kind === "sport" &&
+      ev.cat === "football" &&
+      ev.prio >= 66 &&
+      ev.ref &&
+      ev.state === "pre" &&
+      ev.ts > Date.now() &&
+      (!en.h2h.length || !en.apiMatches) &&
+      Date.now() - (S.tried.get(`football-form:${ev.key}`) ?? 0) > 6 * HOUR,
+  );
+}
+
+/** Лениво дозагружаем только отсутствующие данные у ещё не начавшегося матча. */
+async function retryFootballForm(ev: EvFull, en: Enrich): Promise<Enrich> {
+  if (!footballFormRetryDue(ev, en)) return en;
+  S.tried.set(`football-form:${ev.key}`, Date.now());
+  const name = "5DollarFootballAPI · форма и личные встречи";
+  const checks: SourceCheck[] = [];
+  const extra = await check(checks, name, () => formAndH2H(ev), (r) => r.found || r.h2h.length > 0);
+  const formChecks = [...(en.formChecks ?? []).filter((c) => c.name !== name), ...checks];
+  if (!extra) {
+    // Даже пустой ответ полезно показать в карточке, но прогноз при этом не меняем.
+    const next: Enrich = { ...en, at: Date.now(), formChecks };
+    S.enrich.set(ev.key, next);
+    S.dirty.add(ev.key);
+    touch();
+    return next;
+  }
+  const next: Enrich = {
+    ...en,
+    at: Date.now(),
+    home: mergeGames(en.home, extra.home),
+    away: mergeGames(en.away, extra.away),
+    h2h: mergeGames(en.h2h, extra.h2h, 20),
+    apiMatches: mergeApiMatches(en.apiMatches, extra),
+    formChecks,
+  };
+  S.enrich.set(ev.key, next);
+  S.dirty.add(ev.key);
+  // applyPick сам не трогает начавшиеся/завершённые матчи и ручной прогноз.
+  await applyPick(ev, next, en).catch((e) => log("дозагрузка прогноза:", String(e).slice(0, 120)));
+  touch();
+  return next;
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
   const team = ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball";
   const checks: SourceCheck[] = [];
+  const formChecks: SourceCheck[] = [];
   const oddsChecks: SourceCheck[] = [];
   const hasLine = (o: Odds) => Boolean(sanitizeOdds(o));
 
@@ -999,7 +1215,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // а дополняет его — берём объединение, поэтому данных становится больше, а не меньше.
   let extraForm: FormAndH2H | null = null;
   if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
-    extraForm = await check(checks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
+    extraForm = await check(formChecks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
     if (extraForm?.found) {
       games.home = mergeGames(games.home, extraForm.home);
       games.away = mergeGames(games.away, extraForm.away);
@@ -1007,18 +1223,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     }
   }
 
-  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
-  // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
-  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
-    const bo = await check(oddsChecks, "5DollarFootballAPI · обе забьют", () => fetchBookOdds(ev), (r) => Boolean(r?.btts));
-    if (bo?.btts && fsOdds) {
-      const list = (fsOdds.btts ??= []);
-      if (!list.some((b) => /bet ?365/i.test(b.book)))
-        list.push({ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo });
-    }
-  }
-
-  // Обе забьют от Bet365: добавляем в общие котировки матча, дальше модель сама решает,
+  // Обе забьют от Bet365: один запрос на матч. Дальше модель сама решает,
   // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
   let extraBtts: Odds["btts"] = [];
   if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
@@ -1089,6 +1294,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     injuries,
     injurySource: { name, status: injuries && filled(injuries) ? "ok" : "no_data" },
     injuryChecks,
+    formChecks,
     impact,
     tennisRanks:
       ev.cat === "tennis"
@@ -1519,7 +1725,9 @@ function settleAll(): Promise<void> {
       // оценки после финиша не показываем.
       let retroBuilt = 0;
       for (const ev of S.events.values()) {
-        if (ev.kind !== "sport" || ev.state !== "post" || S.preds.has(ev.key)) continue;
+        // API-only tennis has no Flashscore ref and therefore no H2H/odds/
+        // rankings input. Do not call those sources with an undefined ref.
+        if (ev.kind !== "sport" || ev.state !== "post" || (ev.cat === "tennis" && !ev.ref) || S.preds.has(ev.key)) continue;
         if (ev.ts < now - 24 * HOUR) continue;
         let en = S.enrich.get(ev.key);
         if (!en) {
@@ -1598,8 +1806,19 @@ async function flush() {
           // Состояние и счёт в БД никогда не откатываются: устаревший «pre» с другого
           // экземпляра не должен затирать уже записанный лайв/финиш, а внутри
           // одного состояния старый счёт (1:0) — свежий (2:0).
+          // An authoritative LiveTennisAPI terminal transition from pre/in may
+          // replace a live or partial score (or arrive with no score at all), so
+          // it is exempt from the score-total guard below. Terminal-to-terminal
+          // writes and ordinary stale scores remain protected.
           setWhere: sql`(case excluded.payload->>'state' when 'in' then 1 when 'pre' then 0 else 2 end) >= (case ${eventsCache.payload}->>'state' when 'in' then 1 when 'pre' then 0 else 2 end)
-            and (coalesce((excluded.payload->>'hs')::int, -1) + coalesce((excluded.payload->>'as')::int, -1)) >= (coalesce((${eventsCache.payload}->>'hs')::int, -1) + coalesce((${eventsCache.payload}->>'as')::int, -1))`,
+            and (
+              coalesce((excluded.payload->>'hs')::int, -1) + coalesce((excluded.payload->>'as')::int, -1) >= coalesce((${eventsCache.payload}->>'hs')::int, -1) + coalesce((${eventsCache.payload}->>'as')::int, -1)
+              or (
+                excluded.payload->>'ltaId' is not null
+                and excluded.payload->>'state' in ('post', 'off')
+                and (${eventsCache.payload}->>'state') in ('pre', 'in')
+              )
+            )`,
         });
   } catch (e) {
     // Оставляем ключи в dirty: повторим сохранение, когда БД вернётся
@@ -1678,10 +1897,11 @@ function buildRecommendations(ev: EvFull, p: Pick | null): RecView[] {
 
 function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
   if (ev.cat !== "tennis") return null;
-  const surf = ev.surface ?? "Хард";
+  const apiOnly = ev.source === "LiveTennisAPI";
+  const surf = ev.surface ?? (apiOnly ? "Не указано" : "Хард");
   const rk = en?.tennisRanks;
   const isWomen = /wta|women|женщин/i.test(`${ev.league} ${ev.ref?.url ?? ""}`);
-  const tour = isWomen ? "WTA" : /atp/i.test(`${ev.league} ${ev.ref?.url ?? ""}`) ? "ATP" : "ITF / Challenger";
+  const tour = apiOnly ? "LiveTennisAPI" : isWomen ? "WTA" : /atp/i.test(`${ev.league} ${ev.ref?.url ?? ""}`) ? "ATP" : "ITF / Challenger";
 
   const makeProf = (games: Game[], rank: number | null, points: number | null, country?: string | null, flag?: string | null): TennisProfile => {
     const w = games.filter((g) => g.r === "W").length;
@@ -1698,7 +1918,7 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
       flag: flag ?? countryFlagUrl(country),
       seasonWL: games.length ? `${w}В – ${l}П` : "нет матчей",
       surface: surf,
-      surfaceWL: sg.length ? `${sw}В – ${sl}П (${surf.toLowerCase()})` : "0В – 0П",
+      surfaceWL: !apiOnly && sg.length ? `${sw}В – ${sl}П (${surf.toLowerCase()})` : apiOnly ? "Без данных" : "0В – 0П",
       winPct: games.length ? Math.round((w / games.length) * 100) : 50,
       serveNote: games.length ? `Баланс сетов: ${setsWon}:${setsLost}` : undefined,
     };
@@ -1710,7 +1930,7 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
     home: makeProf(en?.home ?? [], rk?.hRank ?? null, rk?.hPts ?? null, ev.homeCountry ?? ev.ref?.hCountry, ev.homeFlag),
     away: makeProf(en?.away ?? [], rk?.aRank ?? null, rk?.aPts ?? null, ev.awayCountry ?? ev.ref?.aCountry, ev.awayFlag),
     source: {
-      name: rk?.source ?? `${tour} Rankings · Flashscore`,
+      name: apiOnly ? "LiveTennisAPI · без рейтинга в бесплатном тарифе" : rk?.source ?? `${tour} Rankings · Flashscore`,
       status: rk?.hRank || rk?.aRank || (en?.home.length ?? 0) > 0 ? "ok" : "fallback",
     },
   };
@@ -2090,12 +2310,21 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
   }
   if (!ev) return null;
 
-  if (ev.state === "in") {
+  const resultDue = ev.cat === "tennis" && ev.ltaId != null && ev.state === "pre" && Date.now() - ev.ts > 15 * 60_000;
+  if (ev.state === "in" || resultDue) {
     // Страница матча сама подтягивает свежий счёт: иначе холодный экземпляр
     // показывает состояние из БД, которое мог не обновить фоновый проход.
     await Promise.race([refreshLive().catch(() => {}), sleep(8_000)]);
     ev = S.events.get(key) ?? ev;
   }
+  if (ev.cat === "tennis" && ev.ltaId != null && (ev.state === "in" || resultDue)) {
+    // A detail read can confirm a final even after the match left /matches?status=live.
+    await reconcileLiveTennis(ev.key).catch(() => {});
+    ev = S.events.get(key) ?? ev;
+  }
+
+  const cachedEn = S.enrich.get(key);
+  if (cachedEn) await retryFootballForm(ev, cachedEn).catch(() => cachedEn);
 
   let d = S.detail.get(key) ?? null;
   let ready = fresh(ev, d ?? undefined);
@@ -2155,7 +2384,7 @@ const isSuppressedPick = (ev: EvFull) =>
   SUPPRESSED_PICKS.some((s) => s.home.some((h) => norm(ev.home).startsWith(norm(h))) && s.away.some((a) => norm(ev.away).startsWith(norm(a))));
 
 function view(e: EvFull, full = false): Ev {
-  const { ref: _r, reg: _g, ...rest } = e as EvFull & { ja?: string; jb?: string };
+  const { ref: _r, reg: _g, ltaId: _ltaId, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
   delete rest.jb;
   // Как в merge(): счёт уже есть и старт прошёл — это лайв, даже если
@@ -2211,21 +2440,7 @@ function view(e: EvFull, full = false): Ev {
   };
 }
 
-export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
-  if (e.state === "in" || (e.state === "pre" && e.hs != null && e.as != null && now > e.ts + 5 * 60_000)) return "live";
-  const d = mskDay(e.ts) - mskDay(now);
-  if (e.state === "post") return d >= -1 ? "past" : null;
-  if (e.state !== "pre") return null;
-  // Просрочено больше 4 часов и счёта нет: матч уже сыгран/перенесён, а фид
-  // молчит — убираем из ленты (архив), чтобы не мешал действующим событиям.
-  if (e.hs == null && e.as == null && now - e.ts > 4 * HOUR) return null;
-  // Старт давно пропущен, а фид всё ещё говорит «до матча»: это задержка,
-  // а не расписание — показываем отдельно, пока не узнаем исход
-  if (now - e.ts > 45 * 60_000) return "delayed";
-  if (d === 0 || (d < 0 && now - e.ts < HOUR)) return "today";
-  if (d === 1 || (expandTomorrow && d === 2)) return "tomorrow";
-  return null;
-}
+export { dayOf } from "./eventTiming";
 
 const emptyCounts = (): Counts => ({ today: {}, tomorrow: {}, live: {}, past: {}, delayed: {} });
 const ALL_CATS: Cat[] = ["football", "hockey", "basketball", "tennis", "volleyball", "esports"];

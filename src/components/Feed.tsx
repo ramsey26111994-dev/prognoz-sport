@@ -214,7 +214,8 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     return [...m.values()];
   }, [list, limit, day]);
 
-  // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча»
+  // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча».
+  // На вкладке «В лайве» каждая такая строка получит LIVE-индикатор.
   const delayedGroups = useMemo(() => {
     if (day !== "live" && day !== "today") return [];
     if (cat === "delayed") return []; // список уже показывает только задержанные
@@ -380,7 +381,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                   <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
                 </div>
                 {g.map((e) => (
-                  <MatchRow key={e.key} ev={e} />
+                  <MatchRow key={e.key} ev={e} live={day === "live"} />
                 ))}
               </Card>
             ))}
@@ -426,7 +427,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
               </div>
               {g.map((e) => (
-                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} />
+                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} live={day === "live"} />
               ))}
             </Card>
           ))}

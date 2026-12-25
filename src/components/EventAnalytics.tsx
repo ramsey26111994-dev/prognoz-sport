@@ -446,7 +446,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
   const losses = d?.losses;
   const impact = en?.impact;
-  const h2hChecks: SourceCheck[] = [{ name: ev.kind === "esport" ? ev.source : "Flashscore · архив матчей", status: en ? "empty" : "error" }];
+  const h2hStatus: SourceCheck["status"] = en ? (en.h2h.length ? "ok" : "empty") : "error";
+  const h2hChecks: SourceCheck[] = [
+    { name: ev.kind === "esport" ? ev.source : "Flashscore · архив матчей", status: h2hStatus },
+    ...(ev.cat === "football" ? (en?.formChecks ?? []) : []),
+  ];
   const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
   const lmax = d?.leaders ? Math.max(1, ...(d.leaders.home ?? []).map((x) => x.value), ...(d.leaders.away ?? []).map((x) => x.value)) : 1;
   const played = ev.state === "in" || ev.state === "post";

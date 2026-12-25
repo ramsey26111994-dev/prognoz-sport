@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
+import { sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -52,6 +53,7 @@ function Leg({ l }: { l: ExpressLeg }) {
 
 export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number }) {
   const started = x.legs.some((l) => l.ts <= now);
+  const legs = sortExpressLegsByLostLeg(x.legs);
   const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : "border-line";
   return (
     <div className={`overflow-hidden rounded-xl border bg-panel2 ${tone}`}>
@@ -72,7 +74,7 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
         )}
       </div>
       <div className="p-1">
-        {x.legs.map((l) => (
+        {legs.map((l) => (
           <Leg key={l.key} l={l} />
         ))}
       </div>
@@ -112,8 +114,8 @@ export function ExpressBlock() {
     return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
   }, []);
   const list = snap.express ?? [];
-  const going = list.filter((x) => x.status === "pending");
-  const done = list.filter((x) => x.status !== "pending");
+  const going = sortExpressesByLostLeg(list.filter((x) => x.status === "pending"));
+  const done = sortExpressesByLostLeg(list.filter((x) => x.status !== "pending"));
   const won = done.filter((x) => x.status === "won").length;
   return (
     <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
@@ -146,7 +148,7 @@ export function ExpressBlock() {
             </>
           )}
           <p className="mt-3 text-[11px] leading-relaxed text-mut2">
-            Состав и коэффициенты фиксируются при создании. Экспресс заходит, только если сошлись все события, поэтому его шанс заметно ниже шанса каждого по отдельности.
+            Состав и коэффициенты фиксируются при создании. В новые экспрессы берём только реальные линии без фор, с высоким и подтверждённым моделью и рынком шансом. Если таких трёх матчей нет, новый экспресс не публикуем.
           </p>
         </div>
       )}

@@ -1,7 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Day, Ev, Snapshot } from "@/lib/types";
+import type { Ev, Snapshot } from "@/lib/types";
+import { dayOf } from "@/lib/eventTiming";
+
+export { dayOf } from "@/lib/eventTiming";
 
 interface Ctx {
   snap: Snapshot;
@@ -31,34 +34,6 @@ const write = (k: string, v: unknown) => {
     // хранилище переполнено или запрещено — работаем в памяти
   }
 };
-
-const mskDay = (t: number) => Math.floor((t + 10_800_000) / 86_400_000);
-// Клиентская копия dayOf: после правок в engine.ts обязательно дублировать сюда.
-// Проверка деплоя после сброса build-rate-limit.
-// Повторный деплой: правило Суперлиги России (rulesRev 7).
-// Повторный деплой: чип «Задержка матча» в фильтрах.
-// Повторный деплой: футбол только от 1.2 (rulesRev 9).
-// Повторный деплой: архив просроченных > 4 часов.
-// Повторный деплой: view() pre + счёт → in.
-// Повторный деплой: авто-перезагрузка при смене сборки.
-// Повторный деплой: кэш не возвращает архивные.
-export function dayOf(e: Ev, now: number, expandTomorrow = false): Day | null {
-  // Дублирует серверный dayOf в engine.ts: держать обе копии в синхроне,
-  // иначе просроченные матчи останутся на «Сегодня», а «Задержка» будет пустой.
-  if (e.state === "in" || (e.state === "pre" && e.hs != null && e.as != null && now > e.ts + 5 * 60_000)) return "live";
-  const d = mskDay(e.ts) - mskDay(now);
-  if (e.state === "post") return d >= -1 ? "past" : null;
-  if (e.state !== "pre") return null;
-  // Просрочено больше 4 часов и счёта нет: матч уже сыгран/перенесён, а фид
-  // молчит — убираем из ленты (архив), чтобы не мешал действующим событиям.
-  if (e.hs == null && e.as == null && now - e.ts > 4 * 3_600_000) return null;
-  // Старт давно пропущен, а фид всё ещё говорит «до матча»: это задержка,
-  // а не расписание — показываем отдельно, пока не узнаем исход
-  if (now - e.ts > 45 * 60_000) return "delayed";
-  if (d === 0 || (d < 0 && now - e.ts < 3_600_000)) return "today";
-  if (d === 1 || (expandTomorrow && d === 2)) return "tomorrow";
-  return null;
-}
 
 export function DataProvider({ initial, children }: { initial: Snapshot; children: ReactNode }) {
   const [snap, setSnap] = useState(initial);
@@ -141,7 +116,7 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
       clearInterval(t);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [initial.now, load]);
+  }, [initial.now, initial.quota.expandedWindow, load]);
 
   const refresh = useCallback(async () => {
     setBusy(true);

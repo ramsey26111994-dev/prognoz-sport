@@ -8,6 +8,17 @@ export const LEGS = 3;
 const OPEN_MIN = 3;
 const PER_DAY = 12;
 
+// Экспресс — не просто три главных прогноза матча. Здесь нужен более
+// консервативный отбор: одна неудача обнуляет всю комбинацию. Поэтому не
+// опускаем планку, когда матчей мало, и не подменяем ноги ради красивого кф.
+const EXPRESS_MIN_P = 0.82;
+const EXPRESS_MIN_STAT_P = 0.76;
+const EXPRESS_MIN_MARKET_P = 0.7;
+const EXPRESS_MIN_ODDS = 1.25;
+const EXPRESS_MIN_COMBINED_P = 0.65;
+const EXPRESS_MAX_SOURCE_GAP = 0.15;
+const EXPRESS_MIN_EDGE = 0.02;
+
 export interface Settled {
   cat: string;
   market: string;
@@ -33,6 +44,28 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
     .sort((a, b) => b.n - a.n);
 }
 
+/**
+ * Строгий фильтр для ноги экспресса. Главный прогноз матча может быть полезен
+ * и при более низком шансе, но в комбинацию берём только исходы, где форма,
+ * статистика, калиброванная модель и линия bookmaker не противоречат друг другу.
+ * Форы исключаем целиком: глубокая фора часто выглядит как 80–90% только из-за
+ * небольшого кф, а одна разница в счёте ломает весь пресс.
+ */
+export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1): boolean {
+  if (!pick.published || pick.lowConf || pick.uncertain || pick.pStat == null) return false;
+  if (pick.market === "hcp") return false;
+  // Только реальная линия bookmaker: модельный fair не даёт проверить, что
+  // рынок вообще предлагает эту ставку, и не должен создавать видимость надёжности.
+  if (pick.odds == null || pick.odds < EXPRESS_MIN_ODDS || pick.noVigP == null) return false;
+  if (pick.p < minP || pick.p * factor < minP || pick.pStat < EXPRESS_MIN_STAT_P) return false;
+  if (pick.noVigP < EXPRESS_MIN_MARKET_P) return false;
+  if (Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
+  // published уже проходит через value-отбор, но проверяем поля явно: старые
+  // записи без edge/EV не должны попадать в новый консервативный пресс.
+  if (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE) return false;
+  return true;
+}
+
 interface Cand {
   leg: ExpressLeg;
   score: number;
@@ -41,12 +74,16 @@ interface Cand {
 function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number): Cand[] {
   const k = new Map(factors.map((f) => [f.key, f.k]));
   return events
-    // Только уверенные (опубликованные) прогнозы с полом 65% — экспресс не
-    // собираем из слабых оценок, иначе общий шанс захода не держится.
-    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.published && pick.pStat != null && pick.p >= minP)
+    .filter(({ ev, pick, status }) => {
+      const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
+      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor);
+    })
     .map(({ ev, pick }) => {
-      const odds = pick.odds ?? pick.fair;
-      const p = pick.p * (k.get(`${ev.cat}:${pick.market}`) ?? 1);
+      // Историческая поправка может только понизить оценку, но не завышать её:
+      // иначе рынок с плохой статистикой получал бы дополнительный бонус.
+      const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
+      // Фильтр выше уже оставил только реальные коэффициенты.
+      const odds = pick.odds!;
       return {
         leg: {
           key: ev.key,
@@ -64,17 +101,20 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
           label: pick.label,
           p: pick.p,
           odds,
-          real: pick.odds != null,
+          real: true,
           status: "pending" as const,
         },
-        // Реальная линия надёжнее расчётной, отобранный моделью прогноз надёжнее обычного
-        score: p + (pick.odds != null ? 0.03 : -0.04) + (pick.published ? 0.02 : 0) - (odds < 1.12 ? 0.08 : 0),
+        // Рейтингуем по согласованной уверенности, а не по коэффициенту:
+        // дорогая нога с противоречивой статистикой не должна побеждать.
+        score: pick.p * factor + 0.1 * Math.min(pick.pStat ?? 0, pick.noVigP ?? 0) + 0.05 * (pick.edge ?? 0),
       };
     })
     .sort((a, b) => b.score - a.score);
 }
 
-/** Достраивает экспрессы так, чтобы всегда было не меньше трёх, где ещё не начался ни один матч. */
+/** Собирает экспрессы только из строго отобранных ног. Цель — три открытых
+ *  комбинации, но при нехватке качественных матчей публикуем меньше или ничего:
+ *  планку уверенности ради количества не опускаем. */
 export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
   const open = have.filter((e) => e.status === "pending" && e.legs.every((l) => l.ts > now));
   const today = have.filter((e) => e.day === day);
@@ -82,9 +122,10 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
   if (need <= 0) return [];
   const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.map((l) => l.key)));
   const out: Express[] = [];
-  // Сначала матчи этого дня с высокой уверенностью; не хватает — берём завтрашние, потом чуть снижаем планку
-  for (const [horizon, minP] of [[dayEnd, 0.72], [dayEnd + 24 * HOUR, 0.72], [dayEnd + 24 * HOUR, 0.68], [dayEnd + 48 * HOUR, 0.65]] as const) {
-    const pool = candidates(events, now, horizon, factors, minP).filter((c) => !used.has(c.leg.key));
+  // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
+  // Горизонт расширяем, а минимальную уверенность — нет.
+  for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
+    const pool = candidates(events, now, horizon, factors, EXPRESS_MIN_P).filter((c) => !used.has(c.leg.key));
     while (need > 0) {
       const legs: ExpressLeg[] = [];
       for (const cap of [1, 2, 3])
@@ -95,26 +136,10 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
           legs.push(c.leg);
         }
       if (legs.length < LEGS) break;
-      // Суммарный коэффициент не ниже 1.7: подменяем слабые ноги более
-      // дорогими из пула (по-прежнему уверенные, p ≥ minP). Не выходит —
-      // экспресс не публикуем, лучше пусто, чем «выигрыш» 1.4.
-      const prod = () => legs.reduce((s, l) => s * l.odds, 1);
-      while (prod() < 1.7) {
-        const holder: { best: { li: number; cand: Cand } | null } = { best: null };
-        let bestGain = 0;
-        legs.forEach((leg, li) => {
-          for (const c of pool) {
-            if (used.has(c.leg.key) || legs.some((l) => l.key === c.leg.key)) continue;
-            const others = legs.filter((_, i) => i !== li);
-            if (others.filter((l) => l.cat === c.leg.cat).length >= 3) continue;
-            const gain = (prod() / leg.odds) * c.leg.odds - prod();
-            if (gain > bestGain) { bestGain = gain; holder.best = { li, cand: c }; }
-          }
-        });
-        if (!holder.best) break;
-        legs[holder.best.li] = holder.best.cand.leg;
-      }
-      if (prod() < 1.7) break;
+      const combinedP = legs.reduce((s, l) => s * l.p, 1);
+      // Даже три формально высоких шанса не должны давать слабый общий пресс.
+      // Не подменяем ноги более дорогими коэффициентами: это повышало риск.
+      if (combinedP < EXPRESS_MIN_COMBINED_P) break;
       legs.forEach((l) => used.add(l.key));
       legs.sort((a, b) => a.ts - b.ts);
       const n = Math.max(0, ...[...today, ...out].map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
@@ -123,7 +148,7 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
         day,
         createdAt: now,
         legs,
-        p: legs.reduce((s, l) => s * l.p, 1),
+        p: combinedP,
         odds: Math.round(legs.reduce((s, l) => s * l.odds, 1) * 100) / 100,
         status: "pending",
         settledAt: null,
@@ -175,6 +200,8 @@ function explain(lost: ExpressLeg[], find: (key: string) => { ev?: EvFull; pick?
     return { key: l.key, label: `${l.home} — ${l.away} · ${l.label}`, tag: info.tagLabel, why: info.why, lesson: `Вид ставки «${CAT_RU[l.cat]} · ${MARKET_NAME[l.market]}» получил более низкий приоритет при отборе следующих экспрессов.` };
   });
 }
+
+export { sortExpressesByLostLeg } from "./expressOrder";
 
 export function expressStats(all: Express[], factors: ExpressStats["factors"]): ExpressStats {
   const done = all.filter((x) => x.status === "won" || x.status === "lost");

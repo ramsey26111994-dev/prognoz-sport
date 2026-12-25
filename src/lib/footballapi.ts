@@ -18,8 +18,9 @@ import { getJson } from "./http";
  * По их правилам для публичных продуктов на бесплатном тарифе нужна ссылка на источник —
  * она стоит в подвале сайта.
  *
- * Расход бережём: список матчей на дату — один запрос на весь день, котировки — один
- * запрос на матч, таблица угловых — один запрос на лигу в сутки; ответы кэшируются.
+ * Расход бережём: список матчей на дату кэшируется (обычно один запрос, при
+ * пагинации — следующие страницы только пока `has_more`), котировки — один запрос
+ * на матч, таблица угловых — один запрос на лигу в сутки.
  */
 const API = "https://api.5dollarfootballapi.com/v1";
 const HOUR = 3_600_000;
@@ -56,12 +57,20 @@ export interface ApiFixture {
  * по-русски (?lang=ru) — так сопоставление с Flashscore получается точным.
  */
 async function fixturesOfDay(date: string): Promise<ApiFixture[]> {
-  const key = `fdfa-fixtures:${date}`;
+  const key = `fdfa-fixtures-v2:${date}`;
   return persisted(key, 3 * HOUR, async () => {
     const start = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000);
-    const url = `${API}/fixtures?start_time=${start}&end_time=${start + 24 * 3600 - 1}&per_page=100&lang=ru`;
-    const d = await getJson<any>(url, { headers: headers(), retries: 0, timeout: 12_000 });
-    return (d?.data ?? []) as ApiFixture[];
+    const all = new Map<number, ApiFixture>();
+    // В день бывает больше 100 матчей. Без пагинации нужный матч может
+    // просто не попасть в первую страницу и H2H останется пустым.
+    for (let page = 1; page <= 3; page++) {
+      const url = `${API}/fixtures?start_time=${start}&end_time=${start + 24 * 3600}&per_page=100&page=${page}&lang=ru`;
+      const d = await getJson<any>(url, { headers: headers(), retries: 0, timeout: 12_000 });
+      const rows = (d?.data ?? []) as ApiFixture[];
+      for (const row of rows) if (row.id != null) all.set(Number(row.id), row);
+      if (!d?.pagination?.has_more || !rows.length) break;
+    }
+    return [...all.values()];
   }).catch(() => [] as ApiFixture[]);
 }
 
@@ -69,21 +78,31 @@ async function fixturesOfDay(date: string): Promise<ApiFixture[]> {
 export async function findFixture(ev: EvFull): Promise<ApiFixture | null> {
   if (!hasFootballApi() || ev.cat !== "football" || !ev.ts) return null;
   const date = new Date(ev.ts).toISOString().slice(0, 10);
-  const list = await fixturesOfDay(date);
   const hs = ev.ref?.hs;
   const as = ev.ref?.as;
-  let best: ApiFixture | null = null;
-  let bestScore = 0;
-  for (const f of list) {
-    const kick = (f.kickoff_ts ?? 0) * 1000;
-    if (kick && Math.abs(kick - ev.ts) > 3 * HOUR) continue;
-    const homeHit = sameTeam(f.teams?.home?.name, ev.home) || sameTeam(f.teams?.home?.name, hs);
-    const awayHit = sameTeam(f.teams?.away?.name, ev.away) || sameTeam(f.teams?.away?.name, as);
-    // Совпали обе команды — это точно наш матч; одной мало, чтобы не перепутать
-    const score = homeHit && awayHit ? 2 : homeHit || awayHit ? 1 : 0;
-    if (score > bestScore) [best, bestScore] = [f, score];
+  // UTC-день может не совпадать с локальным днём матча около полуночи.
+  // Сначала ищем в нужный день, затем в соседних, чтобы не терять событие.
+  const utcDay = new Date(`${date}T00:00:00Z`).getTime();
+  const nearMidnight = Math.min(ev.ts - utcDay, utcDay + 86_400_000 - ev.ts) <= 3 * HOUR;
+  const dates = nearMidnight
+    ? [date, new Date(utcDay - 86_400_000).toISOString().slice(0, 10), new Date(utcDay + 86_400_000).toISOString().slice(0, 10)]
+    : [date];
+  for (const day of dates) {
+    const list = await fixturesOfDay(day);
+    let best: ApiFixture | null = null;
+    let bestScore = 0;
+    for (const f of list) {
+      const kick = (f.kickoff_ts ?? 0) * 1000;
+      if (kick && Math.abs(kick - ev.ts) > 3 * HOUR) continue;
+      const homeHit = sameTeam(f.teams?.home?.name, ev.home) || sameTeam(f.teams?.home?.name, hs);
+      const awayHit = sameTeam(f.teams?.away?.name, ev.away) || sameTeam(f.teams?.away?.name, as);
+      // Совпали обе команды — это точно наш матч; одной мало, чтобы не перепутать
+      const score = homeHit && awayHit ? 2 : homeHit || awayHit ? 1 : 0;
+      if (score > bestScore) [best, bestScore] = [f, score];
+    }
+    if (bestScore >= 2) return best;
   }
-  return bestScore >= 2 ? best : null;
+  return null;
 }
 
 /** Вероятности из котировок без маржи: степенной метод, как в модели (lib/model.ts). */
@@ -300,11 +319,17 @@ const toMatch = (f: any): ApiMatch | null => {
   };
 };
 
-/** Сыгранные матчи команды: до 40 последних, со счётом, угловыми и карточками. */
-export async function teamMatches(teamId: number): Promise<ApiMatch[]> {
+/** Сыгранные матчи команды: до 100 последних, со счётом, угловыми и карточками.
+ *  endTime выбирает UTC-сутки истории; ответ кэшируется для всех матчей команды
+ *  в эти сутки, а фильтр по фактическому старту выполняется в formAndH2H. */
+export async function teamMatches(teamId: number, endTime?: number): Promise<ApiMatch[]> {
   if (!hasFootballApi() || !teamId) return [];
-  return persisted(`fdfa-team:${teamId}`, 12 * HOUR, async () => {
-    const d = await getJson<any>(`${API}/teams/${teamId}/fixtures?status=finished&per_page=40&lang=ru`, {
+  const end = endTime ? Math.floor(endTime / 1000) : null;
+  const dayEnd = end ? (Math.floor(end / 86_400) + 1) * 86_400 : null;
+  const key = `fdfa-team-v2:${teamId}:${dayEnd ?? "latest"}`;
+  return persisted(key, 12 * HOUR, async () => {
+    const window = dayEnd ? `&end_time=${dayEnd}` : "";
+    const d = await getJson<any>(`${API}/teams/${teamId}/fixtures?status=finished&per_page=100${window}&lang=ru`, {
       headers: headers(),
       retries: 0,
       timeout: 12_000,
@@ -315,7 +340,11 @@ export async function teamMatches(teamId: number): Promise<ApiMatch[]> {
 
 /** Матч → запись «Game» в формате приложения (форма команд и личные встречи). */
 const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./types").Game => {
-  const home = ourId != null ? m.homeId === ourId : sameTeam(m.homeName, ourName);
+  // ID надёжнее названия, но если источник не отдал ID, не будем из-за этого
+  // переворачивать счёт: fallback — названия сторон.
+  const home = ourId != null && (m.homeId === ourId || m.awayId === ourId)
+    ? m.homeId === ourId
+    : sameTeam(m.homeName, ourName);
   const [gf, ga] = home ? [m.hs, m.as] : [m.as, m.hs];
   return {
     id: `fdfa-${m.id}`,
@@ -343,9 +372,9 @@ export interface FormAndH2H {
 /**
  * Форма обеих команд и их личные встречи из этого источника.
  *
- * Отдельного эндпоинта «личные встречи» у источника нет, но матчи команды содержат всех
- * соперников сразу: личные встречи — это те матчи хозяев, где соперником были гости.
- * Заодно отсюда берём угловые и карточки каждого матча.
+ * Отдельного эндпоинта «личные встречи» у источника нет, но матчи обеих команд содержат
+ * всех соперников сразу. Ищем взаимные матчи в обоих списках и удаляем дубликаты;
+ * заодно берём угловые и карточки каждого матча.
  */
 export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
   const empty: FormAndH2H = { home: [], away: [], h2h: [], homeMatches: [], awayMatches: [], found: false };
@@ -353,18 +382,29 @@ export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
   const fx = await findFixture(ev).catch(() => null);
   if (!fx?.teams?.home?.id || !fx?.teams?.away?.id) return empty;
   const [hid, aid] = [Number(fx.teams.home.id), Number(fx.teams.away.id)];
-  const [hm, am] = await Promise.all([teamMatches(hid), teamMatches(aid)]);
-  const past = (m: ApiMatch) => m.ts < ev.ts - 3_600_000;
-  const homeMatches = hm.filter(past);
-  const awayMatches = am.filter(past);
-  // Личные встречи: матчи хозяев, где соперником выступали гости (в любом поле)
-  const h2h = homeMatches
-    .filter((m) => m.homeId === aid || m.awayId === aid)
-    .map((m) => toGame(m, hid, ev.home))
+  const homeName = fx.teams.home.name ?? ev.home;
+  const awayName = fx.teams.away.name ?? ev.away;
+  const [hm, am] = await Promise.all([teamMatches(hid, ev.ts), teamMatches(aid, ev.ts)]);
+  const past = (m: ApiMatch) => m.id !== fx.id && m.ts < ev.ts;
+  const homeMatches = hm.filter(past).sort((a, b) => b.ts - a.ts);
+  const awayMatches = am.filter(past).sort((a, b) => b.ts - a.ts);
+  // Ищем взаимные матчи сразу в двух списках: если у хозяев в первых 100 играх
+  // нет нужной встречи, она всё равно может быть в списке гостей.
+  const all = new Map<number, ApiMatch>();
+  for (const m of [...homeMatches, ...awayMatches]) if (!all.has(m.id)) all.set(m.id, m);
+  const namesPair = (m: ApiMatch, home: string | null | undefined, away: string | null | undefined) =>
+    (sameTeam(m.homeName, home) && sameTeam(m.awayName, away)) || (sameTeam(m.homeName, away) && sameTeam(m.awayName, home));
+  const pair = (m: ApiMatch) =>
+    (m.homeId === hid && m.awayId === aid) || (m.homeId === aid && m.awayId === hid) ||
+    namesPair(m, ev.home, ev.away) || namesPair(m, homeName, awayName);
+  const h2h = [...all.values()]
+    .filter(pair)
+    .sort((a, b) => b.ts - a.ts)
+    .map((m) => toGame(m, hid, homeName))
     .slice(0, 20);
   return {
-    home: homeMatches.map((m) => toGame(m, hid, ev.home)).slice(0, 10),
-    away: awayMatches.map((m) => toGame(m, aid, ev.away)).slice(0, 10),
+    home: homeMatches.map((m) => toGame(m, hid, homeName)).slice(0, 10),
+    away: awayMatches.map((m) => toGame(m, aid, awayName)).slice(0, 10),
     h2h,
     homeMatches,
     awayMatches,

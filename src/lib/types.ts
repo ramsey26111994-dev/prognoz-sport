@@ -181,6 +181,8 @@ export interface Ev {
 
 /** Служебные ссылки источника — на клиент не уходят. */
 export interface EvFull extends Ev {
+  /** LiveTennisAPI match id for server-side result reconciliation; stripped by view(). */
+  ltaId?: number;
   ref?: {
     id: string;
     h: string;
@@ -308,6 +310,8 @@ export interface Enrich {
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;
   injuryChecks?: SourceCheck[];
+  /** Отдельные проверки формы и личных встреч; не смешиваем их с травмами. */
+  formChecks?: SourceCheck[];
   impact?: Impact | null;
   rating?: { h: number; a: number } | null;
   /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
