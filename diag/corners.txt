@@ -1,2 +1,4 @@
-Проверка 5DollarFootballAPI: 2026-12-25T07:56:26.402Z
-ключ задан: НЕТ — добавьте секрет FOOTBALL_API_KEY в GitHub и переменную в Vercel
+Проверка 5DollarFootballAPI: 2026-12-25T08:11:21.553Z
+ключ задан: да (40 симв.)
+HTTP 200 · матчей за сутки: 0 · notice: {"code":"plan_league_scope","message":"Only fixtures in leagues your plan covers are listed. Free covers the five big European leagues; Pro ($5/month) covers 130+ competitions — every top flight & second division. The full list is at /docs/league-coverage. See /pricing.","doc_url":"https://5dollarfootballapi.com/docs/league-coverage"}
+подходит под «(?:)»: 0
