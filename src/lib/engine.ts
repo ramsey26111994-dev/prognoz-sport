@@ -40,8 +40,8 @@ import type {
   CornersView,
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
-import { fetchCornersOdds } from "./apifootball";
-import { cornerRecordsFor, cornersExpectation, gradeCornersLines, teamCorners } from "./corners";
+import { cornerTable, fetchCornersOdds, findCornerRow } from "./footballapi";
+import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, teamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -1846,23 +1846,42 @@ async function buildCorners(ev: EvFull, now: number): Promise<CornersView | null
   if (ev.cat !== "football" || ev.prio < 66) return null;
   const statsOf = (key: string) => S.detail.get(key)?.stats ?? null;
   const events = [...S.events.values()];
-  const home = teamCorners(ev.home, cornerRecordsFor(ev.home, events, statsOf, now));
-  const away = teamCorners(ev.away, cornerRecordsFor(ev.away, events, statsOf, now));
-  const exp = cornersExpectation(home, away);
-  const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
+  // Своя оценка: сначала берём готовую таблицу угловых лиги (источник считает её по всем
+  // матчам сезона), и только если её нет — считаем по угловым уже сыгранных матчей в кэше.
+  let home = teamCorners(ev.home, cornerRecordsFor(ev.home, events, statsOf, now));
+  let away = teamCorners(ev.away, cornerRecordsFor(ev.away, events, statsOf, now));
+  let exp = cornersExpectation(home, away);
+  let halfExp: ReturnType<typeof halfTimeExpectation> = null;
   try {
     const r = await fetchCornersOdds(ev);
-    const lines = gradeCornersLines(r.lines, exp);
+    const table = r.leagueId ? await cornerTable(r.leagueId) : [];
+    const hr = findCornerRow(table, ev.home, ev.ref?.hs);
+    const ar = findCornerRow(table, ev.away, ev.ref?.as);
+    if (hr) home = { name: ev.home, forAvg: hr.forAvg, againstAvg: hr.againstAvg, n: hr.played };
+    if (ar) away = { name: ev.away, forAvg: ar.forAvg, againstAvg: ar.againstAvg, n: ar.played };
+    if (hr || ar) exp = cornersExpectation(home, away);
+    halfExp = halfTimeExpectation(hr?.forAvgHalf ?? null, hr?.againstAvgHalf ?? null, ar?.forAvgHalf ?? null, ar?.againstAvgHalf ?? null, Math.min(home.n, away.n));
+    const graded = gradeCornersLines(r.lines, exp);
+    // Тотал первого тайма оцениваем по первому тайму, остальное — по всему матчу
+    const lines = graded.map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l));
+    // Индивидуальных тоталов угловых у букмекера нет — считаем своей моделью
+    const individual = exp ? individualCornerLines(exp) : [];
+    const all = [...lines, ...individual];
+    const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
+    const est = exp ? `наша оценка: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total} угловых в среднем` : null;
     return {
       at: now,
       source: r.source,
       fixtureId: r.fixtureId,
-      lines,
+      lines: all,
       avg,
-      note: lines.length ? r.note : exp ? `${r.note}; наша оценка: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total} угловых в среднем` : r.note,
+      note: lines.length
+        ? [r.note, est, individual.length ? "индивидуальные тоталы угловых посчитаны нашей моделью — у букмекера такого рынка нет" : null].filter(Boolean).join("; ")
+        : [r.note, est].filter(Boolean).join("; "),
     };
   } catch (e) {
     log(`угловые ${ev.home} — ${ev.away}: ${String(e).slice(0, 120)}`);
+    const avg = { home: home.forAvg, away: away.forAvg, n: Math.min(home.n, away.n) };
     return { at: now, source: null, fixtureId: null, lines: [], avg, note: "рынок угловых недоступен: источник не ответил" };
   }
 }

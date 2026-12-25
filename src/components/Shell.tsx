@@ -68,6 +68,11 @@ export function Shell({ initial, children }: { initial: Snapshot; children: Reac
       <main className="mx-auto min-h-[70dvh] max-w-[1080px] min-w-0 px-3 py-3">{children}</main>
       <footer className="mx-auto max-w-[1080px] px-3 pb-8 pt-4 text-[11.5px] text-mut2">
         18+ · Прогнозы — аналитическая оценка самообучающейся модели, а не гарантия выигрыша.
+        {" · "}
+        {/* Условия 5DollarFootballAPI требуют ссылку на источник при показе данных на бесплатном тарифе */}
+        <a href="https://5dollarfootballapi.com" target="_blank" rel="noopener nofollow" className="underline hover:text-mut">
+          Football data by 5DollarFootballAPI
+        </a>
       </footer>
     </DataProvider>
   );
