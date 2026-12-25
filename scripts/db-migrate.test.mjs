@@ -29,7 +29,7 @@ const load = async (name) => {
 const EmbeddedPostgres = await load("embedded-postgres");
 const pg = (await import("pg")).default;
 const PORT = { a: 55460, b: 55461, c: 55462 };
-const { migrate, parseUrl, assertSafe, schemaDiff, introspect, TABLES, ident, safeUrlLine, passwordHints, passwordVariants, reportLines } = await import("./db-migrate.mjs");
+const { migrate, sync, counts, parseUrl, assertSafe, schemaDiff, introspect, TABLES, ident, safeUrlLine, passwordHints, passwordVariants, reportLines } = await import("./db-migrate.mjs");
 
 let failed = 0;
 const test = async (name, fn) => {
@@ -515,6 +515,20 @@ await test("вывод командной строки: без CONFIRM, без �
   fresh();
   r = runCli({ CONFIRM: "yes", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") }, ["--check"]);
   assert.ok(!/::notice/.test(r.stdout), "вне GitHub Actions пометок быть не должно");
+  // --counts: только чтение, показывает, сколько строк в источнике и в цели
+  fresh();
+  r = runCli({ CONFIRM: "yes", GITHUB_ACTIONS: "true", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") }, ["--counts"]);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /^::notice title=Что в базе сейчас::Источник \(Supabase\): строк по таблицам — predictions \d+/m);
+  assert.match(r.stdout, /^::notice title=Что в базе сейчас::Цель \(Aiven\): прогнозы по состоянию — /m);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${plain()}`.includes("localpw"), "пароль в выводе --counts");
+  // --sync: дописывает свежие строки источника и отчитывается об этом
+  fresh();
+  r = runCli({ CONFIRM: "yes", GITHUB_ACTIONS: "true", SOURCE_URL: url(PORT_A, "postgres"), TARGET_URL: url(PORT_B, "postgres") }, ["--sync"]);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(plain(), /^Досинхронизация выполнена: в цели теперь не меньше строк, чем в источнике\.$/m);
+  assert.match(r.stdout, /^::notice title=Досинхронизация::/m);
+  assert.ok(!`${r.stdout}${r.stderr}${summary()}${plain()}`.includes("localpw"), "пароль в выводе --sync");
 });
 
 await test("в секрете пароль в [скобках]: вход всё равно принимается, перенос идёт", async () => {
@@ -547,6 +561,38 @@ await test("неверный пароль источника: в отчёте п
   assert.match(lines, /Что делать: Supabase → Connect → Session pooler/);
   assert.ok(!`${lines}${r.error}`.includes(secret), `пароль в отчёте:\n${lines}`);
   assert.equal(await countPublic(PORT_B), inTarget, "в цель ничего не писали");
+});
+
+await test("досинхронизация: свежие строки источника дописаны в цель, счётчик цели не отстаёт", async () => {
+  // источник всё это время живёт: в нём появляются новые строки
+  await srcC.query(`insert into adjustments (event_key, label, score, component, old_value, new_value, reason) select 'new-' || g, 'L', 'S', 'c', 0.1, 0.2, 'новая строка ' || g from generate_series(1, 7) g`);
+  const before = (await srcC.query(`select count(*)::int as n from public.adjustments`)).rows[0].n;
+  const r = await sync({ srcRaw: url(PORT_A, "postgres"), dstRaw: url(PORT_B, "postgres"), log: (s) => log.push(s) });
+  assert.equal(r.ok, true, JSON.stringify(r) + "\n" + log.slice(-20).join("\n"));
+  assert.deepEqual(r.tables.adjustments, { source: before, target: before, same: true });
+  assert.equal(r.tables.predictions.target, 1234);
+  const dstC = await connect(PORT_B, "postgres");
+  try {
+    const seq = (await dstC.query("select last_value, is_called from public.adjustments_id_seq")).rows[0];
+    const max = (await dstC.query("select max(id)::text as m from public.adjustments")).rows[0].m;
+    assert.ok(BigInt(seq.last_value) >= BigInt(max), `счётчик цели ${seq.last_value} отстаёт от данных ${max}`);
+    // повторный запуск ничего не портит
+    const again = await sync({ srcRaw: url(PORT_A, "postgres"), dstRaw: url(PORT_B, "postgres"), log: () => {} });
+    assert.equal(again.ok, true);
+    assert.equal((await dstC.query("select count(*)::int as n from public.adjustments")).rows[0].n, before);
+  } finally {
+    await dstC.end();
+  }
+  assert.equal((await srcC.query(`select count(*)::int as n from public.adjustments`)).rows[0].n, before, "источник не изменился");
+});
+
+await test("досинхронизация отказывается, если в цели нет таблиц приложения", async () => {
+  await resetPublic(PORT.c);
+  await assert.rejects(
+    () => sync({ srcRaw: url(PORT_A, "postgres"), dstRaw: url(PORT.c, "postgres"), log: () => {} }),
+    /сначала нужен обычный перенос/,
+  );
+  assert.equal(await countPublic(PORT.c), 0, "в пустую цель ничего не записано");
 });
 
 await test("перенос в базу на другом сервере, и обратно из перенесённой базы", async () => {
