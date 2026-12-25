@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { sortExpressesByLostLeg } from "@/lib/expressOrder";
+import { sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -53,6 +53,7 @@ function Leg({ l }: { l: ExpressLeg }) {
 
 export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number }) {
   const started = x.legs.some((l) => l.ts <= now);
+  const legs = sortExpressLegsByLostLeg(x.legs);
   const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : "border-line";
   return (
     <div className={`overflow-hidden rounded-xl border bg-panel2 ${tone}`}>
@@ -73,7 +74,7 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
         )}
       </div>
       <div className="p-1">
-        {x.legs.map((l) => (
+        {legs.map((l) => (
           <Leg key={l.key} l={l} />
         ))}
       </div>
