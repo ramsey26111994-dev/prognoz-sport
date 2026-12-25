@@ -901,7 +901,7 @@ export async function counts(raw, applicationName = "prognoz-migrate-counts") {
     }
     try {
       out.connections = (await db.query(
-        "select count(*)::int as total, count(*) filter (where state = 'idle')::int as idle, count(*) filter (where state = 'active')::int as active, coalesce(max(current_setting('max_connections')::int), 0) as max_conn, coalesce((select string_agg(distinct coalesce(nullif(application_name, ''), 'без имени') || ':' || coalesce(state, '?'), ', '), '—') as who from pg_stat_activity where datname = current_database()) as who",
+        "select count(*)::int as total, count(*) filter (where state = 'idle')::int as idle, count(*) filter (where state = 'active')::int as active, current_setting('max_connections')::int as max_conn, coalesce((select string_agg(distinct coalesce(nullif(application_name, ''), 'без имени') || ':' || coalesce(state, '?'), ', ') from pg_stat_activity where datname = current_database()), '—') as who from pg_stat_activity where datname = current_database()",
       )).rows[0];
     } catch {
       // нет прав на pg_stat_activity
