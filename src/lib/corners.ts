@@ -1,0 +1,157 @@
+import type { CornersLine, EvFull } from "./types";
+
+/**
+ * Собственная оценка угловых: сколько команда подаёт и сколько допускает в среднем.
+ *
+ * Данные берём из уже собранных приложением сыгранных матчей: в их статистике есть
+ * строка «Угловые» (см. fetchStats в lib/flashscore.ts), поэтому отдельных запросов
+ * к источнику не нужно — считаем по тому, что уже лежит в кэше событий.
+ *
+ * Модель простая и прозрачная:
+ *   • угловые хозяев  ~ Пуассон(μ_х),  μ_х = (подаёт_хозяева + допускает_гости) / 2;
+ *   • угловые гостей   ~ Пуассон(μ_а),  μ_а = (подаёт_гости + допускает_хозяева) / 2;
+ *   • тотал угловых    ~ Пуассон(μ_х + μ_а);
+ *   • фора угловых     ~ нормальное с μ = μ_х − μ_а и σ = √(μ_х + μ_а) × 1,15.
+ */
+
+export interface CornerRecord {
+  /** Имя команды, о которой запись */
+  team: string;
+  /** Угловые этой команды в матче */
+  forCorners: number;
+  /** Угловые соперника в том же матче */
+  againstCorners: number;
+}
+
+/** Достаёт угловые из строки статистики матча. */
+export function cornersFromStats(stats: { label: string; hv: number; av: number }[] | null | undefined): { h: number; a: number } | null {
+  if (!Array.isArray(stats)) return null;
+  const row = stats.find((s) => /углов|corner/i.test(String(s?.label ?? "")));
+  if (!row) return null;
+  const h = Number(row.hv);
+  const a = Number(row.av);
+  if (!isFinite(h) || !isFinite(a)) return null;
+  return { h, a };
+}
+
+/** Средние угловые команды по её сыгранным матчам. */
+export interface TeamCorners {
+  name: string;
+  /** Сколько угловых подаёт в среднем */
+  forAvg: number | null;
+  /** Сколько угловых допускает в среднем */
+  againstAvg: number | null;
+  n: number;
+}
+
+const norm = (s: string | null | undefined) =>
+  String(s ?? "")
+    .toLowerCase()
+    .replace(/[^a-zа-я0-9]/g, "");
+
+/** Средние угловые команды по списку записей (каждая запись — один её матч). */
+export function teamCorners(name: string, records: CornerRecord[]): TeamCorners {
+  const mine = records.filter((r) => norm(r.team) === norm(name));
+  if (!mine.length) return { name, forAvg: null, againstAvg: null, n: 0 };
+  const forAvg = mine.reduce((t, r) => t + r.forCorners, 0) / mine.length;
+  const againstAvg = mine.reduce((t, r) => t + r.againstCorners, 0) / mine.length;
+  return { name, forAvg: Math.round(forAvg * 100) / 100, againstAvg: Math.round(againstAvg * 100) / 100, n: mine.length };
+}
+
+/** Собирает записи об угловых команды по всем сыгранным матчам, где она играла. */
+export function cornerRecordsFor(
+  team: string,
+  events: EvFull[],
+  statsOf: (key: string) => { label: string; hv: number; av: number }[] | null | undefined,
+  now: number,
+  days = 200,
+): CornerRecord[] {
+  const out: CornerRecord[] = [];
+  const t = norm(team);
+  if (!t) return out;
+  const since = now - days * 24 * 3_600_000;
+  for (const ev of events) {
+    if (ev.cat !== "football" || ev.state !== "post" || ev.ts < since) continue;
+    const home = norm(ev.home) === t;
+    const away = norm(ev.away) === t;
+    if (!home && !away) continue;
+    const c = cornersFromStats(statsOf(ev.key));
+    if (!c) continue;
+    out.push({ team, forCorners: home ? c.h : c.a, againstCorners: home ? c.a : c.h });
+  }
+  return out.sort((a, b) => b.forCorners - a.forCorners).slice(0, 40);
+}
+
+// ---------- распределение ----------
+
+/** P(X ≤ k) для Пуассона с математическим ожиданием mu. */
+function poissonCdf(mu: number, k: number): number {
+  if (!(mu > 0)) return 1;
+  if (k < 0) return 0;
+  let term = Math.exp(-mu);
+  let sum = term;
+  for (let i = 1; i <= Math.floor(k); i++) {
+    term *= mu / i;
+    sum += term;
+  }
+  return Math.min(1, Math.max(0, sum));
+}
+
+/** P(X > line) для Пуассона. */
+export const poissonOver = (mu: number, line: number) => Math.min(1, Math.max(0, 1 - poissonCdf(mu, Math.floor(line))));
+
+/** Функция ошибок Абрамовица и Стегуна — нужна для нормального распределения. */
+function erf(x: number): number {
+  const s = x < 0 ? -1 : 1;
+  const a = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * a);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
+  return s * y;
+}
+const normCdf = (z: number) => 0.5 * (1 + erf(z / Math.SQRT2));
+
+export interface CornersExpectation {
+  /** Ожидаемые угловые хозяев и гостей и их сумма */
+  h: number;
+  a: number;
+  total: number;
+  /** Сколько матчей легло в оценку */
+  n: number;
+}
+
+/** Ожидаемое число угловых в матче: смесь того, что команды подают и допускают. */
+export function cornersExpectation(home: TeamCorners, away: TeamCorners): CornersExpectation | null {
+  const parts: number[] = [];
+  if (home.forAvg != null && away.againstAvg != null) parts.push((home.forAvg + away.againstAvg) / 2);
+  const h = parts.length ? parts[0] : home.forAvg != null ? home.forAvg : away.againstAvg;
+  const partsA: number[] = [];
+  if (away.forAvg != null && home.againstAvg != null) partsA.push((away.forAvg + home.againstAvg) / 2);
+  const a = partsA.length ? partsA[0] : away.forAvg != null ? away.forAvg : home.againstAvg;
+  if (h == null || a == null) return null;
+  return { h: Math.round(h * 100) / 100, a: Math.round(a * 100) / 100, total: Math.round((h + a) * 100) / 100, n: Math.min(home.n, away.n) };
+}
+
+/**
+ * Дополняет линии букмекера нашей вероятностью, перевесом и матожиданием.
+ * exp — ожидаемое число угловых в матче; если оценки нет, вероятности остаются пустыми.
+ */
+export function gradeCornersLines(lines: CornersLine[], exp: CornersExpectation | null): CornersLine[] {
+  if (!exp) return lines;
+  const sd = Math.sqrt(Math.max(0.1, exp.h + exp.a)) * 1.15;
+  return lines.map((l) => {
+    let p: number | null = null;
+    if (l.kind === "total") p = l.sel === "over" ? poissonOver(exp.total, l.line) : 1 - poissonOver(exp.total, l.line);
+    else if (l.kind === "home-total") p = l.sel === "over" ? poissonOver(exp.h, l.line) : 1 - poissonOver(exp.h, l.line);
+    else if (l.kind === "away-total") p = l.sel === "over" ? poissonOver(exp.a, l.line) : 1 - poissonOver(exp.a, l.line);
+    else if (l.kind === "handicap") {
+      // «Фора хозяев (L)»: угловые хозяев + L больше угловых гостей
+      const z = l.sel === "1" ? (exp.h + l.line - exp.a) / sd : (exp.a + l.line - exp.h) / sd;
+      p = normCdf(z);
+    }
+    if (p == null) return l;
+    const pr = Math.round(p * 10000) / 10000;
+    const edge = l.noVigP != null ? Math.round((pr - l.noVigP) * 10000) / 10000 : null;
+    const ev = l.odds != null ? Math.round((pr * l.odds - 1) * 10000) / 10000 : null;
+    return { ...l, p: pr, edge, ev, n: exp.n };
+  });
+}
