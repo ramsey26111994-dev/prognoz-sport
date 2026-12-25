@@ -3,6 +3,12 @@ name: Зависшие матчи
 # Ничего не меняет ни на сайте, ни в базе. Отчёт кладётся в diag/stale.txt.
 on:
   workflow_dispatch:
+    inputs:
+      find:
+        description: "Образец для поиска матча по названию (например: Тагути|Богард)"
+        required: false
+        default: ""
+        type: string
 permissions:
   contents: write
 jobs:
@@ -17,6 +23,7 @@ jobs:
       - name: Что висит в задержке
         env:
           SITE_URL: https://prognoz-sport.vercel.app
+          FIND: ${{ inputs.find }}
         run: |
           set +e
           node scripts/check-stale.mjs > /tmp/stale.txt 2>&1
