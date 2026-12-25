@@ -155,3 +155,48 @@ export function gradeCornersLines(lines: CornersLine[], exp: CornersExpectation 
     return { ...l, p: pr, edge, ev, n: exp.n };
   });
 }
+
+/**
+ * Индивидуальные тоталы угловых — сколько угловых подаёт каждая команда отдельно.
+ *
+ * У букмекера из нашего источника такого рынка нет (он даёт только общий тотал, фору
+ * и тотал первого тайма), поэтому линии считаем сами по пуассоновской модели: вероятность
+ * и справедливый кф модели показываем честно, а перевес и матожидание оставляем пустыми —
+ * без цены букмекера их не существует.
+ */
+export function individualCornerLines(exp: CornersExpectation): CornersLine[] {
+  const out: CornersLine[] = [];
+  const mk = (kind: "home-total" | "away-total", label: string, mu: number) => {
+    // Линия — ближайшие полтора от ожидаемого значения: 3.5 / 4.5 / 5.5 и так далее
+    const base = Math.max(1.5, Math.round(mu * 2) / 2 - 1);
+    const line = Math.round((base + 1) * 2) / 2;
+    const pOver = poissonOver(mu, line);
+    for (const [sel, p] of [["over", pOver] as const, ["under", 1 - pOver] as const]) {
+      if (!(p > 0.02 && p < 0.98)) continue;
+      out.push({
+        kind,
+        label,
+        sel,
+        line,
+        p: Math.round(p * 10000) / 10000,
+        noVigP: null,
+        odds: null,
+        book: null,
+        edge: null,
+        ev: null,
+        n: exp.n,
+      });
+    }
+  };
+  mk("home-total", "Угловые хозяев · наша линия", exp.h);
+  mk("away-total", "Угловые гостей · наша линия", exp.a);
+  return out;
+}
+
+/** Угловые первого тайма: ожидание — половина матча, считаем по той же модели. */
+export function halfTimeExpectation(hForHalf: number | null, hAgHalf: number | null, aForHalf: number | null, aAgHalf: number | null, n: number): CornersExpectation | null {
+  const h = hForHalf != null && aAgHalf != null ? (hForHalf + aAgHalf) / 2 : (hForHalf ?? aAgHalf);
+  const a = aForHalf != null && hAgHalf != null ? (aForHalf + hAgHalf) / 2 : (aForHalf ?? hAgHalf);
+  if (h == null || a == null) return null;
+  return { h: Math.round(h * 100) / 100, a: Math.round(a * 100) / 100, total: Math.round((h + a) * 100) / 100, n };
+}

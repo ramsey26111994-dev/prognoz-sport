@@ -921,7 +921,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                           {l.label} · {l.sel === "over" ? "больше" : l.sel === "under" ? "меньше" : l.sel === "1" ? "хозяева" : l.sel === "2" ? "гости" : l.sel} {Math.abs(l.line)}
                         </div>
                         <div className="tnum text-[10.5px] text-mut">
-                          {l.book ? `${l.book}: кф ${l.odds != null ? l.odds.toFixed(2) : "—"}` : "кф букмекера нет"}
+                          {l.odds != null ? `${l.book ?? "букмекер"}: кф ${l.odds.toFixed(2)}` : `кф модели ${l.p != null ? (1 / l.p).toFixed(2) : "—"}`}
                           {l.noVigP != null ? ` · без маржи ${pct(l.noVigP)}` : ""}
                           {l.n ? ` · оценка по ${l.n} матч.` : ""}
                         </div>
@@ -934,7 +934,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         <div className={`tnum text-[12px] font-bold leading-none ${(l.edge ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
                           {l.edge != null ? `${l.edge >= 0 ? "+" : ""}${(l.edge * 100).toFixed(1)}%` : "—"}
                         </div>
-                        <div className="text-[10px] text-mut">edge</div>
+                        <div className="text-[10px] text-mut">{l.edge != null ? "edge" : "нет линии"}</div>
                       </div>
                       <div className="shrink-0 text-right">
                         <div className={`tnum text-[12px] font-bold leading-none ${(l.ev ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>

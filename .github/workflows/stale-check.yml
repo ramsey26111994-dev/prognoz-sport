@@ -47,7 +47,7 @@ on:
         default: false
         type: boolean
       corners:
-        description: "Проверить источник котировок на угловые (API-Football): нужен секрет API_FOOTBALL_KEY"
+        description: "Проверить котировки на угловые (5DollarFootballAPI): нужен секрет FOOTBALL_API_KEY"
         required: false
         default: false
         type: boolean
@@ -94,8 +94,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Котировки на угловые (API-Football)
+      - name: Котировки на угловые (5DollarFootballAPI)
         env:
+          FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           FIND: ${{ inputs.find }}
         run: |

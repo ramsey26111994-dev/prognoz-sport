@@ -1,23 +1,22 @@
 /**
- * Проверка источника котировок на угловые (API-Football) прямо из раннера GitHub Actions.
+ * Проверка источника котировок на угловые (5DollarFootballAPI) из раннера GitHub Actions.
  *
- * Зачем: ключ API_FOOTBALL_KEY живёт в окружении Vercel, но сайт сейчас не собирается,
- * поэтому проверить источник можно только отсюда. Ключ берём из секрета репозитория
- * API_FOOTBALL_KEY; если его нет — скрипт честно об этом пишет.
+ * Зачем: ключ живёт в окружении Vercel, но сайт сейчас не собирается, поэтому проверить
+ * источник можно только отсюда. Ключ берём из секрета репозитория FOOTBALL_API_KEY
+ * (принимаем и API_FOOTBALL_KEY). Если ключа нет — скрипт честно об этом пишет.
  *
  * Использование: node scripts/probe-corners.mjs "<регулярка для названий команд>" [сколько матчей]
  */
 import { writeFileSync } from "fs";
 
-const key = process.env.API_FOOTBALL_KEY ?? "";
+const key = process.env.FOOTBALL_API_KEY ?? process.env.API_FOOTBALL_KEY ?? "";
 const find = new RegExp(process.argv[2] ?? ".*", "i");
-const limit = Number(process.argv[3] ?? 6);
-const API = "https://v3.football.api-sports.io";
-const FS = "https://www.flashscore.com/x/feed/proxy-fetch";
-const H = { "x-fsign": "SW9D1eZo", "user-agent": "Mozilla/5.0" };
-
-const out = [`Проверка API-Football: ${new Date().toISOString()}`, `ключ задан: ${key ? "да (" + key.length + " симв.)" : "НЕТ — добавьте секрет API_FOOTBALL_KEY в GitHub и переменную в Vercel"}`];
-
+const limit = Number(process.argv[3] ?? 8);
+const API = "https://api.5dollarfootballapi.com/v1";
+const out = [
+  `Проверка 5DollarFootballAPI: ${new Date().toISOString()}`,
+  `ключ задан: ${key ? "да (" + key.length + " симв.)" : "НЕТ — добавьте секрет FOOTBALL_API_KEY в GitHub и переменную в Vercel"}`,
+];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-zа-я0-9]/g, "");
 const same = (a, b) => {
   const [x, y] = [norm(a), norm(b)];
@@ -25,83 +24,46 @@ const same = (a, b) => {
 };
 
 if (key) {
-  const headers = { "x-apisports-key": key };
-  const date = new Date().toISOString().slice(0, 10);
-  // 1. Сколько запросов осталось в бесплатном тарифе
+  const headers = { Authorization: `Bearer ${key}` };
+  const start = Math.floor(new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z").getTime() / 1000);
   try {
-    const st = await fetch(`${API}/status`, { headers }).then((r) => r.json());
-    const req = st?.response?.requests;
-    out.push(`тариф: ${st?.response?.subscription?.plan ?? "?"} · запросов сегодня ${req?.current ?? "?"} из ${req?.limit_day ?? "?"}`);
-  } catch (e) {
-    out.push(`статус не получен: ${String(e).slice(0, 120)}`);
-  }
-
-  // 2. Расписание на сегодня
-  let fixtures = [];
-  try {
-    const d = await fetch(`${API}/fixtures?date=${date}&timezone=UTC`, { headers }).then((r) => r.json());
-    fixtures = d?.response ?? [];
-    out.push(`матчей в API-Football на ${date}: ${fixtures.length}`);
-    for (const f of fixtures.slice(0, 5)) out.push(`  ${f.fixture?.id} | ${f.teams?.home?.name} — ${f.teams?.away?.name} | ${f.league?.name} | ${f.fixture?.date}`);
-  } catch (e) {
-    out.push(`расписание не получено: ${String(e).slice(0, 160)}`);
-  }
-
-  // 3. Наши футбольные матчи из Flashscore и попытка сопоставления
-  let ours = [];
-  try {
-    const raw = await fetch(`${FS}?path=/x/feed/df_1_${date.replace(/-/g, "")}_1_3_en_1`, { headers: H }).then((r) => r.text());
-    const lines = raw.split("~");
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^AA÷([A-Za-z0-9]+)$/);
-      if (!m) continue;
-      const key2 = m[1];
-      let home = "";
-      let away = "";
-      let ts = 0;
-      for (let j = i; j < Math.min(i + 40, lines.length); j++) {
-        if (lines[j].startsWith("AE÷") && !home) home = lines[j].slice(3);
-        else if (lines[j].startsWith("AF÷") && !away) away = lines[j].slice(3);
-        else if (lines[j].startsWith("AD÷") && !ts) ts = Number(lines[j].slice(3)) * 1000;
-        else if (j > i && lines[j].startsWith("AA÷")) break;
+    const r = await fetch(`${API}/fixtures?start_time=${start}&end_time=${start + 86399}&per_page=100&lang=ru`, { headers });
+    const d = await r.json();
+    const list = d?.data ?? [];
+    out.push(`HTTP ${r.status} · матчей за сутки: ${list.length}${d?.notice ? ` · notice: ${JSON.stringify(d.notice)}` : ""}`);
+    if (d?.error) out.push(`ошибка источника: ${JSON.stringify(d.error)}`);
+    const shown = list.filter((f) => find.test(`${f.teams?.home?.name} — ${f.teams?.away?.name}`)).slice(0, limit);
+    out.push(`подходит под «${find.source}»: ${shown.length}`);
+    for (const f of shown) {
+      out.push(`МАТЧ ${f.id} | ${f.league?.name} | ${f.teams?.home?.name} — ${f.teams?.away?.name} | старт ${f.kickoff_utc} | статус ${f.status}`);
+      try {
+        const o = await fetch(`${API}/fixtures/${f.id}/odds`, { headers }).then((x) => x.json());
+        const b = o?.data?.bookmakers?.[0];
+        if (!b) {
+          out.push(`  котировок нет${o?.error ? ` · ${JSON.stringify(o.error)}` : ""}`);
+          continue;
+        }
+        for (const m of ["corner_line", "corner_asian", "corner_line_half"]) {
+          const v = b.odds?.[m];
+          out.push(`  ${b.name} · ${m}: ${JSON.stringify(v)}`);
+        }
+      } catch (e) {
+        out.push(`  котировки не получены: ${String(e).slice(0, 140)}`);
       }
-      if (home && away) ours.push({ key: key2, home, away, ts });
+      // Таблица угловых лиги: сколько команды подают и допускают
+      try {
+        const s = await fetch(`${API}/standings?league=${f.league?.id}&type=corner&lang=ru`, { headers }).then((x) => x.json());
+        const rows = s?.data?.table ?? [];
+        out.push(`  таблица угловых лиги «${f.league?.name}»: строк ${rows.length}`);
+        for (const r of rows.filter((r) => same(r.team?.name, f.teams?.home?.name) || same(r.team?.name, f.teams?.away?.name)))
+          out.push(`    ${r.team?.name}: играл ${r.played}, подаёт ${r.average_for}, допускает ${r.average_against} (1-й тайм ${r.first_half?.average_for}/${r.first_half?.average_against})`);
+      } catch (e) {
+        out.push(`  таблица угловых не получена: ${String(e).slice(0, 140)}`);
+      }
     }
-    out.push(`футбольных матчей в Flashscore на ${date}: ${ours.length}`);
   } catch (e) {
-    out.push(`Flashscore не отдал список: ${String(e).slice(0, 160)}`);
-  }
-
-  // 4. Сопоставление и линии на угловые
-  let shown = 0;
-  for (const o of ours) {
-    if (!find.test(`${o.home} — ${o.away}`)) continue;
-    if (shown >= limit) break;
-    const hit = fixtures.find((f) => {
-      const t = (f.fixture?.timestamp ?? 0) * 1000;
-      if (o.ts && Math.abs(t - o.ts) > 3 * 3_600_000) return false;
-      return same(f.teams?.home?.name, o.home) || same(f.teams?.away?.name, o.away);
-    });
-    out.push(`НАШ ${o.key} | ${o.home} — ${o.away} | старт ${o.ts ? new Date(o.ts).toISOString() : "?"}`);
-    if (!hit) {
-      out.push("  соответствия в API-Football не найдено");
-      shown++;
-      continue;
-    }
-    out.push(`  найден: ${hit.fixture.id} | ${hit.teams.home.name} — ${hit.teams.away.name} | ${hit.league.name}`);
-    try {
-      const od = await fetch(`${API}/odds?fixture=${hit.fixture.id}`, { headers }).then((r) => r.json());
-      const books = od?.response?.[0]?.bookmakers ?? [];
-      const cornerBets = [];
-      for (const b of books) for (const bet of b.bets ?? []) if (/corner|углов/i.test(bet.name)) cornerBets.push(`${b.name}: ${bet.name} → ${bet.values.map((v) => `${v.value}@${v.odd}`).join(", ")}`);
-      out.push(`  контор в ответе: ${books.length}, рынков угловых: ${cornerBets.length}`);
-      for (const c of cornerBets.slice(0, 8)) out.push(`    ${c}`);
-    } catch (e) {
-      out.push(`  котировки не получены: ${String(e).slice(0, 160)}`);
-    }
-    shown++;
+    out.push(`источник не ответил: ${String(e).slice(0, 200)}`);
   }
 }
-
 writeFileSync("diag/corners.txt", out.join("\n") + "\n");
 console.log(out.join("\n"));
