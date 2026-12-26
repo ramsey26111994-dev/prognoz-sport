@@ -72,6 +72,12 @@ export function StatsPage() {
   }, []);
   const profit = bank.now - bank.start;
   const sports = n >= 5 ? s.bySport : retro.bySport;
+  // Золотой ярлык относится ко всему верхнему блоку. Берём тот же дневной
+  // набор, что и карточка банка: результаты по finishedAt, ожидание по старту,
+  // обе границы определены в buildStats через мскDay (00:00 МСК).
+  const today = bank.today;
+  const todaySettled = today.won + today.lost;
+  const todayTotal = todaySettled + today.pending;
 
   const comps: [string, string, string][] = [
     ["Линия без маржи", `${Math.round((1 - m.statWeight) * 100)}%`, "no-vig по острым книгам"],
@@ -129,10 +135,10 @@ export function StatsPage() {
         </div>
 
         <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
-          <Num k="Прогнозов" v={s.total} />
-          <Num k="Точность" v={s.acc != null ? `${s.acc}%` : retro.n ? pct(retro.won / retro.n) : "—"} c="text-lime" />
-          <Num k="Зашло" v={n ? s.won : retro.won} c="text-ok" />
-          <Num k="Промахов" v={n ? s.lost : retro.n - retro.won} c="text-bad" />
+          <Num k="Прогнозов" v={todayTotal} />
+          <Num k="Точность" v={todaySettled ? pct(today.won / todaySettled) : "—"} c="text-lime" />
+          <Num k="Зашло" v={today.won} c="text-ok" />
+          <Num k="Промахов" v={today.lost} c="text-bad" />
         </div>
 
         {!n && retro.n > 0 && <p className="mt-1.5 text-[11px] text-gold">Прогнозы до старта ещё не сыграли: показана проверка на уже завершённых матчах, рассчитанных задним числом.</p>}

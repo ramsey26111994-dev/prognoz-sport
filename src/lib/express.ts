@@ -26,6 +26,26 @@ export interface Settled {
   won: boolean;
 }
 
+interface ExpressLookup {
+  ev?: EvFull;
+  pick?: Pick;
+  /** Сохранённый результат прогноза — резерв, если событие уже не в events. */
+  status?: PickStatus;
+  scoreHome?: number | null;
+  scoreAway?: number | null;
+}
+type FindExpress = (key: string) => ExpressLookup;
+
+function samePick(pick: Pick | undefined, leg: ExpressLeg): boolean {
+  return Boolean(
+    pick &&
+      pick.market === leg.market &&
+      pick.sel === leg.sel &&
+      pick.line === leg.line &&
+      (pick.unit ?? null) === (leg.unit ?? null),
+  );
+}
+
 /**
  * Насколько вид ставки держит обещанную вероятность. Каждый рассчитанный матч сдвигает оценку,
  * но 25 условных матчей «всё по плану» не дают ей прыгать от одной неудачи.
@@ -123,7 +143,10 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
   const today = have.filter((e) => e.day === day);
   let need = Math.min(OPEN_MIN - open.length, PER_DAY - today.length);
   if (need <= 0) return [];
-  const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.map((l) => l.key)));
+  // Заняты только ещё не рассчитанные ноги активных экспрессов. Уже сыгравшая
+  // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
+  // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
+  const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => l.key)));
   const out: Express[] = [];
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
@@ -164,18 +187,32 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
 }
 
 /** Обновляет исход каждого события. Возвращает новый экспресс, если что-то изменилось. */
-export function settleExpress(x: Express, find: (key: string) => { ev?: EvFull; pick?: Pick }, now: number): Express | null {
+export function settleExpress(x: Express, find: FindExpress, now: number): Express | null {
   if (x.status !== "pending") return null;
   let changed = false;
   const legs = x.legs.map((l) => {
     if (l.status !== "pending") return l;
-    const { ev } = find(l.key);
+    const { ev, pick, status: savedStatus, scoreHome, scoreAway } = find(l.key);
     let status: PickStatus = "pending";
-    if (ev?.state === "post") status = settle(ev, l);
-    else if (now - l.ts > 48 * HOUR || (ev?.state === "off" && now - l.ts > 3 * HOUR)) status = "void";
+    let score: string | undefined;
+    if (ev?.state === "post") {
+      status = settle(ev, l);
+      score = ev.hs != null && ev.as != null ? `${ev.hs}:${ev.as}` : undefined;
+    }
+    const expired =
+      now - l.ts > 48 * HOUR ||
+      (ev?.state === "off" && now - l.ts > 3 * HOUR) ||
+      (ev?.state === "pre" && ev.hs == null && ev.as == null && now - ev.ts > 4 * HOUR);
+    // Главный прогноз и экспресс могут быть посчитаны в разные проходы. Если
+    // сохранённый результат относится ровно к этой ноге, не оставляем её
+    // pending из-за отставшей карточки события. Возврат также завершает ногу.
+    if (status === "pending" && !expired && samePick(pick, l) && savedStatus && savedStatus !== "pending") {
+      status = savedStatus;
+      score = scoreHome != null && scoreAway != null ? `${scoreHome}:${scoreAway}` : score;
+    } else if (status === "pending" && expired) status = "void";
     if (status === "pending") return l;
     changed = true;
-    return { ...l, status, score: ev?.hs != null && ev.as != null ? `${ev.hs}:${ev.as}` : undefined };
+    return { ...l, status, score };
   });
   if (!changed) return null;
   const lost = legs.filter((l) => l.status === "lost");
@@ -188,17 +225,16 @@ export function settleExpress(x: Express, find: (key: string) => { ev?: EvFull; 
 
 /** Экспресс, закрытый по старому правилу при ещё ожидающих ногах: досчитываем
  *  остальные и возвращаем его в «в игре», пока все ноги не подсчитаны. */
-export function finishLegs(x: Express, find: (key: string) => { ev?: EvFull; pick?: Pick }, now: number): Express | null {
-  if (x.status !== "lost" || !x.legs.some((l) => l.status === "pending")) return null;
+export function finishLegs(x: Express, find: FindExpress, now: number): Express | null {
+  if (x.status === "pending" || !x.legs.some((l) => l.status === "pending")) return null;
   return settleExpress({ ...x, status: "pending", settledAt: null }, find, now);
 }
 
-function explain(lost: ExpressLeg[], find: (key: string) => { ev?: EvFull; pick?: Pick }): Express["analysis"] {
+function explain(lost: ExpressLeg[], find: FindExpress): Express["analysis"] {
   return lost.map((l) => {
     const { ev, pick } = find(l.key);
-    const same = pick && pick.market === l.market && pick.sel === l.sel && pick.line === l.line;
     const [hs, as] = [ev?.hs ?? 0, ev?.as ?? 0];
-    const base: Pick = same ? pick : { market: l.market, sel: l.sel, label: l.label, line: l.line, unit: l.unit, p: l.p, pStat: null, noVigP: null, pMarket: null, odds: l.real ? l.odds : null, openOdds: null, book: null, fair: l.odds, edge: null, ev: null, published: true, score: null, factors: [], why: "" };
+    const base: Pick = pick && samePick(pick, l) ? pick : { market: l.market, sel: l.sel, label: l.label, line: l.line, unit: l.unit, p: l.p, pStat: null, noVigP: null, pMarket: null, odds: l.real ? l.odds : null, openOdds: null, book: null, fair: l.odds, edge: null, ev: null, published: true, score: null, factors: [], why: "" };
     const info = classifyMiss(l.cat, ev?.status ?? "", hs, as, base, null);
     return { key: l.key, label: `${l.home} — ${l.away} · ${l.label}`, tag: info.tagLabel, why: info.why, lesson: `Вид ставки «${CAT_RU[l.cat]} · ${MARKET_NAME[l.market]}» получил более низкий приоритет при отборе следующих экспрессов.` };
   });

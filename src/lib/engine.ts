@@ -1587,7 +1587,16 @@ async function saveExpress(x: Express, create: boolean) {
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше трёх. */
 async function manageExpresses() {
   const now = Date.now();
-  const find = (key: string) => ({ ev: S.events.get(key), pick: S.preds.get(key)?.pick });
+  const find = (key: string) => {
+    const row = S.preds.get(key);
+    return {
+      ev: S.events.get(key),
+      pick: row?.pick,
+      status: row?.status as PickStatus | undefined,
+      scoreHome: row?.scoreHome,
+      scoreAway: row?.scoreAway,
+    };
+  };
   let changed = false;
   for (const x of S.express.values()) {
     const next = settleExpress(x, find, now) ?? finishLegs(x, find, now);
