@@ -421,9 +421,10 @@ jobs:
               emit("error", "Football verification", {"error": "no bookmaker card lines found; key, coverage, or card-line preservation needs investigation"})
               sys.exit(1)
           if not btts:
-              emit("warning", "Football verification", {"warning": "no BTTS lines found"})
-          if btts and not btts_graded:
-              emit("warning", "Football verification", {"warning": "BTTS lines are present but p/edge/ev are not fully graded"})
+              emit("warning", "Football verification", {"warning": "no BTTS lines found; this may be provider coverage"})
+          elif btts_graded != btts:
+              emit("error", "Football verification", {"error": "BTTS lines are present but p/edge/ev are not fully graded", "bttsLines": btts, "bttsFullyGraded": btts_graded})
+              sys.exit(1)
           if fouls and not fouls_priced:
               emit("notice", "Football verification", {"notice": "fouls are model-only lines without a bookmaker price"})
           PY

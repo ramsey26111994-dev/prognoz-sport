@@ -54,7 +54,7 @@ import {
   type LiveTennisMatch,
   type LiveTennisStatus,
 } from "./livetennisapi";
-import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
+import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -2206,9 +2206,10 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
     const cardLines = book.lines.filter((l) => /карточ/i.test(l.label));
     cardBook = cardLines;
     const bttsLines = book.lines.filter((l) => /обе забьют/i.test(l.label));
+    const bttsModel = en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
     lines = [
       ...gradeCornersLines(cornersLines, exp).map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l)),
-      ...bttsLines,
+      ...gradeBttsLines(bttsLines, bttsModel?.bttsYes ?? null, bttsModel?.n ?? 0),
     ];
     if (!cornersLines.length) missing.push(note || "рынок угловых недоступен");
     if (!cardLines.length) missing.push("рынок карточек недоступен: букмекер не дал линию на карточки");
