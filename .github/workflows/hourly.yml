@@ -41,7 +41,7 @@ jobs:
               raise SystemExit(0)
           try:
               data = json.loads(path.read_text())
-              safe = {key: data.get(key) for key in ('ok', 'error', 'expressError', 'expressIds', 'syncedAt') if key in data}
+              safe = {key: data.get(key) for key in ('ok', 'error', 'expressError', 'expressDiagnostics', 'expressIds', 'syncedAt') if key in data}
               message = json.dumps(safe, ensure_ascii=False).replace('\n', ' ')
               print('::notice title=Cron diagnostics::' + message)
           except Exception:

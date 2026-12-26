@@ -140,6 +140,16 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
     .sort((a, b) => b.score - a.score);
 }
 
+/** Ключи кандидатов с теми же строгими фильтрами, для cron-диагностики. */
+export function expressCandidateSummary(
+  events: { ev: EvFull; pick: Pick; status: PickStatus }[],
+  now: number,
+  horizon: number,
+  factors: ExpressStats["factors"],
+) {
+  return candidates(events, now, horizon, factors, EXPRESS_MIN_P).map((c) => ({ key: c.leg.key, p: c.leg.p, score: c.score }));
+}
+
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем, кроме временного исключения для текущего дня. */
