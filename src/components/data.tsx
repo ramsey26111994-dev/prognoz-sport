@@ -40,24 +40,33 @@ export function DataProvider({ initial, children }: { initial: Snapshot; childre
   const [saved, setSaved] = useState<Ev[]>([]);
   const [busy, setBusy] = useState(false);
   const last = useRef(initial.now);
+  const snapshotTime = useRef(initial.now);
   const buildRef = useRef(initial.buildId);
 
   const load = useCallback(async (fresh = false) => {
     if (document.visibilityState !== "visible") return;
     const headers: Record<string, string> = {};
-    const etag = (() => {
-      try {
-        return localStorage.getItem(SNAP_ETAG);
-      } catch {
-        return null;
-      }
-    })();
-    if (!fresh && etag) headers["If-None-Match"] = etag;
-    const r = await fetch(`/api/snapshot${fresh ? "?fresh=1" : ""}`, { headers }).catch(() => null);
+    if (!fresh) {
+      const etag = (() => {
+        try {
+          return localStorage.getItem(SNAP_ETAG);
+        } catch {
+          return null;
+        }
+      })();
+      if (etag) headers["If-None-Match"] = etag;
+    }
+    // Принудительное обновление не должно получить 304 по старому ETag или
+    // ответ из браузерного кэша: статистика и экспрессы должны пересчитаться.
+    const r = await fetch(`/api/snapshot${fresh ? "?fresh=1" : ""}`, { headers, cache: "no-store" }).catch(() => null);
     if (!r) return;
     if (r.status === 304) return; // ответ не изменился — состояние не трогаем
     if (!r.ok) return;
     const s = (await r.json()) as Snapshot;
+    // Параллельный обычный polling может прийти позже fresh-ответа с более
+    // старым снимком. Не откатываем статистику и экспрессы к нему.
+    if (s.now < snapshotTime.current) return;
+    snapshotTime.current = s.now;
     // Сервер уже на новой сборке, а бандл в этой вкладке — старый: перезагружаемся,
     // иначе фиксы (архив, счёт, чипы) не появятся, пока вкладку не закроют вручную.
     if (s.buildId && buildRef.current && s.buildId !== buildRef.current) {

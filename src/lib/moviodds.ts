@@ -8,6 +8,10 @@ const MAX_START_DELTA = 6 * HOUR;
 const BOOK = "bet365";
 const BOOK_PRIO = 3;
 
+// Temporary Preview diagnostics: never log the API key, headers, names, or response body.
+const debug = (message: string, fields: Record<string, unknown> = {}) =>
+  console.log(`[moviodds] ${message}`, JSON.stringify(fields));
+
 export type MovioddsSport = "tennis" | "esports";
 
 export interface MovioddsQuote {
@@ -169,18 +173,67 @@ export function matchMovioddsEvent(ev: EvFull, matches: MovioddsMatch[]): Moviod
   if (!sport) return null;
   const candidates: MovioddsMatchHit[] = [];
   const seen = new Set<string>();
+  const rejections: Record<string, number> = {};
+  const samples: Record<string, unknown>[] = [];
+  const reject = (
+    index: number,
+    reason: string,
+    match: MovioddsMatch,
+    extra: Record<string, unknown> = {},
+  ) => {
+    rejections[reason] = (rejections[reason] ?? 0) + 1;
+    if (samples.length < 8) {
+      samples.push({
+        index,
+        reason,
+        providerSport: match.sport,
+        providerLeague: match.league,
+        kickoffUtc: match.kickoff_utc,
+        ...extra,
+      });
+    }
+  };
+  const logMatch = (extra: Record<string, unknown> = {}) =>
+    debug("match", {
+      sport,
+      eventGame: ev.game,
+      eventLeague: ev.league,
+      boardMatches: matches.length,
+      candidates: candidates.length,
+      rejections,
+      samples,
+      ...extra,
+    });
 
-  for (const match of matches) {
-    if (!match || match.in_play === true || !match.home || !match.away) continue;
-    if (match.sport && key(match.sport) !== sport) continue;
-    if (!compatibleGame(ev, match)) continue;
+  for (const [index, match] of matches.entries()) {
+    if (!match || match.in_play === true || !match.home || !match.away) {
+      if (match) reject(index, match.in_play === true ? "in_play" : "missing_participants", match);
+      continue;
+    }
+    if (match.sport && key(match.sport) !== sport) {
+      reject(index, "sport_mismatch", match);
+      continue;
+    }
+    if (!compatibleGame(ev, match)) {
+      reject(index, "game_mismatch", match);
+      continue;
+    }
     const identity = match.id ?? `${match.home}|${match.away}|${match.kickoff_utc ?? ""}`;
-    if (seen.has(identity)) continue;
+    if (seen.has(identity)) {
+      reject(index, "duplicate", match);
+      continue;
+    }
     seen.add(identity);
     const ts = startOf(match);
-    if (ts == null) continue;
+    if (ts == null) {
+      reject(index, "missing_kickoff", match);
+      continue;
+    }
     const delta = Math.abs(ts - ev.ts);
-    if (delta > MAX_START_DELTA) continue;
+    if (delta > MAX_START_DELTA) {
+      reject(index, "time_delta", match, { deltaHours: Math.round((delta / HOUR) * 10) / 10 });
+      continue;
+    }
 
     const direct = [participantScore(ev.home, match.home), participantScore(ev.away, match.away)];
     const reverse = [participantScore(ev.home, match.away), participantScore(ev.away, match.home)];
@@ -190,8 +243,14 @@ export function matchMovioddsEvent(ev: EvFull, matches: MovioddsMatch[]): Moviod
     ]
       .filter((option) => option.parts.every((score) => score >= 2))
       .sort((a, b) => b.score - a.score);
-    if (!options.length) continue;
-    if (options[1] && options[0].score === options[1].score) continue;
+    if (!options.length) {
+      reject(index, "participant_mismatch", match, { direct, reverse });
+      continue;
+    }
+    if (options[1] && options[0].score === options[1].score) {
+      reject(index, "ambiguous_orientation", match, { direct, reverse });
+      continue;
+    }
     const option = options[0];
     candidates.push({
       match,
@@ -201,11 +260,18 @@ export function matchMovioddsEvent(ev: EvFull, matches: MovioddsMatch[]): Moviod
     });
   }
 
-  if (!candidates.length) return null;
+  if (!candidates.length) {
+    logMatch();
+    return null;
+  }
   candidates.sort((a, b) => b.nameScore - a.nameScore || a.delta - b.delta);
   const best = candidates[0];
   // Похожие пары в близкое время не должны становиться «лучшей» линией.
-  if (candidates.slice(1).some((c) => c.nameScore === best.nameScore && Math.abs(c.delta - best.delta) < 30 * 60_000)) return null;
+  if (candidates.slice(1).some((c) => c.nameScore === best.nameScore && Math.abs(c.delta - best.delta) < 30 * 60_000)) {
+    logMatch({ ambiguous: true });
+    return null;
+  }
+  logMatch();
   return best;
 }
 
@@ -523,10 +589,17 @@ async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
   // Check the key before consulting the cache so a no-key response can never
   // mask a key that has since been configured in the server environment.
   const apiKey = process.env.MOVIODDS_API_KEY?.trim();
-  if (!apiKey) return [];
+  if (!apiKey) {
+    debug("missing API key", { sport });
+    return [];
+  }
   const cacheKey = `moviodds:${sport}`;
   const hit = boards.get(cacheKey);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+  if (hit && Date.now() - hit.at < hit.ttl) {
+    debug("cache hit", { sport });
+    return hit.value;
+  }
+  debug("request", { sport });
   const value = (async () => {
     const board = await getJson<MovioddsBoard>(`${API}?sport=${sport}`, {
       headers: { "X-API-Key": apiKey, Accept: "application/json", "Accept-Encoding": "gzip" },
@@ -534,12 +607,27 @@ async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
       retries: 0,
     });
     if (!board || !Array.isArray(board.matches)) throw new Error("MoviOdds: unexpected response shape");
-    return board.matches.filter((match) => match && typeof match.home === "string" && typeof match.away === "string");
+    const matches = board.matches.filter((match) => match && typeof match.home === "string" && typeof match.away === "string");
+    debug("response", {
+      sport,
+      matches: board.matches.length,
+      validMatches: matches.length,
+      board: matches.map((match, index) => ({
+        index,
+        sport: match.sport,
+        league: match.league,
+        kickoff_utc: match.kickoff_utc,
+        in_play: match.in_play,
+      })),
+    });
+    return matches;
   })();
   boards.set(cacheKey, { at: Date.now(), ttl: BOARD_TTL, value });
   // Keep a short error backoff, but do not cache a transient failure for the
   // whole 15-minute successful-board TTL.
-  value.catch(() => {
+  value.catch((error) => {
+    const status = String(error).match(/HTTP (\d{3})/)?.[1] ?? "unknown";
+    debug("error", { sport, status });
     if (boards.get(cacheKey)?.value === value) boards.set(cacheKey, { at: Date.now(), ttl: 60_000, value });
   });
   return value;
@@ -547,10 +635,16 @@ async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
 
 /** Optional server-side lookup. Without MOVIODDS_API_KEY source is never called. */
 export async function movioddsLookup(ev: EvFull): Promise<Odds | null> {
-  if (!hasMovioddsApi() || ev.state !== "pre" || ev.ts < Date.now() - 5 * 60_000) return null;
+  if (!hasMovioddsApi()) {
+    debug("missing API key");
+    return null;
+  }
+  if (ev.state !== "pre" || ev.ts < Date.now() - 5 * 60_000) return null;
   const sport: MovioddsSport | null = ev.cat === "tennis" ? "tennis" : ev.kind === "esport" ? "esports" : null;
   if (!sport) return null;
   const matches = await fetchBoard(sport);
   const hit = matchMovioddsEvent(ev, matches);
-  return hit ? parseMovioddsOdds(ev, hit) : null;
+  const odds = hit ? parseMovioddsOdds(ev, hit) : null;
+  debug("lookup", { sport, boardMatches: matches.length, matched: Boolean(hit), hasOdds: Boolean(odds) });
+  return odds;
 }

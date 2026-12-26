@@ -157,6 +157,23 @@ export function gradeCornersLines(lines: CornersLine[], exp: CornersExpectation 
 }
 
 /**
+ * Оценивает «обе забьют» по вероятности yes из statModel().
+ * noVigP и odds остаются ценой конкретной линии букмейкера; без модели или цены
+ * соответствующие поля остаются null, а не заполняются выдуманными значениями.
+ */
+export function gradeBttsLines(lines: CornersLine[], bttsYes: number | null, n = 0): CornersLine[] {
+  if (bttsYes == null || !isFinite(bttsYes)) return lines;
+  const yes = Math.min(1, Math.max(0, bttsYes));
+  return lines.map((l) => {
+    if (l.sel !== "yes" && l.sel !== "no") return l;
+    const p = Math.round((l.sel === "yes" ? yes : 1 - yes) * 10000) / 10000;
+    const edge = l.noVigP != null ? Math.round((p - l.noVigP) * 10000) / 10000 : null;
+    const ev = l.odds != null ? Math.round((p * l.odds - 1) * 10000) / 10000 : null;
+    return { ...l, p, edge, ev, n };
+  });
+}
+
+/**
  * Индивидуальные тоталы угловых — сколько угловых подаёт каждая команда отдельно.
  *
  * У букмекера из нашего источника такого рынка нет (он даёт только общий тотал, фору

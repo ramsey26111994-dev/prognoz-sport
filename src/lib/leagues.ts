@@ -1,5 +1,6 @@
 import type { Cat, EvFull, Injury, Leader, Lineup, Odds, Player, SourceTag, TableRow, TeamColors } from "./types";
 import { countryFlagUrl, getJson, getText, norm, teamPalette } from "./http";
+import { fillLeaderPhotos, uniqueLeaders, type LeaderPhotoCandidate } from "./leaders";
 
 /**
  * Многоуровневая система профильных источников по видам спорта.
@@ -253,11 +254,80 @@ function americanToDec(v: unknown): number | null {
   return n > 0 ? Math.round((1 + n / 100) * 100) / 100 : Math.round((1 + 100 / Math.abs(n)) * 100) / 100;
 }
 
+/** ESPN отдаёт headshot и строкой, и объектом { href }; Photo принимает только URL. */
+export function espnHeadshot(athlete: any): string | null {
+  const values = [
+    typeof athlete?.headshot === "string" ? athlete.headshot : athlete?.headshot?.href,
+    athlete?.headshot?.url,
+    typeof athlete?.image === "string" ? athlete.image : athlete?.image?.href,
+    typeof athlete?.photo === "string" ? athlete.photo : athlete?.photo?.href,
+  ];
+  const value = values.find((item): item is string => typeof item === "string" && item.trim().length > 0)?.trim();
+  if (!value) return null;
+  return value.startsWith("//") ? `https:${value}` : value;
+}
+
+/**
+ * Берём несколько разных игроков из всех категорий ESPN. Раньше брался только
+ * первый athlete каждой категории, из-за чего один футболист мог стоять и на
+ * первом, и на втором месте.
+ */
+/** Roster иногда содержит photo там, где scoreboard его не прислал. */
+async function espnRosterPhotoCandidates(slug: string, teamId: string): Promise<LeaderPhotoCandidate[]> {
+  const d = await cached(`espn-roster-${slug}-${teamId}`, 6 * 3600e3, () =>
+    getJson<any>(`${ESPN}${slug}/teams/${encodeURIComponent(teamId)}/roster`, { timeout: 10000, retries: 0 }),
+  ).catch(() => null);
+  return (Array.isArray(d?.athletes) ? d.athletes : []).flatMap((athlete: any) => {
+    const name = String(athlete?.displayName ?? athlete?.fullName ?? "").trim();
+    const photo = espnHeadshot(athlete);
+    return name && photo ? [{ name, photo }] : [];
+  });
+}
+
+export function espnTeamLeaders(competitor: any): Leader[] {
+  const all: Leader[] = [];
+  for (const cat of Array.isArray(competitor?.leaders) ? competitor.leaders : []) {
+    for (const top of Array.isArray(cat?.leaders) ? cat.leaders : []) {
+      const athlete = top?.athlete;
+      const name = String(athlete?.displayName ?? "").trim();
+      if (!name) continue;
+      const value = Number.parseFloat(String(top?.displayValue ?? top?.value ?? ""));
+      const category = cat?.shortDisplayName || cat?.displayName || cat?.name || "";
+      all.push({
+        name,
+        photo: espnHeadshot(athlete),
+        flag: null,
+        sub: [athlete?.position?.abbreviation, athlete?.jersey ? `№${athlete.jersey}` : null, category]
+          .filter(Boolean)
+          .join(" · "),
+        value: Number.isFinite(value) ? value : 1,
+        text: String(top?.displayValue ?? top?.value ?? ""),
+      });
+    }
+  }
+  return uniqueLeaders(all, 3);
+}
+
+/** Объединяет лидеров одного клуба из разных событий scoreboard без повторов. */
+function mergeLeaderLists(oldList: Leader[], nextList: Leader[]): Leader[] {
+  const merged = oldList.map((leader) => ({ ...leader }));
+  for (const leader of nextList) {
+    const old = merged.find((x) => x.name.toLowerCase() === leader.name.toLowerCase());
+    if (!old) merged.push(leader);
+    else {
+      if (!old.photo && leader.photo) old.photo = leader.photo;
+      if (!old.flag && leader.flag) old.flag = leader.flag;
+    }
+  }
+  return uniqueLeaders(merged, 3);
+}
+
 export async function espnLeagueMeta(slug: string): Promise<EspnSnap> {
   return cached(`espn-sb-${slug}`, 30 * 60e3, async () => {
     const colors = new Map<string, TeamColors>();
     const odds = new Map<string, any>();
     const leaders = new Map<string, Leader[]>();
+    const photoTeams = new Map<string, string>();
     const d = await getJson<any>(`${ESPN}${slug}/scoreboard`, { timeout: 10000, retries: 0 }).catch(() => null);
     for (const ev of d?.events ?? []) {
       const comp = ev?.competitions?.[0];
@@ -272,21 +342,12 @@ export async function espnLeagueMeta(slug: string): Promise<EspnSnap> {
             secondary: `#${String(t.alternateColor || "ffffff").replace("#", "")}`,
           });
         }
-        const ls: Leader[] = [];
-        for (const cat of (c.leaders ?? []).slice(0, 3)) {
-          const top = cat?.leaders?.[0];
-          const ath = top?.athlete;
-          if (!ath?.displayName) continue;
-          ls.push({
-            name: ath.displayName,
-            photo: ath.headshot ?? null,
-            flag: null,
-            sub: `${ath.position?.abbreviation ?? ""}${ath.jersey ? ` · №${ath.jersey}` : ""} · ${cat.shortDisplayName || cat.displayName || ""}`.replace(/^ · /, ""),
-            value: parseFloat(top.displayValue) || 1,
-            text: String(top.displayValue ?? ""),
-          });
+        const ls = espnTeamLeaders(c);
+        if (k && ls.length) {
+          const merged = mergeLeaderLists(leaders.get(k) ?? [], ls);
+          leaders.set(k, merged);
+          if (t?.id && merged.some((leader) => !leader.photo?.trim())) photoTeams.set(k, String(t.id));
         }
-        if (k && ls.length) leaders.set(k, ls);
       }
       const o = comp.odds?.[0];
       const homeC = cs.find((c) => c.homeAway === "home");
@@ -305,6 +366,16 @@ export async function espnLeagueMeta(slug: string): Promise<EspnSnap> {
         }
       }
     }
+    // Scoreboard не всегда дублирует headshot из roster. Добираем только
+    // настоящие URL из ответа roster; не выдумываем адрес по athlete.id.
+    await Promise.all(
+      [...photoTeams].map(async ([key, teamId]) => {
+        const current = leaders.get(key);
+        if (!current?.some((leader) => !leader.photo?.trim())) return;
+        const candidates = await espnRosterPhotoCandidates(slug, teamId);
+        if (candidates.length) leaders.set(key, fillLeaderPhotos(current, candidates));
+      }),
+    );
     return { colors, odds, leaders };
   });
 }
@@ -455,7 +526,7 @@ export async function officialLeaders(ev: EvFull): Promise<{ home: Leader[]; awa
       };
       const home = pick(ev.ref?.hs ?? "", ev.home);
       const away = pick(ev.ref?.as ?? "", ev.away);
-      if (home.length && away.length) {
+      if (home.length || away.length) {
         return {
           home,
           away,
@@ -498,7 +569,7 @@ export async function espnInjuries(ev: EvFull): Promise<{ data: { home: Injury[]
         name: i.athlete?.displayName ?? "",
         flag: null,
         nat: null,
-        photo: i.athlete?.headshot?.href ?? null,
+        photo: espnHeadshot(i.athlete),
         pos: i.athlete?.position?.abbreviation ?? null,
         reason: ESPN_STATUS[i.status] ?? i.status,
         unsure: i.status === "Day-To-Day" || i.status === "Questionable",

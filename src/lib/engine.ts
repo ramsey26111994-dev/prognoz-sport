@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "fs";
-import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import { adjustments, eventSnapshots, eventsCache, expresses, meta, predictions } from "@/db/schema";
 import type {
@@ -40,8 +40,11 @@ import type {
   TennisProfile,
   SpecialsView,
 } from "./types";
-import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable } from "./flashscore";
+import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable, photoUrl } from "./flashscore";
 import { dayOf } from "./eventTiming";
+import { isJapaneseBLeague, limitUpcomingBLeague } from "./leagueRules";
+import { fillLeaderPhotos, uniqueLeaders } from "./leaders";
+import { gameResult, normalizeGameResults } from "./game";
 import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, hasFootballApi, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
 import {
   alignLiveTennisMatch,
@@ -54,7 +57,7 @@ import {
   type LiveTennisMatch,
   type LiveTennisStatus,
 } from "./livetennisapi";
-import { cornerRecordsFor, cornersExpectation, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
+import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -235,9 +238,9 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
   if (!raw) return null;
   return {
     at: raw.at ?? 0,
-    home: Array.isArray(raw.home) ? raw.home : [],
-    away: Array.isArray(raw.away) ? raw.away : [],
-    h2h: Array.isArray(raw.h2h) ? raw.h2h : [],
+    home: normalizeGameResults(raw.home),
+    away: normalizeGameResults(raw.away),
+    h2h: normalizeGameResults(raw.h2h),
     odds: sanitizeOdds(raw.odds),
     oddsChecks: Array.isArray(raw.oddsChecks) ? raw.oddsChecks : undefined,
     injuries: raw.injuries
@@ -354,7 +357,7 @@ function applyModel(model?: ModelState) {
   if (model?.thr) S.model = { ...freshModel(), ...model, learned: { ...freshLearned(), ...(model.learned ?? {}) } };
 }
 
-/** Подтягивает из БД то, что посчитали другие экземпляры функции: только изменившиеся события и их прогнозы. */
+/** Подтягивает из БД изменения других экземпляров: события, новые и рассчитанные прогнозы. */
 async function pullChanges() {
   if (!SERVERLESS || !hasDb || Date.now() - S.pulledAt < 25_000) return;
   // БД недоступна — пропускаем подгрузку и работаем с локальным состоянием.
@@ -371,22 +374,37 @@ async function pullChangesInner() {
   S.pulledAt = Date.now();
   const evs = await db.select().from(eventsCache).where(gt(eventsCache.updatedAt, since));
   const keys = evs.map((e) => e.key);
-  const [preds, adj, m, exp] = await Promise.all([
+  const [preds, recentPreds, adj, m, exp] = await Promise.all([
     keys.length ? db.select().from(predictions).where(inArray(predictions.eventKey, keys)) : Promise.resolve([] as PredRow[]),
+    // Финиш меняет predictions, но не обязательно events_cache. Отдельно
+    // подтягиваем новые и только что рассчитанные строки, иначе банк и
+    // дневные won/lost/pending на другом экземпляре останутся старыми.
+    db.select().from(predictions).where(or(gt(predictions.settledAt, since), gt(predictions.createdAt, since))),
     db.select().from(adjustments).where(gt(adjustments.createdAt, since)),
     db.select().from(meta).where(inArray(meta.key, ["model_v6", "sync"])),
     db.select().from(expresses).where(gt(expresses.updatedAt, since)),
   ]);
   for (const x of exp) S.express.set(x.id, x.payload as Express);
-  // Ещё не сохранённые собственные изменения не затираем
-  applyRows(evs.filter((e) => !S.dirty.has(e.key)), preds);
+  // Ещё не сохранённые собственные изменения событий не затираем.
+  applyRows(evs.filter((e) => !S.dirty.has(e.key)), []);
+  const applyPrediction = (p: PredRow, allowPendingUpdate: boolean) => {
+    const current = S.preds.get(p.eventKey);
+    // Не переписываем уже завершённую локальную историю старой строкой БД.
+    if (current && current.status !== "pending" && current.status !== p.status) return;
+    // Для недавно созданных pending-строк достаточно знать, что они есть;
+    // обновление существующего pending делаем только через изменённое событие.
+    if (current?.status === "pending" && p.status === "pending" && !allowPendingUpdate) return;
+    S.preds.set(p.eventKey, { ...(p as Row), closeOdds: p.closeOdds ?? null });
+  };
+  for (const p of preds) applyPrediction(p, true);
+  for (const p of recentPreds) applyPrediction(p, false);
   // Adjustments — журнал: подтягиваем только новые, а не всю таблицу каждые 25 с
   const adjIds = new Set(S.adj.map((a) => a.id));
   for (const a of adj) if (!adjIds.has(a.id)) S.adj.push(a);
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
   const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
   if (sync) applySync(sync);
-  if (evs.length || exp.length) touch();
+  if (evs.length || preds.length || recentPreds.length || exp.length || adj.length) touch();
 }
 
 async function restore() {
@@ -547,7 +565,7 @@ async function trainFromArchive() {
   recalibratePlatt();
   if ((S.model.learned?.trainedCount ?? 0) === 0) {
     const doneRows = [...S.preds.values()]
-      .filter((r) => (r.status === "won" || r.status === "lost") && !r.pick.lowConf)
+      .filter((r) => (r.status === "won" || r.status === "lost") && !r.pick.lowConf && rowPredictionAllowed(r))
       .sort((a, b) => +a.commence - +b.commence);
     for (const r of doneRows) {
       const en = S.enrich.get(r.eventKey);
@@ -583,21 +601,66 @@ async function claimPass(every: number, hold = 0): Promise<boolean> {
   }
 }
 
+/**
+ * Лимит B.League относится к upcoming-расчёту, а не к архиву. Для direct detail
+ * и старых pending-records нужна та же проверка, что и для списка и очереди.
+ */
+function bLeaguePredictionAllowed(ev: EvFull, now = Date.now()): boolean {
+  if (!isJapaneseBLeague(ev) || ev.state !== "pre") return true;
+  const events = [...S.events.values()];
+  if (!events.some((item) => item.key === ev.key)) events.push(ev);
+  return limitUpcomingBLeague(events, now).some((item) => item.key === ev.key);
+}
+
+function rowPredictionAllowed(row: { eventKey: string }): boolean {
+  const ev = S.events.get(row.eventKey);
+  return !ev || bLeaguePredictionAllowed(ev);
+}
+
+function expressPredictionAllowed(x: Express): boolean {
+  return x.legs.every((leg) => {
+    const ev = S.events.get(leg.key);
+    return !ev || bLeaguePredictionAllowed(ev);
+  });
+}
+
+function visibleExpresses(): Express[] {
+  return [...S.express.values()].filter(expressPredictionAllowed);
+}
+
+async function dropPendingPrediction(ev: EvFull): Promise<void> {
+  const old = S.preds.get(ev.key);
+  if (!old || old.status !== "pending") return;
+  S.preds.delete(ev.key);
+  if (hasDb)
+    await db.delete(predictions).where(and(eq(predictions.eventKey, ev.key), eq(predictions.status, "pending"))).catch(() => {});
+  touch();
+}
+
 /** Один ограниченный по времени проход конвейера для Vercel/Netlify: счёт, расписание, киберспорт, анализ матчей. */
 /** После обновления модели ещё не начавшиеся матчи пересчитываем сразу по собранным данным, не дожидаясь их очереди. */
 async function repickOutdated(deadline: number) {
   // Пересчёт всех ожидающих прогнозов, посчитанных до смены версии или
   // ревизии правил: старые дыры (котировка вместо статистики, тоталы сетов
   // по рынку) должны исчезнуть, а не жить до старта матча.
-  const list = [...S.preds.values()].filter(
-    (r) => r.status === "pending" && +r.commence > Date.now() && (r.pick.modelVer !== CONFIG.modelVersion || (r.pick.rulesRev ?? 0) < CONFIG.rulesRev),
-  );
+  const list = [...S.preds.values()].filter((r) => {
+    const ev = S.events.get(r.eventKey);
+    const hidden = Boolean(ev && !bLeaguePredictionAllowed(ev));
+    return (
+      r.status === "pending" &&
+      (hidden || (+r.commence > Date.now() && (r.pick.modelVer !== CONFIG.modelVersion || (r.pick.rulesRev ?? 0) < CONFIG.rulesRev)))
+    );
+  });
   let i = 0;
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       while (i < list.length && Date.now() < deadline) {
         const key = list[i++].eventKey;
         const [ev, en] = [S.events.get(key), S.enrich.get(key)];
+        if (ev && !bLeaguePredictionAllowed(ev)) {
+          await dropPendingPrediction(ev);
+          continue;
+        }
         if (ev && en) await applyPick(ev, en, undefined, true).catch((e) => log("пересчёт:", String(e).slice(0, 120)));
       }
     }),
@@ -663,9 +726,10 @@ export async function backgroundPass(budget = PASS_BUDGET, force = false): Promi
 async function loops(first: Promise<unknown>) {
   await first;
   await trainFromArchive();
+  const visible = new Set(limitUpcomingBLeague([...S.events.values()], Date.now()).map((e) => e.key));
   for (const [k, en] of S.enrich) {
     const e = S.events.get(k);
-    if (e?.kind === "sport") await applyPick(e, en);
+    if (e?.kind === "sport" && visible.has(e.key)) await applyPick(e, en);
   }
   await trainFromArchive();
   touch();
@@ -1013,7 +1077,7 @@ async function analyseEsports(teams: Map<string, { rating: number }>) {
           home,
           gf,
           ga,
-          r: gf > ga ? "W" : gf < ga ? "L" : "D",
+          r: gameResult({ gf, ga }),
           league: x.league,
         } as Game;
       })
@@ -1093,18 +1157,19 @@ async function rankWorker(deadline = Date.now() + 5 * 60_000) {
 
 const filled = (r: { home: Injury[]; away: Injury[] }) => r.home.length + r.away.length > 0;
 
-const streakOf = (gs: { r: string }[]): number => {
+const streakOf = (gs: Game[]): number => {
   let k = 0;
   for (const g of gs) {
-    if (g.r === "W") k++;
-    else if (g.r === "L") { k = -1; break; }
+    const result = gameResult(g);
+    if (result === "W") k++;
+    else if (result === "L") { k = -1; break; }
     else break;
   }
   if (k >= 0) return k;
   // Первая игра проиграна: считаем серию поражений
   let l = 0;
   for (const g of gs) {
-    if (g.r === "L") l++;
+    if (gameResult(g) === "L") l++;
     else break;
   }
   return -l;
@@ -1136,13 +1201,19 @@ async function tableRowsFor(ev: EvFull): Promise<{ rows: TableRow[]; source: str
  * добавляем из второго источника. Дубликаты узнаём по дню матча и сопернику.
  */
 function mergeGames(primary: Game[], extra: Game[], limit = 10): Game[] {
-  if (!extra.length) return primary;
-  const day = (ts: number) => Math.round(ts / 86_400_000);
-  const key = (g: Game) => `${day(g.ts)}:${String(g.opp ?? "").toLowerCase().replace(/[^a-zа-я0-9]/g, "").slice(0, 6)}`;
+  const key = (g: Game) => `${mskDay(g.ts)}:${norm(g.opp) || g.id}`;
+  const primaryIds = new Set(primary.map((g) => g.id));
   const seen = new Set(primary.map(key));
-  const add = extra.filter((g) => !seen.has(key(g)));
-  if (!add.length) return primary;
-  return [...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit);
+  const add = extra.filter((g) => {
+    const k = key(g);
+    if (primaryIds.has(g.id) || seen.has(k)) return false;
+    seen.add(k);
+    primaryIds.add(g.id);
+    return true;
+  });
+  // Всегда пересчитываем результат из счёта: даже старый кэш не должен
+  // сохранять несовпадение между gf:ga и зелёным/красным индикатором.
+  return normalizeGameResults([...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit));
 }
 
 function mergeApiMatches(base: Enrich["apiMatches"], extra: FormAndH2H): NonNullable<Enrich["apiMatches"]> {
@@ -1333,9 +1404,14 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
 function nextTarget(workerIdx: number): EvFull | null {
   const now = Date.now();
   const today = mskDay(now);
+  //Та же выборка, что попадает в снапшот: лишние upcoming B.League не
+  // тратят Requests на enriched-данные и не создают новые прогнозы.
+  const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
   const sportPredCount: Record<string, number> = {};
   for (const p of S.preds.values()) {
     if (p.kind === "sport" && !p.retro) {
+      const event = S.events.get(p.eventKey);
+      if (event && !visible.has(event.key)) continue;
       const d = mskDay(+p.commence) - today;
       if (d === 0 || d === 1) {
         const k = `${d}:${p.cat}`;
@@ -1351,6 +1427,7 @@ function nextTarget(workerIdx: number): EvFull | null {
     idx++;
     const canWithoutFsRef = e.kind === "sport" && e.cat === "tennis" && e.state === "pre" && hasMovioddsApi();
     if (e.kind !== "sport" || (!e.ref && !canWithoutFsRef)) continue;
+    if (!visible.has(e.key)) continue;
     if (S.tried.has(`lock:${e.key}`)) continue;
     const en = S.enrich.get(e.key);
     const tried = S.tried.get(e.key) ?? 0;
@@ -1408,7 +1485,7 @@ async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> 
 
   if (workerIdx === 0 && Date.now() < deadline) {
     const now = Date.now();
-    const t = [...S.events.values()]
+    const t = limitUpcomingBLeague([...S.events.values()], now)
       .filter(
         (e) =>
           e.kind === "sport" &&
@@ -1478,6 +1555,10 @@ function keepSuperseded(old: Pick, next: Pick, same: boolean, prevEn?: Enrich | 
 }
 
 async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDrop = false) {
+  if (!bLeaguePredictionAllowed(ev)) {
+    if (allowDrop) await dropPendingPrediction(ev);
+    return;
+  }
   const now = Date.now();
   const old = S.preds.get(ev.key);
   const pre = ev.state === "pre" && ev.ts > now;
@@ -1490,12 +1571,7 @@ async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDr
   if (!pick) {
     // При пересчёте по новым правилам отсечённый прогноз убираем, а не
     // оставляем старый «перетянутый» до старта матча.
-    if (allowDrop && old && old.status === "pending") {
-      S.preds.delete(ev.key);
-      if (hasDb)
-        await db.delete(predictions).where(and(eq(predictions.eventKey, ev.key), eq(predictions.status, "pending"))).catch(() => {});
-      touch();
-    }
+    if (allowDrop && old && old.status === "pending") await dropPendingPrediction(ev);
     return;
   }
   if (old?.pick?.openOdds && !pick.openOdds) pick.openOdds = old.pick.openOdds;
@@ -1561,7 +1637,7 @@ async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDr
 // ---------- Экспрессы дня ----------
 
 const finishedAt = (r: Row) => S.events.get(r.eventKey)?.finishedAt ?? +r.commence + sportDurationMs(r.cat as Cat);
-const settledRows = () => [...S.preds.values()].filter((r) => r.status === "won" || r.status === "lost");
+const settledRows = () => [...S.preds.values()].filter((r) => (r.status === "won" || r.status === "lost") && rowPredictionAllowed(r));
 const expressFactors = () => pickFactors(settledRows().map((r) => ({ cat: r.cat, market: r.market, p: r.probability, won: r.status === "won" })));
 
 async function saveExpress(x: Express, create: boolean) {
@@ -1584,23 +1660,34 @@ async function saveExpress(x: Express, create: boolean) {
   S.express.set(x.id, x);
 }
 
-/** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше трёх. */
+/** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
 async function manageExpresses() {
   const now = Date.now();
-  const find = (key: string) => ({ ev: S.events.get(key), pick: S.preds.get(key)?.pick });
+  const find = (key: string) => {
+    const row = S.preds.get(key);
+    return {
+      ev: S.events.get(key),
+      pick: row?.pick,
+      status: row?.status as PickStatus | undefined,
+      scoreHome: row?.scoreHome,
+      scoreAway: row?.scoreAway,
+      commence: row?.commence,
+    };
+  };
   let changed = false;
-  for (const x of S.express.values()) {
+  for (const x of visibleExpresses()) {
     const next = settleExpress(x, find, now) ?? finishLegs(x, find, now);
     if (!next) continue;
     await saveExpress(next, false);
     changed = true;
   }
   const day = mskDay(now);
+  const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
   const events = [...S.preds.values()].flatMap((r) => {
     const ev = S.events.get(r.eventKey);
-    return ev && !r.retro ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
+    return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
   });
-  for (const x of buildExpresses([...S.express.values()], events, now, day, (day + 1) * DAY - 3 * HOUR, expressFactors())) {
+  for (const x of buildExpresses(visibleExpresses(), events, now, day, (day + 1) * DAY - 3 * HOUR, expressFactors())) {
     await saveExpress(x, true);
     changed = true;
   }
@@ -1610,7 +1697,7 @@ async function manageExpresses() {
 function recalibratePlatt() {
   const byCat = new Map<string, { pRaw: number; y: 0 | 1 }[]>();
   for (const r of S.preds.values()) {
-    if (r.status !== "won" && r.status !== "lost") continue;
+    if ((r.status !== "won" && r.status !== "lost") || !rowPredictionAllowed(r)) continue;
     // Прогнозы старых версий без pRaw для калибровки не годятся: там записана уже откалиброванная вероятность
     const pRaw = r.pick.pRaw;
     if (pRaw == null || r.pick.modelVer !== CONFIG.modelVersion) continue;
@@ -1628,13 +1715,19 @@ function settleAll(): Promise<void> {
   return (S.settleLock = S.settleLock
     .then(async () => {
       const now = Date.now();
+      // Pending upcoming-B.League вне лимита не должен дождаться финиша
+      // и затем попасть в историю/банк как обычный завершённый прогноз.
+      for (const row of S.preds.values()) {
+        const ev = S.events.get(row.eventKey);
+        if (ev && row.status === "pending" && !bLeaguePredictionAllowed(ev)) await dropPendingPrediction(ev);
+      }
       // Матч без доигранного результата, который раньше засчитали как обычный: исправляем на возврат
       const unplayed = (p: Row) => {
         const ev = p.status === "won" || p.status === "lost" ? S.events.get(p.eventKey) : null;
         return Boolean(ev && notPlayed(ev));
       };
       const list = [...S.preds.values()]
-        .filter((p) => p.commence.getTime() < now && (p.status === "pending" || unplayed(p)))
+        .filter((p) => rowPredictionAllowed(p) && p.commence.getTime() < now && (p.status === "pending" || unplayed(p)))
         .sort((a, b) => +a.commence - +b.commence);
       let changed = false;
       let changedElsewhere = false;
@@ -1779,7 +1872,9 @@ function settleAll(): Promise<void> {
         await setMeta("model_v6", S.model);
         touch();
       } else if (changedElsewhere) touch();
-      if (S.express.size) await manageExpresses();
+      // Пустое хранилище не должно отключать сборку: новые экспрессы нужно
+      // создать из уже рассчитанных прогнозов, даже если раньше их не было.
+      await manageExpresses();
     })
     .catch((e) => log("расчёт:", String(e).slice(0, 200))));
 }
@@ -1926,11 +2021,11 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
   const tour = apiOnly ? "LiveTennisAPI" : isWomen ? "WTA" : /atp/i.test(`${ev.league} ${ev.ref?.url ?? ""}`) ? "ATP" : "ITF / Challenger";
 
   const makeProf = (games: Game[], rank: number | null, points: number | null, country?: string | null, flag?: string | null): TennisProfile => {
-    const w = games.filter((g) => g.r === "W").length;
-    const l = games.filter((g) => g.r === "L").length;
+    const w = games.filter((g) => gameResult(g) === "W").length;
+    const l = games.filter((g) => gameResult(g) === "L").length;
     const sg = games.filter((g) => !g.surface || g.surface === surf);
-    const sw = sg.filter((g) => g.r === "W").length;
-    const sl = sg.filter((g) => g.r === "L").length;
+    const sw = sg.filter((g) => gameResult(g) === "W").length;
+    const sl = sg.filter((g) => gameResult(g) === "L").length;
     const setsWon = games.reduce((s, g) => s + g.gf, 0);
     const setsLost = games.reduce((s, g) => s + g.ga, 0);
     return {
@@ -1961,8 +2056,9 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
 function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
   const en = sanitizeEnrich(rawEn);
   const row = S.preds.get(ev.key);
-  const pick = isSuppressedPick(ev) ? null : (row?.pick ?? (en ? predict(ev, en, S.model) : null));
-  const m = en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
+  const predictionAllowed = bLeaguePredictionAllowed(ev);
+  const pick = !predictionAllowed || isSuppressedPick(ev) ? null : (row?.pick ?? (en ? predict(ev, en, S.model) : null));
+  const m = predictionAllowed && en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
   let probs: Detail["probs"] = m ? { h: m.h, d: ev.cat === "football" || ev.cat === "hockey" ? m.d : null, a: m.a } : null;
   let noVigProbs: Detail["noVigProbs"] = null;
 
@@ -1993,7 +2089,7 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
     enrich: en,
     rest,
     recommendations: buildRecommendations(ev, pick),
-    liveProb: computeLiveProb(ev, en),
+    liveProb: predictionAllowed ? computeLiveProb(ev, en) : null,
     stats: [],
     incidents: [],
     table: null,
@@ -2128,15 +2224,34 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
   const shut = jc.filter((c) => c.status === "403" || c.status === "rate");
   d.lineups = { ...five, checks: joinChecks(lc, five.home || five.away ? [] : shut) };
 
-  // Лидеры
+  // Лидеры. ESPN даёт сезонную статистику, а протоколы — фото того же
+  // игрока. Не отдаём официальный список с пустыми аватарками, если фото
+  // уже есть в одной из этих заявок; повторы одного игрока убираем везде.
   const recent = { home: recentLeaders(sq.home, cat), away: recentLeaders(sq.away, cat) };
+  const lineupCandidates = (side: "home" | "away") =>
+    [...(five[side]?.units ?? []).flatMap((unit) => unit.rows.flat()), ...(five[side]?.bench ?? [])].map((p) => ({
+      name: p.name,
+      photo: p.photo,
+      flag: p.flag,
+    }));
+  const protocolCandidates = (side: "home" | "away") =>
+    sq[side].games.flatMap((game) =>
+      game.side.players.map((p) => ({ name: p.n, photo: photoUrl(p.ph), flag: countryFlagUrl(p.nat) })),
+    );
+  const cleanLeaders = (list: Leader[], side: "home" | "away") =>
+    fillLeaderPhotos(uniqueLeaders(list), [...recent[side].list, ...protocolCandidates(side), ...lineupCandidates(side)]);
   d.leaderChecks = joinChecks(pc, protocol, off || recent.home.list.length || recent.away.list.length ? [] : shut);
-  if (off) d.leaders = { ...off, home: off.home.length ? off.home : recent.home.list, away: off.away.length ? off.away : recent.away.list };
-  else if (recent.home.list.length || recent.away.list.length) {
+  if (off) {
+    d.leaders = {
+      ...off,
+      home: cleanLeaders(off.home.length ? off.home : recent.home.list, "home"),
+      away: cleanLeaders(off.away.length ? off.away : recent.away.list, "away"),
+    };
+  } else if (recent.home.list.length || recent.away.list.length) {
     const n = Math.max(recent.home.games, recent.away.games);
     d.leaders = {
-      home: recent.home.list,
-      away: recent.away.list,
+      home: cleanLeaders(recent.home.list, "home"),
+      away: cleanLeaders(recent.away.list, "away"),
       label: `${cat === "basketball" ? "Очки за игру" : "Голы + передачи"} · ${countLabel(n)}`,
       source: { name: protocol.find((c) => c.status === "ok")?.name ?? "Протоколы матчей", status: "fallback", note: RECENT_NOTE },
     };
@@ -2181,6 +2296,9 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   let exp = cornersExpectation(home, away);
   let halfExp: ReturnType<typeof halfTimeExpectation> = null;
   let lines: SpecialLine[] = [];
+  // Карточки добавляются позже, после расчёта их модели, поэтому сохраняем
+  // их отдельно из сырого ответа API.
+  let cardBook: SpecialLine[] = [];
   let source: SourceTag | null = null;
   let fixtureId: number | null = null;
   let note = "";
@@ -2201,10 +2319,12 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
     // Угловые оцениваем по угловым, карточки — по карточкам, «обе забьют» — по модели
     const cornersLines = book.lines.filter((l) => /углов/i.test(l.label));
     const cardLines = book.lines.filter((l) => /карточ/i.test(l.label));
+    cardBook = cardLines;
     const bttsLines = book.lines.filter((l) => /обе забьют/i.test(l.label));
+    const bttsModel = en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
     lines = [
       ...gradeCornersLines(cornersLines, exp).map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l)),
-      ...bttsLines,
+      ...gradeBttsLines(bttsLines, bttsModel?.bttsYes ?? null, bttsModel?.n ?? 0),
     ];
     if (!cornersLines.length) missing.push(note || "рынок угловых недоступен");
     if (!cardLines.length) missing.push("рынок карточек недоступен: букмекер не дал линию на карточки");
@@ -2229,7 +2349,6 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   let chome: SimpleAvg = cardFrom(form?.home, ev.home) ?? statAverages(ev.home, events, statsOf, cardRe, now);
   let caway: SimpleAvg = cardFrom(form?.away, ev.away) ?? statAverages(ev.away, events, statsOf, cardRe, now);
   const cardExp = simpleExpectation(chome, caway);
-  const cardBook = lines.filter((l) => /карточ/i.test(l.label));
   if (cardExp) lines = [...lines, ...gradeCornersLines(cardBook, cardExp)];
   else if (cardBook.length) lines = [...lines, ...cardBook];
 
@@ -2267,8 +2386,9 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
   if (run) return run;
   const job = (async () => {
     const now = Date.now();
+    const predictionAllowed = bLeaguePredictionAllowed(ev);
     let en = S.enrich.get(ev.key) ?? null;
-    if (!en && (ev.ref || (ev.cat === "tennis" && hasMovioddsApi()))) {
+    if (!en && predictionAllowed && (ev.ref || (ev.cat === "tennis" && hasMovioddsApi()))) {
       en = await buildEnrich(ev).catch(() => null);
       if (en) {
         S.enrich.set(ev.key, en);
@@ -2358,6 +2478,7 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
   const cur = S.events.get(key) ?? ev;
   const en = sanitizeEnrich(d?.enrich ?? S.enrich.get(key) ?? null);
   const safeBase = baseDetail(cur, en);
+  const predictionAllowed = bLeaguePredictionAllowed(cur);
   const outDetail: Detail = d
     ? {
         ...safeBase,
@@ -2365,8 +2486,8 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
         enrich: en,
         rest: d.rest ?? safeBase.rest,
         // Прогноз мог обновиться позже карточки: шансы и рынки берём из действующего
-        probs: safeBase.probs ?? d.probs,
-        recommendations: safeBase.recommendations.length ? safeBase.recommendations : (d.recommendations ?? []),
+        probs: predictionAllowed ? (safeBase.probs ?? d.probs) : null,
+        recommendations: predictionAllowed ? (safeBase.recommendations.length ? safeBase.recommendations : (d.recommendations ?? [])) : [],
         stats: Array.isArray(d.stats) ? d.stats : [],
         incidents: Array.isArray(d.incidents) ? d.incidents : [],
         lineups: {
@@ -2375,7 +2496,7 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
           checks: d.lineups?.checks,
         },
         colors: d.colors ?? safeBase.colors,
-        liveProb: computeLiveProb(cur, en),
+        liveProb: predictionAllowed ? computeLiveProb(cur, en) : null,
       }
     : safeBase;
 
@@ -2419,6 +2540,7 @@ function view(e: EvFull, full = false): Ev {
   if (rest.ranks) rest.ranks = { ...rest.ranks, img: undefined };
   const p = S.preds.get(e.key);
   const en = S.enrich.get(e.key);
+  const predictionAllowed = bLeaguePredictionAllowed(e);
   const b = en?.odds?.books?.[0] ?? (en?.odds?.ot?.[0] ? { ...en.odds.ot[0], d: null } : null);
   const restObj = en
     ? (() => {
@@ -2427,14 +2549,14 @@ function view(e: EvFull, full = false): Ev {
       })()
     : null;
 
-  let predView: PredView | null = isSuppressedPick(e)
+  let predView: PredView | null = !predictionAllowed || isSuppressedPick(e)
     ? null
     : p
       ? ({ ...p.pick, status: p.status, retro: p.retro, clv: calcClv(p) } as PredView)
       : null;
   let noCalc = false;
   let noCalcNote: string | undefined;
-  if (!predView && !isSuppressedPick(e)) {
+  if (!predView && predictionAllowed && !isSuppressedPick(e)) {
     const computed = en ? predict(e, en, S.model) : null;
     if (computed) {
       predView = {
@@ -2456,6 +2578,10 @@ function view(e: EvFull, full = false): Ev {
     }
     // Чисто котировочной «предварительной» оценки больше нет: без независимых
     // данных (статистика/рейтинги) прогноза не показываем вообще.
+  }
+  if (!predictionAllowed) {
+    noCalc = true;
+    noCalcNote = "Прогноз скрыт по лимиту upcoming-матчей B.League";
   }
 
   // В списке матчей не храним весь архив superseded, но помечаем пересчитанные сегодня
@@ -2500,15 +2626,16 @@ function pickSensational(events: Ev[], now: number): Ev | null {
   return null;
 }
 
-export async function getSnapshot(partial = false): Promise<Snapshot> {
+export async function getSnapshot(partial = false, force = false): Promise<Snapshot> {
   await boot();
   await pullChanges().catch((e) => log("подгрузка:", String(e).slice(0, 200)));
   // Свежезавершённые матчи считаем прямо здесь: разбор ошибок, банк и самообучение
   // должны появляться онлайн, а не ждать следующий фоновый проход.
   await settleAll().catch((e) => log("расчёт завершённых:", String(e).slice(0, 120)));
-  if (!S.snap || Date.now() - S.snap.at > 20_000) {
+  if (force || !S.snap || Date.now() - S.snap.at > 20_000) {
     const now = Date.now();
-    const strictTomorrow = [...S.events.values()].filter((e) => e.kind === "sport" && e.state === "pre" && mskDay(e.ts) - mskDay(now) === 1).length;
+    const availableEvents = limitUpcomingBLeague([...S.events.values()], now);
+    const strictTomorrow = availableEvents.filter((e) => e.kind === "sport" && e.state === "pre" && mskDay(e.ts) - mskDay(now) === 1).length;
     const expandTomorrow = strictTomorrow < QUOTA_TARGET;
 
     const counts = { sport: emptyCounts(), esport: emptyCounts() };
@@ -2525,7 +2652,7 @@ export async function getSnapshot(partial = false): Promise<Snapshot> {
     let withH2HAny = 0;
     let noDataCount = 0;
 
-    for (const e of S.events.values()) {
+    for (const e of availableEvents) {
       const d = dayOf(e, now, expandTomorrow);
       if (!d) continue;
       const c = counts[e.kind][d];
@@ -2623,7 +2750,7 @@ function group<T>(xs: T[], f: (x: T) => string) {
 /** Для главной: открытые экспрессы и закончившиеся за последние сутки, сверху самые близкие по времени. */
 function expressList(now: number): Express[] {
   const rank = (x: Express) => (x.status !== "pending" ? 2 : x.legs.some((l) => l.ts <= now) ? 1 : 0);
-  return [...S.express.values()]
+  return visibleExpresses()
     .filter((x) => x.status === "pending" || now - (x.settledAt ?? x.createdAt) < DAY)
     .sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
 }
@@ -2631,7 +2758,7 @@ function expressList(now: number): Express[] {
 function buildStats(now: number): StatsView {
   // Общий счёт ведём по главному прогнозу каждого матча, сделанному до старта. Отобранные ставки с перевесом — отдельной строкой
   // Fallback-пики по слабым данным (lowConf) — только показ: не счёт, не банк.
-  const conf = [...S.preds.values()].filter((r) => !r.pick.lowConf);
+  const conf = [...S.preds.values()].filter((r) => !r.pick.lowConf && rowPredictionAllowed(r));
   const pub = conf;
   const done = (r: Row) => r.status === "won" || r.status === "lost";
   const byTime = (a: Row, b: Row) => finishedAt(a) - finishedAt(b);
@@ -2893,7 +3020,7 @@ function buildStats(now: number): StatsView {
       yesterday: dayResult(mskDay(now) - 1),
     },
     value: { n: valueRows.filter(done).length, won: wins(valueRows), pending: valueRows.filter((r) => r.status === "pending").length },
-    express: expressStats([...S.express.values()], expressFactors()),
+    express: expressStats(visibleExpresses(), expressFactors()),
     metrics: { brier, logLoss, avgClv, clvToday, avgEdge, avgEv },
     calibration,
     oddsBuckets,

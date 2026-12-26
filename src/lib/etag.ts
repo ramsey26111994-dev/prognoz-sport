@@ -29,4 +29,5 @@ export function eventSnapshotTtlMs(state: string): number {
   return 300_000;
 }
 
-export const SNAPSHOT_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidate=120";
+/** Живые расчёты не должны скрываться HTTP/CDN-кэшем между polling. */
+export const SNAPSHOT_CACHE_CONTROL = "no-store";

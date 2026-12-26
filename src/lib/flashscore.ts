@@ -1,5 +1,6 @@
 import type { Cat, EvFull, Game, Injury, Lineup, LineUnit, Odds, Player, SourceTag, TableRow } from "./types";
-import { countryFlagUrl, getJson, getRes, getText, initials } from "./http";
+import { countryFlagUrl, getJson, getRes, getText, initials, norm } from "./http";
+import { gameResult } from "./game";
 
 // Проект 46 — русскоязычная локаль; проект 2 — международные линии (Betfair, bet365, Tipsport).
 const FEED = "https://46.flashscore.ninja/46/x/feed/";
@@ -8,10 +9,28 @@ const IMG = "https://static.flashscore.com/res/image/data/";
 export const WEB = "https://www.flashscorekz.com/";
 const H = { "x-fsign": "SW9D1eZo", Referer: "https://www.flashscorekz.com/" };
 
+const cdnUrl = (part: string): string => {
+  // Некоторые источники отдают уже готовый абсолютный URL. Не нужно
+  // превращать его в «static.flashscore.com/.../https://...» — из-за этого
+  // браузер получает битую ссылку и показывает инициалы.
+  if (/^https?:\/\//i.test(part)) return part;
+  if (part.startsWith("//")) return `https:${part}`;
+  if (/^static\.flashscore\.com\//i.test(part)) return `https://${part}`;
+  // Иногда API отдаёт путь уже с каталогом CDN. Не прибавляем IMG второй
+  // раз: получилась бы несуществующая ссылка и монограмма вместо фото.
+  const clean = part.replace(/^\/+/, "");
+  const marker = "res/image/data/";
+  const at = clean.toLowerCase().indexOf(marker);
+  return IMG + (at >= 0 ? clean.slice(at + marker.length) : clean);
+};
+
 const img = (p?: string | null) => {
   if (!p) return null;
-  const part = p.split(";").find((s) => /\.(png|jpe?g|svg|webp)$/i.test(s.trim()));
-  return part ? IMG + part.trim() : null;
+  const part = String(p)
+    .split(";")
+    .map((s) => s.trim())
+    .find((s) => /^(?:https?:)?\/\//i.test(s) || /\.(png|jpe?g|svg|webp)(?:[?#].*)?$/i.test(s));
+  return part ? cdnUrl(part) : null;
 };
 type F = Record<string, string>;
 
@@ -172,10 +191,53 @@ export async function fetchDay(sport: (typeof FS_SPORTS)[number], day: number): 
   return out;
 }
 
-/** Последние матчи обеих сторон (до 10) и очные встречи (до 20). Матчи после старта отбрасываются. */
-export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]; h2h: Game[] }> {
+const sameTeamName = (a?: string, b?: string): boolean => {
+  const x = norm(a ?? "");
+  const y = norm(b ?? "");
+  // Не используем неявное «одна строка содержит другую»: названия вроде
+  // «Real Madrid» и «Real Madrid Castilla» — разные команды.
+  return Boolean(x && y) && x === y;
+};
+
+const explicitSide = (value?: string): boolean | null => {
+  const side = String(value ?? "").trim().toLowerCase();
+  if (["home", "h", "1", "host"].includes(side)) return true;
+  if (["away", "a", "2", "guest"].includes(side)) return false;
+  return null;
+};
+
+/**
+ * Определяет, была ли команда из секции домашней в историческом матче.
+ * KJ/KK — хозяева/гости; если KS отсутствует, сверяем их с командой секции.
+ * Неугаданную сторону не выдаём как факт: иначе зелёный/красный кружок может
+ * быть перевёрнут вместе со счётом.
+ */
+function historicalSide(f: F, kb: number, ev: EvFull): boolean | null {
+  // UQ/UO — id хозяев и гостей исторического матча. В секции «Last
+  // matches» текущая команда — хозяин (kb=1) или гость (kb=2) upcoming
+  // события; в H2H всегда проверяем хозяина upcoming события. ID надёжнее
+  // локализованного KS и perspective альтернативной секции.
+  const currentId = kb === 2 ? ev.ref?.a : ev.ref?.h;
+  const otherId = kb === 2 ? ev.ref?.h : ev.ref?.a;
+  if (currentId && f.UQ === currentId && f.UO === otherId) return true;
+  if (currentId && f.UO === currentId && f.UQ === otherId) return false;
+
+  const flagged = explicitSide(f.KS);
+  if (flagged != null) return flagged;
+
+  // Если source не отдал id, сравниваем только команду секции с KJ/KK.
+  // Не угадываем сторону, когда обе команды совпали по нечёткому имени.
+  const currentNames = kb === 2 ? [ev.away, ev.ref?.as ?? ""] : [ev.home, ev.ref?.hs ?? ""];
+  const homeName = (f.KJ ?? "").replace(/^\*/, "");
+  const awayName = (f.KK ?? "").replace(/^\*/, "");
+  const homeHit = currentNames.some((name) => sameTeamName(homeName, name));
+  const awayHit = currentNames.some((name) => sameTeamName(awayName, name));
+  return homeHit === awayHit ? null : homeHit;
+}
+
+/** Чистый разбор feed: отдельно проверяется на synthetic-записях без сети. */
+export function parseH2H(text: string, ev: EvFull): { home: Game[]; away: Game[]; h2h: Game[] } {
   const res = { home: [] as Game[], away: [] as Game[], h2h: [] as Game[] };
-  const text = await getText(`${FEED}df_hh_1_${ev.ref!.id}`, { headers: H });
   let ka = 0;
   let kb = 0;
   for (const f of blocks(text)) {
@@ -188,10 +250,11 @@ export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]
     const ts = +f.KC * 1000;
     const a = num(f.KU);
     const b = num(f.KT);
-    if (a == null || b == null || ts >= ev.ts - 3_600_000) continue;
+    if (!Number.isFinite(ts) || a == null || b == null || ts >= ev.ts - 3_600_000) continue;
     const list = kb === 1 ? res.home : kb === 2 ? res.away : res.h2h;
     if (list.length >= (kb === 3 ? 20 : 10)) continue;
-    const isHome = kb === 3 ? (f.UQ ? f.UQ === ev.ref!.h : f.KJ?.replace("*", "") === ev.home) : f.KS === "home";
+    const isHome = historicalSide(f, kb, ev);
+    if (isHome == null) continue;
     const gf = isHome ? a : b;
     const ga = isHome ? b : a;
     const surfRaw = f.KE || f.KD || "";
@@ -204,7 +267,7 @@ export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]
       home: isHome,
       gf,
       ga,
-      r: gf > ga ? "W" : gf < ga ? "L" : "D",
+      r: gameResult({ gf, ga }),
       league: f.KF ?? "",
       surface,
       // AC=8: матч остановлен отказом; снялся тот, кто проиграл
@@ -212,6 +275,12 @@ export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]
     });
   }
   return res;
+}
+
+/** Последние матчи обеих сторон (до 10) и очные встречи (до 20). Матчи после старта отбрасываются. */
+export async function fetchH2H(ev: EvFull): Promise<{ home: Game[]; away: Game[]; h2h: Game[] }> {
+  const text = await getText(`${FEED}df_hh_1_${ev.ref!.id}`, { headers: H });
+  return parseH2H(text, ev);
 }
 
 export const BOOK_PRIO: Record<string, number> = {
@@ -361,8 +430,11 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
         const as = o.odds.filter((x: any) => x.eventParticipantId === jb);
         for (const x of hs) {
           const line = parseFloat(x.handicap?.value ?? "");
-          // Очковые форы волейбола рассчитать по счёту партий нельзя
-          if (Math.abs(line % 1) !== 0.5 || x.handicap?.type === "POINTS") continue;
+          if (!isFinite(line)) continue;
+          // В баскетболе фора считается по очкам, включая целые и POINTS-линии.
+          // Для остальных видов сохраняем прежнее ограничение: половинные линии
+          // и запрет POINTS, который нельзя рассчитать по счёту партий.
+          if (ev.cat !== "basketball" && (Math.abs(line % 1) !== 0.5 || x.handicap?.type === "POINTS")) continue;
           if (ev.cat === "tennis" && Math.abs(line) > 7.5) continue;
           const unit = lineUnit(x);
           const h = cur(x);
@@ -387,8 +459,8 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
   out.totals.sort((a, b) => a.prio - b.prio || a.line - b.line);
   out.hcps.sort((a, b) => a.prio - b.prio || Math.abs(a.line) - Math.abs(b.line));
 
-  if (!out.books.length && !out.ot.length && !out.totals.length && !out.btts.length) return null;
-  const uniqBooks = [...new Set([...out.books.map((b) => b.book), ...out.ot.map((b) => b.book)])].slice(0, 3);
+  if (!out.books.length && !out.ot.length && !out.dc.length && !out.totals.length && !out.btts.length && !out.hcps.length) return null;
+  const uniqBooks = [...new Set([...out.books.map((b) => b.book), ...out.ot.map((b) => b.book), ...out.hcps.map((b) => b.book)])].slice(0, 3);
   out.source = {
     name: uniqBooks.join(" · ") || "Flashscore Odds",
     status: "ok",
@@ -645,7 +717,14 @@ export async function fetchGameSheet(id: string, cat: Cat): Promise<GameSheet> {
 }
 
 /** Полный адрес фото игрока по короткому имени файла из протокола. */
-export const photoUrl = (p?: string | null) => (p ? (p.startsWith("http") ? p : IMG + p) : null);
+export const photoUrl = (p?: string | null) => {
+  if (!p) return null;
+  const value = String(p).trim();
+  if (!value) return null;
+  // В кэше встречаются и пути без расширения; для них img() намеренно
+  // возвращает null, поэтому используем тот же нормализатор напрямую.
+  return img(value) ?? cdnUrl(value);
+};
 
 /** Места в рейтинге ATP/WTA со страницы матча. Там они есть для любого турнира, включая ITF. */
 export async function fetchPageRanks(ev: EvFull): Promise<NonNullable<EvFull["ranks"]>> {
