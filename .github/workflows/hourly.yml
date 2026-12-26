@@ -6,7 +6,8 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # Первый curl может истечь по 280 с, после чего workflow делает повтор.
+    timeout-minutes: 15
     steps:
       - name: Обновить матчи и прогнозы
         env:
