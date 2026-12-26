@@ -375,7 +375,7 @@ async function pullChangesInner() {
   S.pulledAt = Date.now();
   const evs = await db.select().from(eventsCache).where(gt(eventsCache.updatedAt, since));
   const keys = evs.map((e) => e.key);
-  const [preds, recentPreds, adj, m, exp] = await Promise.all([
+  const [preds, recentPreds, adj, m, exp, expressIds] = await Promise.all([
     keys.length ? db.select().from(predictions).where(inArray(predictions.eventKey, keys)) : Promise.resolve([] as PredRow[]),
     // Финиш меняет predictions, но не обязательно events_cache. Отдельно
     // подтягиваем новые и только что рассчитанные строки, иначе банк и
@@ -384,7 +384,18 @@ async function pullChangesInner() {
     db.select().from(adjustments).where(gt(adjustments.createdAt, since)),
     db.select().from(meta).where(inArray(meta.key, ["model_v6", "sync"])),
     db.select().from(expresses).where(gt(expresses.updatedAt, since)),
+    // Экспрессы — небольшая таблица. Полный список ID нужен, чтобы удаления
+    // распространялись на другие serverless-инстансы, а не только новые записи и обновления.
+    db.select({ id: expresses.id }).from(expresses),
   ]);
+  const remoteExpressIds = new Set(expressIds.map((x) => x.id));
+  let removedExpressCount = 0;
+  for (const id of [...S.express.keys()]) {
+    if (!remoteExpressIds.has(id)) {
+      S.express.delete(id);
+      removedExpressCount++;
+    }
+  }
   for (const x of exp) S.express.set(x.id, x.payload as Express);
   // Ещё не сохранённые собственные изменения событий не затираем.
   applyRows(evs.filter((e) => !S.dirty.has(e.key)), []);
@@ -405,7 +416,7 @@ async function pullChangesInner() {
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
   const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
   if (sync) applySync(sync);
-  if (evs.length || preds.length || recentPreds.length || exp.length || adj.length) touch();
+  if (evs.length || preds.length || recentPreds.length || exp.length || adj.length || removedExpressCount > 0) touch();
 }
 
 async function restore() {
