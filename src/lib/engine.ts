@@ -3096,5 +3096,6 @@ export async function runCronCycle() {
     tomorrowPreds: snap.quota.tomorrowPreds,
     bank: snap.stats.bank.now,
     expressError,
+    expressIds: snap.express.map((x) => x.id),
   };
 }
