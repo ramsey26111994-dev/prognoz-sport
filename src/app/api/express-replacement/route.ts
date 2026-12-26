@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 // Разовое исключение по запросу владельца; глобальный EXPRESS_MIN_P не меняется.
-const ONE_TIME_MIN_LEG_P = 0.75;
+const ONE_TIME_MIN_LEG_P = 0.7;
 
 export async function POST(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   }
   const minLegP = body && typeof body === "object" && "minLegP" in body ? (body as { minLegP?: unknown }).minLegP : undefined;
   if (minLegP !== ONE_TIME_MIN_LEG_P) {
-    return Response.json({ ok: false, error: "This one-time operation requires minLegP=0.75" }, { status: 400 });
+    return Response.json({ ok: false, error: "This one-time operation requires minLegP=0.70" }, { status: 400 });
   }
   try {
     const result = await runExpressReplacement(dryRun, minLegP);
