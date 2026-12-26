@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { isCurrentDayExpress, isStalePendingExpress, sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
+import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -113,8 +113,8 @@ export function ExpressBlock() {
     window.addEventListener("prognoz:toggle-expresses", toggle);
     return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
   }, []);
-  // Показываем только текущий МСК-день и не даём старому pending скрыть новые карточки.
-  const list = (snap.express ?? []).filter((x) => isCurrentDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now));
+  // Показываем текущий и завтрашний МСК-день; старый pending не должен скрыть новые карточки.
+  const list = (snap.express ?? []).filter((x) => isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now));
   const going = sortExpressesByLostLeg(list.filter((x) => x.status === "pending"));
   const done = sortExpressesByLostLeg(list.filter((x) => x.status !== "pending"));
   const won = done.filter((x) => x.status === "won").length;
@@ -122,7 +122,7 @@ export function ExpressBlock() {
     <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
       <button onClick={flip} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
         <IconZap size={16} className="shrink-0 text-gold" />
-        <span className="text-[13px] font-semibold">Экспрессы дня</span>
+        <span className="text-[13px] font-semibold">Экспрессы дня и завтра</span>
         <span className="truncate text-[11px] text-mut2">по 3 события</span>
         <span className="tnum ml-auto shrink-0 text-[12px] text-mut">
           {going.length}

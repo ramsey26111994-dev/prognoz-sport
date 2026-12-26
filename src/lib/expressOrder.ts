@@ -9,6 +9,12 @@ export function isCurrentDayExpress(x: Express, now: number): boolean {
   return x.day === mskDay(now);
 }
 
+/** На главной сейчас нужны также завтрашние карточки по отдельному запросу владельца. */
+export function isCurrentOrTomorrowDayExpress(x: Express, now: number): boolean {
+  const day = mskDay(now);
+  return x.day === day || x.day === day + 1;
+}
+
 /**
  * Pending предыдущего МСК-дня уже не является открытым экспрессом.
  * Рассчитанные карточки специально не фильтруем: их история остаётся в хранилище.
