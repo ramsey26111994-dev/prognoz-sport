@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Run one-time 70% express replacement
+      - name: Run one-time 65% express replacement
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APPLY: ${{ inputs.apply }}
@@ -30,7 +30,7 @@ jobs:
               sys.exit(1)
           payload = {
               "dryRun": os.environ.get("APPLY", "false").lower() != "true",
-              "minLegP": 0.70,
+              "minLegP": 0.65,
           }
           request = urllib.request.Request(
               "https://prognoz-sport.vercel.app/api/express-replacement",
