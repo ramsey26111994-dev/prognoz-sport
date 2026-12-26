@@ -13,6 +13,7 @@ jobs:
       - name: Check Preview cron
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           python3 - <<'PY'
           import json
@@ -26,12 +27,22 @@ jobs:
           if not secret:
               print("CRON_SECRET is not configured")
               sys.exit(1)
+          bypass_secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET", "")
+          if not bypass_secret:
+              print("VERCEL_AUTOMATION_BYPASS_SECRET is not configured")
+              sys.exit(1)
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
 
-          request = urllib.request.Request(url, headers={"Authorization": f"Bearer {secret}"})
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "Authorization": f"Bearer {secret}",
+                  "x-vercel-protection-bypass": bypass_secret,
+              },
+          )
           opener = urllib.request.build_opener(NoRedirect)
           try:
               with opener.open(request, timeout=280) as response:
@@ -41,7 +52,7 @@ jobs:
               status = error.code
               body = error.read().decode("utf-8", "replace")
           except Exception as error:
-              message = str(error).replace(secret, "[redacted]")[:300]
+              message = str(error).replace(secret, "[redacted]").replace(bypass_secret, "[redacted]")[:300]
               print(f"Request failed: {type(error).__name__}: {message}")
               sys.exit(1)
 
@@ -61,7 +72,7 @@ jobs:
               if key in payload
           }
           if isinstance(safe.get("error"), str):
-              safe["error"] = safe["error"].replace(secret, "[redacted]")[:300]
+              safe["error"] = safe["error"].replace(secret, "[redacted]").replace(bypass_secret, "[redacted]")[:300]
           print(json.dumps(safe, ensure_ascii=False))
           if status != 200 or safe.get("ok") is not True:
               sys.exit(1)
