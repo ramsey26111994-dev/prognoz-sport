@@ -17,6 +17,8 @@ const EXPRESS_MIN_STAT_P = 0.76;
 const EXPRESS_MIN_MARKET_P = 0.7;
 const EXPRESS_MIN_ODDS = 1.25;
 const EXPRESS_MIN_COMBINED_P = 0.65;
+// Временное исключение только для текущего МСК-дня. Со следующего дня снова 65%.
+const EXPRESS_MIN_COMBINED_P_TODAY = 0.6;
 const EXPRESS_MAX_SOURCE_GAP = 0.15;
 const EXPRESS_MIN_EDGE = 0.02;
 
@@ -140,8 +142,10 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
 
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
- *  планку уверенности ради количества не опускаем. */
+ *  планку уверенности ради количества не опускаем, кроме временного исключения для текущего дня. */
 export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
+  const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
+  const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
   // подходящие ноги новым экспрессам. Рассчитанная история остаётся в have.
   const active = have.filter((x) => !isStalePendingExpress(x, now));
@@ -168,30 +172,31 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
           if (greedy.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
           greedy.push(c.leg);
         }
+      const attempts: ExpressLeg[][] = [greedy];
+      // Неудачный или просто менее вероятный жадный набор не должен скрывать
+      // другую допустимую комбинацию. Каждый cap пробуем независимо, а при cap=3
+      // ищем самую вероятную тройку по p.
+      for (const cap of [1, 2, 3]) {
+        const attempt: ExpressLeg[] = [];
+        const attemptPool = cap === 3 ? qualityPool : pool;
+        for (const c of attemptPool) {
+          if (attempt.length >= LEGS) break;
+          if (used.has(c.leg.key) || attempt.some((l) => l.key === c.leg.key)) continue;
+          if (attempt.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
+          attempt.push(c.leg);
+        }
+        if (attempt.length === LEGS) attempts.push(attempt);
+      }
       let legs: ExpressLeg[] | null = null;
-      let combinedP = greedy.reduce((s, l) => s * l.p, 1);
-      // Даже три формально высоких шанса не должны давать слабый общий пресс.
-      // Не подменяем ноги более дорогими коэффициентами: это повышало риск.
-      if (greedy.length === LEGS && combinedP >= EXPRESS_MIN_COMBINED_P) {
-        legs = greedy;
-      } else {
-        // Неудачный жадный набор не должен скрывать другую допустимую комбинацию.
-        // Каждый cap пробуем независимо, а при cap=3 ищем самую вероятную тройку по p.
-        for (const cap of [1, 2, 3]) {
-          const attempt: ExpressLeg[] = [];
-          const attemptPool = cap === 3 ? qualityPool : pool;
-          for (const c of attemptPool) {
-            if (attempt.length >= LEGS) break;
-            if (used.has(c.leg.key) || attempt.some((l) => l.key === c.leg.key)) continue;
-            if (attempt.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
-            attempt.push(c.leg);
-          }
-          if (attempt.length < LEGS) continue;
-          const probability = attempt.reduce((s, l) => s * l.p, 1);
-          if (probability < EXPRESS_MIN_COMBINED_P) continue;
+      let combinedP = 0;
+      // Выбираем самую вероятную допустимую тройку, а не первую прошедшую порог.
+      for (const attempt of attempts) {
+        if (attempt.length !== LEGS) continue;
+        const probability = attempt.reduce((s, l) => s * l.p, 1);
+        if (probability < minCombinedP) continue;
+        if (!legs || probability > combinedP) {
           legs = attempt;
           combinedP = probability;
-          break;
         }
       }
       if (!legs) break;
