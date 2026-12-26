@@ -519,14 +519,25 @@ export function parseMovioddsOdds(ev: EvFull, hit: MovioddsMatchHit): Odds | nul
 
 const boards = new Map<string, { at: number; ttl: number; value: Promise<MovioddsMatch[]> }>();
 
+// Temporary Preview diagnostics: never log the API key, headers, or response body.
+const debug = (message: string, fields: Record<string, unknown> = {}) =>
+  console.log(`[moviodds] ${message}`, JSON.stringify(fields));
+
 async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
   // Check the key before consulting the cache so a no-key response can never
   // mask a key that has since been configured in the server environment.
   const apiKey = process.env.MOVIODDS_API_KEY?.trim();
-  if (!apiKey) return [];
+  if (!apiKey) {
+    debug("missing API key", { sport });
+    return [];
+  }
   const cacheKey = `moviodds:${sport}`;
   const hit = boards.get(cacheKey);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+  if (hit && Date.now() - hit.at < hit.ttl) {
+    debug("cache hit", { sport });
+    return hit.value;
+  }
+  debug("request", { sport });
   const value = (async () => {
     const board = await getJson<MovioddsBoard>(`${API}?sport=${sport}`, {
       headers: { "X-API-Key": apiKey, Accept: "application/json", "Accept-Encoding": "gzip" },
@@ -534,12 +545,16 @@ async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
       retries: 0,
     });
     if (!board || !Array.isArray(board.matches)) throw new Error("MoviOdds: unexpected response shape");
-    return board.matches.filter((match) => match && typeof match.home === "string" && typeof match.away === "string");
+    const matches = board.matches.filter((match) => match && typeof match.home === "string" && typeof match.away === "string");
+    debug("response", { sport, matches: board.matches.length, validMatches: matches.length });
+    return matches;
   })();
   boards.set(cacheKey, { at: Date.now(), ttl: BOARD_TTL, value });
   // Keep a short error backoff, but do not cache a transient failure for the
   // whole 15-minute successful-board TTL.
-  value.catch(() => {
+  value.catch((error) => {
+    const status = String(error).match(/HTTP (\d{3})/)?.[1] ?? "unknown";
+    debug("error", { sport, status });
     if (boards.get(cacheKey)?.value === value) boards.set(cacheKey, { at: Date.now(), ttl: 60_000, value });
   });
   return value;
@@ -547,10 +562,16 @@ async function fetchBoard(sport: MovioddsSport): Promise<MovioddsMatch[]> {
 
 /** Optional server-side lookup. Without MOVIODDS_API_KEY source is never called. */
 export async function movioddsLookup(ev: EvFull): Promise<Odds | null> {
-  if (!hasMovioddsApi() || ev.state !== "pre" || ev.ts < Date.now() - 5 * 60_000) return null;
+  if (!hasMovioddsApi()) {
+    debug("missing API key");
+    return null;
+  }
+  if (ev.state !== "pre" || ev.ts < Date.now() - 5 * 60_000) return null;
   const sport: MovioddsSport | null = ev.cat === "tennis" ? "tennis" : ev.kind === "esport" ? "esports" : null;
   if (!sport) return null;
   const matches = await fetchBoard(sport);
   const hit = matchMovioddsEvent(ev, matches);
-  return hit ? parseMovioddsOdds(ev, hit) : null;
+  const odds = hit ? parseMovioddsOdds(ev, hit) : null;
+  debug("lookup", { sport, boardMatches: matches.length, matched: Boolean(hit), hasOdds: Boolean(odds) });
+  return odds;
 }
