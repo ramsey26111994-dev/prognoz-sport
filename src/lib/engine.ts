@@ -1736,7 +1736,7 @@ export async function manageExpresses(debug = false) {
 // удаление возможно только после успешного dry-run с пятью новыми карточками.
 const EXPRESS_REPLACEMENT_DELETE_IDS = ["20813-1", "20812-6"] as const;
 
-export async function runExpressReplacement(dryRun: boolean) {
+export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   await boot();
   await pullChanges();
   const now = Date.now();
@@ -1748,8 +1748,8 @@ export async function runExpressReplacement(dryRun: boolean) {
   // Не смешиваем оставшиеся матчи текущего дня с карточками завтрашнего дня.
   const events = expressEvents(now).filter(({ ev }) => mskDay(ev.ts) === targetDay);
   const factors = expressFactors();
-  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors).length;
-  const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, []);
+  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors, minLegP).length;
+  const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, [], minLegP);
   const factorByKey = new Map(factors.map((f) => [f.key, f.k]));
   const unadjustedCandidateDetails = unadjustedCandidates.map((candidate) => {
     const item = events.find(({ ev }) => ev.key === candidate.key);
@@ -1766,11 +1766,13 @@ export async function runExpressReplacement(dryRun: boolean) {
       adjustedP: candidate.p * factor,
     };
   });
-  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors);
+  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP);
   const ready = generated.length === 5;
   const result = {
     ok: dryRun || ready,
     dryRun,
+    oneTime: true,
+    minLegP,
     ready,
     targetDay,
     deleteIds,

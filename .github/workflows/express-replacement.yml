@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Run strict-threshold express replacement
+      - name: Run one-time 75% express replacement
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APPLY: ${{ inputs.apply }}
@@ -28,7 +28,10 @@ jobs:
           if not secret:
               print("::notice title=Express replacement::Missing CRON_SECRET")
               sys.exit(1)
-          payload = {"dryRun": os.environ.get("APPLY", "false").lower() != "true"}
+          payload = {
+              "dryRun": os.environ.get("APPLY", "false").lower() != "true",
+              "minLegP": 0.75,
+          }
           request = urllib.request.Request(
               "https://prognoz-sport.vercel.app/api/express-replacement",
               data=json.dumps(payload).encode(),
@@ -59,7 +62,7 @@ jobs:
           ]
           safe = {
               key: data.get(key)
-              for key in ("ok", "dryRun", "ready", "targetDay", "deleteIds", "eventCount", "candidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
+              for key in ("ok", "dryRun", "oneTime", "minLegP", "ready", "targetDay", "deleteIds", "eventCount", "candidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
               if key in data
           }
           safe["generated"] = generated
