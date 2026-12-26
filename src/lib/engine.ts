@@ -1667,7 +1667,7 @@ async function saveExpress(x: Express, create: boolean) {
 }
 
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
-async function manageExpresses() {
+export async function manageExpresses() {
   const now = Date.now();
   const find = (key: string) => {
     const row = S.preds.get(key);
@@ -3078,6 +3078,16 @@ export async function runCronCycle() {
     await Promise.all([analyseNext(0), analyseNext(1)]);
     await flush();
   }
+  // Общий проход может прерваться на внешнем источнике или расчёте старой
+  // истории. Экспрессы нужно попытаться собрать отдельно, чтобы одна ошибка
+  // не оставляла сегодняшние карточки без нового расчёта.
+  let expressError: string | null = null;
+  try {
+    await manageExpresses();
+  } catch (e) {
+    expressError = String(e).slice(0, 300);
+    log("экспрессы cron:", expressError);
+  }
   const snap = await getSnapshot(true);
   return {
     ok: true,
@@ -3085,5 +3095,6 @@ export async function runCronCycle() {
     todayPreds: snap.quota.todayPreds,
     tomorrowPreds: snap.quota.tomorrowPreds,
     bank: snap.stats.bank.now,
+    expressError,
   };
 }
