@@ -45,10 +45,12 @@ jobs:
           except Exception as error:
               print(f"::notice title=Express replacement::Request failed: {type(error).__name__}")
               sys.exit(1)
+          if status != 200:
+              print(f"::notice title=Express replacement::HTTP {status}; body={raw[:500]!r}")
           try:
               data = json.loads(raw)
           except json.JSONDecodeError:
-              print("::notice title=Express replacement::Response was not JSON")
+              print(f"::notice title=Express replacement::Response was not JSON (HTTP {status})")
               sys.exit(1)
           generated = [
               {"id": x.get("id"), "p": x.get("p"), "legs": x.get("legs")}
