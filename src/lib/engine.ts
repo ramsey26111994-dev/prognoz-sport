@@ -1711,6 +1711,18 @@ export async function manageExpresses(debug = false) {
       candidates: [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR].map((horizon) =>
         expressCandidateSummary(events, now, horizon, factors),
       ),
+      tomorrowCandidates: (() => {
+        const tomorrowEnd = (day + 2) * DAY - 3 * HOUR;
+        return [tomorrowEnd, tomorrowEnd + 24 * HOUR, tomorrowEnd + 48 * HOUR].map((horizon) =>
+          expressCandidateSummary(events, now, horizon, factors),
+        );
+      })(),
+      tomorrowUnadjustedCandidates: (() => {
+        const tomorrowEnd = (day + 2) * DAY - 3 * HOUR;
+        return [tomorrowEnd, tomorrowEnd + 24 * HOUR, tomorrowEnd + 48 * HOUR].map((horizon) =>
+          expressCandidateSummary(events, now, horizon, []),
+        );
+      })(),
       generated: generated.map((x) => ({ id: x.id, p: x.p, legs: x.legs.map((l) => l.key) })),
     };
   }
