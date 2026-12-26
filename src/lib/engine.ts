@@ -60,7 +60,7 @@ import {
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
-import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isStalePendingExpress } from "./expressOrder";
+import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
 import { canJudge, isNcaa, joinChecks, loadSquads, predictLineup, predictLosses, recentLeaders, type Squad } from "./squad";
@@ -1709,6 +1709,9 @@ export async function manageExpresses(debug = false) {
     await saveExpress(next, false);
     changed = true;
   }
+  // Сначала резервируем ноги для следующего дня, чтобы обычная генерация
+  // текущего дня не заняла их раньше вечернего набора из пяти карточек.
+  await generateDailyExpresses(false, now, false).catch((e) => log("ежедневные экспрессы:", String(e).slice(0, 200)));
   const day = mskDay(now);
   const events = expressEvents(now);
   const dayEnd = (day + 1) * DAY - 3 * HOUR;
@@ -1828,6 +1831,145 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   for (const id of deleteIds) S.express.delete(id);
   touch();
   return { ...result, deleted: deleteIds };
+}
+
+// Ежедневная вечерняя генерация использует те же исключения, что разовая
+// замена, но не удаляет чужие карточки и не меняет обычные прогнозы.
+const DAILY_EXPRESS_TARGET = 5;
+const DAILY_EXPRESS_MIN_LEG_P = 0.8;
+const DAILY_EXPRESS_OPTIONS = {
+  includeAllMarkets: true,
+  minOdds: 1.2,
+  targetTotal: DAILY_EXPRESS_TARGET,
+} as const;
+// Интервал [21:00, 23:00) МСК. Существующий hourly cron покрывает оба часа.
+const DAILY_EXPRESS_WINDOW_START = 21 * 60;
+const DAILY_EXPRESS_WINDOW_END = 23 * 60;
+
+export function isDailyExpressWindow(now: number): boolean {
+  const mskTime = (((now + 3 * HOUR) % DAY) + DAY) % DAY;
+  const minute = Math.floor(mskTime / 60_000);
+  return minute >= DAILY_EXPRESS_WINDOW_START && minute < DAILY_EXPRESS_WINDOW_END;
+}
+
+function dailyGeneratedView(generated: Express[]) {
+  return generated.map((x) => ({
+    id: x.id,
+    day: x.day,
+    p: x.p,
+    odds: x.odds,
+    legs: x.legs.map((l) => ({
+      key: l.key,
+      ts: l.ts,
+      status: l.status,
+      market: l.market,
+      sel: l.sel,
+      line: l.line,
+      unit: l.unit ?? null,
+      label: l.label,
+      p: l.p,
+      odds: l.odds,
+      cat: l.cat,
+    })),
+  }));
+}
+
+/**
+ * Собирает пять карточек на следующий МСК-день один раз за вечернее окно.
+ * Повторные вызовы не создают дубли: перед записью заново читает таблицу
+ * внутри transaction и блокирует параллельную daily-генерацию advisory lock.
+ */
+async function generateDailyExpresses(dryRun: boolean, now: number, sync = true) {
+  if (sync) await pullChanges();
+  const targetDay = mskDay(now) + 1;
+  const localExisting = activeExpresses(now).filter((x) => x.day === targetDay);
+  if (!isDailyExpressWindow(now)) {
+    return {
+      ok: true,
+      dryRun,
+      daily: true,
+      targetDay,
+      inWindow: false,
+      ready: false,
+      existingTomorrow: localExisting.map((x) => ({ id: x.id, status: x.status })),
+      generated: [],
+      written: false,
+      deleted: [] as string[],
+    };
+  }
+
+  const dayEnd = (targetDay + 1) * DAY - 3 * HOUR;
+  const events = expressEvents(now, true).filter(({ ev }) => mskDay(ev.ts) === targetDay);
+  const factors = expressFactors();
+  const build = (have: Express[]) => {
+    const existing = have.filter((x) => x.day === targetDay);
+    const needed = Math.max(0, DAILY_EXPRESS_TARGET - existing.length);
+    const generated = needed > 0
+      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS)
+      : [];
+    const ready = existing.length + generated.length === DAILY_EXPRESS_TARGET && generated.length === needed;
+    return { existing, generated, needed, ready };
+  };
+  const makeResult = (batch: ReturnType<typeof build>, written: boolean) => ({
+    ok: dryRun || batch.ready,
+    dryRun,
+    daily: true,
+    minLegP: DAILY_EXPRESS_MIN_LEG_P,
+    includeAllMarkets: DAILY_EXPRESS_OPTIONS.includeAllMarkets,
+    minOdds: DAILY_EXPRESS_OPTIONS.minOdds,
+    targetTotal: DAILY_EXPRESS_TARGET,
+    ready: batch.ready,
+    targetDay,
+    inWindow: true,
+    eventCount: new Set(events.map(({ ev }) => ev.key)).size,
+    predictionCount: events.length,
+    existingTomorrow: batch.existing.map((x) => ({ id: x.id, status: x.status })),
+    generated: dailyGeneratedView(batch.generated),
+    written,
+    deleted: [] as string[],
+  });
+
+  if (dryRun || !hasDb) {
+    const batch = build(activeExpresses(now));
+    const written = !dryRun && batch.ready && batch.generated.length > 0;
+    if (written) {
+      for (const x of batch.generated) await saveExpress(x, true);
+      touch();
+    }
+    return makeResult(batch, written);
+  }
+
+  const applied = await db.transaction(async (tx) => {
+    // Один transaction на целевой день в всех serverless-инстанцах.
+    await tx.execute(sql`select pg_advisory_xact_lock(${targetDay}::bigint)`);
+    const rows = await tx.select().from(expresses);
+    const remote = rows.map((row) => row.payload as Express);
+    const byId = new Map(remote.map((x) => [x.id, x]));
+    // Локальные unsaved карточки других дней нужны для used, но целевой день
+    // считаем строго по БД, чтобы не засчитать несохранённый дубль.
+    for (const [id, x] of S.express) if (!byId.has(id) && x.day !== targetDay) byId.set(id, x);
+    const batch = build([...byId.values()]);
+    if (!batch.ready || batch.generated.length === 0) return { batch, remote, inserted: [] as Express[] };
+    for (const x of batch.generated) {
+      const inserted = await tx
+        .insert(expresses)
+        .values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), payload: x, status: x.status, updatedAt: new Date() })
+        .onConflictDoNothing()
+        .returning({ id: expresses.id });
+      if (inserted.length !== 1) throw new Error(`Express ${x.id} already exists`);
+    }
+    return { batch, remote, inserted: batch.generated };
+  });
+  for (const x of applied.remote) S.express.set(x.id, x);
+  for (const x of applied.inserted) S.express.set(x.id, x);
+  if (applied.inserted.length > 0) touch();
+  return makeResult(applied.batch, applied.inserted.length > 0);
+}
+
+/** Публичный dry-run/apply для ручной проверки ежедневного режима. */
+export async function runDailyExpressGeneration(dryRun = true, now?: number) {
+  await boot();
+  return generateDailyExpresses(dryRun, now ?? Date.now(), true);
 }
 
 function recalibratePlatt() {
@@ -2885,10 +3027,9 @@ function group<T>(xs: T[], f: (x: T) => string) {
   return m;
 }
 
-/** Для главной: текущий и следующий МСК-день, сверху самые близкие по времени. */
+/** Для главной: текущий и следующий МСК-день; старые pending остаются выше новых. */
 function expressList(now: number): Express[] {
-  const rank = (x: Express) => (x.status !== "pending" ? 2 : x.legs.some((l) => l.ts <= now) ? 1 : 0);
-  return activeExpresses(now).filter((x) => isCurrentOrTomorrowDayExpress(x, now)).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
+  return sortExpressesForDisplay(activeExpresses(now).filter((x) => isCurrentOrTomorrowDayExpress(x, now)), now);
 }
 
 function buildStats(now: number): StatsView {
