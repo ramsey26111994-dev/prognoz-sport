@@ -98,7 +98,11 @@ export interface Pick {
     sel: string;
     label: string;
     line: number | null;
+    /** Единица линии нужна для точного расчёта результата после матча. */
+    unit?: LineUnit | null;
     p: number;
+    /** Статистическая оценка сохраняется для строгого отбора экспрессов. */
+    pStat?: number | null;
     noVigP: number | null;
     odds: number | null;
     fair: number;
@@ -393,7 +397,9 @@ export interface RecView {
   sel: string;
   label: string;
   line: number | null;
+  unit?: LineUnit | null;
   p: number;
+  pStat?: number | null;
   noVigP: number | null;
   odds: number | null;
   fair: number;

@@ -1,5 +1,5 @@
-import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, Pick, PickStatus } from "./types";
-import { CAT_RU, MARKET_NAME, classifyMiss, settle } from "./model";
+import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, LineUnit, Pick, PickStatus } from "./types";
+import { CAT_RU, MARKET_NAME, classifyMiss, isGamesLine, settle } from "./model";
 import { clamp } from "./http";
 import { isStalePendingExpress } from "./expressOrder";
 
@@ -21,6 +21,77 @@ const EXPRESS_MIN_COMBINED_P = 0.65;
 const EXPRESS_MIN_COMBINED_P_TODAY = 0.6;
 const EXPRESS_MAX_SOURCE_GAP = 0.15;
 const EXPRESS_MIN_EDGE = 0.02;
+
+/** Одна нога-кандидат. source нужен только для разовой сборки из recs:
+ * старые рекомендации не хранили pStat, поэтому их недостаток не должен
+ * превращаться в выдуманную статистическую оценку. */
+export interface ExpressEvent {
+  ev: EvFull;
+  pick: Pick;
+  status: PickStatus;
+  source?: "main" | "internal";
+}
+
+type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
+
+function pickKey(pick: Pick): string {
+  return `${pick.market}:${pick.sel}:${pick.line ?? "null"}:${pick.unit ?? "null"}`;
+}
+
+/** В старых recs единицы линии нет. Восстанавливаем её по тем же правилам,
+ * что и при построении модели; для новых записей unit сохраняется явно. */
+function recommendationUnit(ev: EvFull, rec: ExpressRecommendation): LineUnit | null {
+  if (rec.unit != null) return rec.unit;
+  if (rec.line == null) return null;
+  if (isGamesLine(ev.cat, ev.bo, rec.market, rec.line)) return "games";
+  return ev.cat === "tennis" || ev.cat === "volleyball" ? "sets" : null;
+}
+
+function recommendationPick(ev: EvFull, main: Pick, rec: ExpressRecommendation): Pick {
+  return {
+    market: rec.market,
+    sel: rec.sel,
+    label: rec.label,
+    line: rec.line,
+    unit: recommendationUnit(ev, rec),
+    p: rec.p,
+    pStat: rec.pStat ?? null,
+    noVigP: rec.noVigP,
+    odds: rec.odds,
+    openOdds: null,
+    firstOdds: null,
+    book: rec.book,
+    fair: rec.fair,
+    edge: rec.edge,
+    ev: rec.ev,
+    published: rec.safe,
+    lowConf: !rec.safe,
+    uncertain: main.uncertain,
+    score: null,
+    factors: [],
+    why: "",
+    pMarket: rec.noVigP,
+  };
+}
+
+/** Добавляет главный прогноз и каждую внутреннюю рекомендацию события в пул
+ * кандидатов. Одинаковый исход не дублируем, но разные рынки/линии сохраняем.
+ * Обычная генерация экспрессов вызывает этот helper только по явному запросу. */
+export function expandExpressEvents(events: ExpressEvent[]): ExpressEvent[] {
+  const out: ExpressEvent[] = [];
+  for (const item of events) {
+    const seen = new Set<string>();
+    const add = (pick: Pick, source: "main" | "internal") => {
+      const key = pickKey(pick);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ ...item, pick, source });
+    };
+    add(item.pick, item.source ?? "main");
+    for (const rec of item.pick.recs ?? []) add(recommendationPick(item.ev, item.pick, rec), "internal");
+  }
+  return out;
+}
 
 export interface Settled {
   cat: string;
@@ -76,15 +147,20 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
  * Форы исключаем целиком: глубокая фора часто выглядит как 80–90% только из-за
  * небольшого кф, а одна разница в счёте ломает весь пресс.
  */
-export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1): boolean {
-  if (!pick.published || pick.lowConf || pick.uncertain || pick.pStat == null) return false;
+export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1, allowMissingStat = false): boolean {
+  if (!pick.published || pick.lowConf || pick.uncertain) return false;
+  // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
+  // рекомендации pStat не сериализовался; для неё проверяем все доступные
+  // источники, а недостающий pStat не подменяем noVigP.
+  if (pick.pStat == null && !allowMissingStat) return false;
   if (pick.market === "hcp") return false;
   // Только реальная линия bookmaker: модельный fair не даёт проверить, что
   // рынок вообще предлагает эту ставку, и не должен создавать видимость надёжности.
   if (pick.odds == null || pick.odds < EXPRESS_MIN_ODDS || pick.noVigP == null) return false;
-  if (pick.p < minP || pick.p * factor < minP || pick.pStat < EXPRESS_MIN_STAT_P) return false;
+  if (pick.p < minP || pick.p * factor < minP) return false;
+  if (pick.pStat != null && pick.pStat < EXPRESS_MIN_STAT_P) return false;
   if (pick.noVigP < EXPRESS_MIN_MARKET_P) return false;
-  if (Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
+  if (pick.pStat != null && Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
   // published уже проходит через value-отбор, но проверяем поля явно: старые
   // записи без edge/EV не должны попадать в новый консервативный пресс.
   if (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE) return false;
@@ -94,19 +170,21 @@ export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1
 interface Cand {
   leg: ExpressLeg;
   score: number;
+  pick: Pick;
+  source: "main" | "internal";
 }
 
-function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number): Cand[] {
+function candidates(events: ExpressEvent[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number): Cand[] {
   const k = new Map(factors.map((f) => [f.key, f.k]));
   return events
-    .filter(({ ev, pick, status }) => {
+    .filter(({ ev, pick, status, source }) => {
       // Временная защита хоккея также распространяется на ноги новых
       // экспрессов: старая pending-нога ТМ не должна обойти правило модели.
       if (ev.cat === "hockey" && ev.state === "pre" && pick.market === "total" && pick.sel === "under") return false;
       const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
-      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor);
+      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal");
     })
-    .map(({ ev, pick }) => {
+    .map(({ ev, pick, source = "main" }) => {
       // Историческая поправка может только понизить оценку, но не завышать её:
       // иначе рынок с плохой статистикой получал бы дополнительный бонус.
       const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
@@ -135,27 +213,46 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
         // Рейтингуем по согласованной уверенности, а не по коэффициенту:
         // дорогая нога с противоречивой статистикой не должна побеждать.
         score: pick.p * factor + 0.1 * Math.min(pick.pStat ?? 0, pick.noVigP ?? 0) + 0.05 * (pick.edge ?? 0),
+        pick,
+        source,
       };
     })
     .sort((a, b) => b.score - a.score);
 }
 
-/** Ключи кандидатов с теми же строгими фильтрами, для cron-диагностики. */
+/** Кандидаты с теми же строгими фильтрами, для cron-диагностики. В ответе
+ * сохраняем состав ноги, чтобы несколько recs одного события не смешивались. */
 export function expressCandidateSummary(
-  events: { ev: EvFull; pick: Pick; status: PickStatus }[],
+  events: ExpressEvent[],
   now: number,
   horizon: number,
   factors: ExpressStats["factors"],
   minP = EXPRESS_MIN_P,
 ) {
-  return candidates(events, now, horizon, factors, minP).map((c) => ({ key: c.leg.key, p: c.leg.p, score: c.score }));
+  return candidates(events, now, horizon, factors, minP).map((c) => ({
+    key: c.leg.key,
+    cat: c.leg.cat,
+    p: c.leg.p,
+    score: c.score,
+    market: c.leg.market,
+    sel: c.leg.sel,
+    line: c.leg.line,
+    unit: c.leg.unit ?? null,
+    label: c.leg.label,
+    pStat: c.pick.pStat,
+    noVigP: c.pick.noVigP,
+    odds: c.pick.odds,
+    edge: c.pick.edge,
+    ev: c.pick.ev,
+    source: c.source,
+  }));
 }
 
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
  *  minLegP — только явный разовый параметр операции; постоянная планка не меняется. */
-export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P): Express[] {
+export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
