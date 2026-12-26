@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Run one-time 80% express replacement with internal recommendations
+      - name: Run one-time 80% all-markets express replacement with internal recommendations
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APPLY: ${{ inputs.apply }}
@@ -62,7 +62,7 @@ jobs:
           ]
           safe = {
               key: data.get(key)
-              for key in ("ok", "dryRun", "oneTime", "minLegP", "ready", "targetDay", "deleteIds", "eventCount", "predictionCount", "candidateCount", "mainCandidateCount", "internalCandidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
+              for key in ("ok", "dryRun", "oneTime", "minLegP", "includeAllMarkets", "ready", "targetDay", "deleteIds", "eventCount", "predictionCount", "candidateCount", "mainCandidateCount", "internalCandidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
               if key in data
           }
           safe["generated"] = generated
