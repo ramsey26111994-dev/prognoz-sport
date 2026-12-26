@@ -146,8 +146,9 @@ export function expressCandidateSummary(
   now: number,
   horizon: number,
   factors: ExpressStats["factors"],
+  minP = EXPRESS_MIN_P,
 ) {
-  return candidates(events, now, horizon, factors, EXPRESS_MIN_P).map((c) => ({ key: c.leg.key, p: c.leg.p, score: c.score }));
+  return candidates(events, now, horizon, factors, minP).map((c) => ({ key: c.leg.key, p: c.leg.p, score: c.score }));
 }
 
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых

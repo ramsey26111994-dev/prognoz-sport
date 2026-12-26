@@ -60,7 +60,7 @@ import {
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
-import { isCurrentDayExpress, isStalePendingExpress } from "./expressOrder";
+import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isStalePendingExpress } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
 import { canJudge, isNcaa, joinChecks, loadSquads, predictLineup, predictLosses, recentLeaders, type Squad } from "./squad";
@@ -1666,6 +1666,14 @@ async function saveExpress(x: Express, create: boolean) {
   S.express.set(x.id, x);
 }
 
+function expressEvents(now: number) {
+  const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
+  return [...S.preds.values()].flatMap((r) => {
+    const ev = S.events.get(r.eventKey);
+    return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
+  });
+}
+
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
 export async function manageExpresses(debug = false) {
   const now = Date.now();
@@ -1690,11 +1698,7 @@ export async function manageExpresses(debug = false) {
     changed = true;
   }
   const day = mskDay(now);
-  const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
-  const events = [...S.preds.values()].flatMap((r) => {
-    const ev = S.events.get(r.eventKey);
-    return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
-  });
+  const events = expressEvents(now);
   const dayEnd = (day + 1) * DAY - 3 * HOUR;
   const factors = expressFactors();
   const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors);
@@ -1726,6 +1730,67 @@ export async function manageExpresses(debug = false) {
       generated: generated.map((x) => ({ id: x.id, p: x.p, legs: x.legs.map((l) => l.key) })),
     };
   }
+}
+
+// Разовая замена по явному запросу владельца. Другие ID не принимаются:
+// удаление возможно только после успешного dry-run с пятью новыми карточками.
+const EXPRESS_REPLACEMENT_DELETE_IDS = ["20813-1", "20812-6"] as const;
+
+export async function runExpressReplacement(dryRun: boolean) {
+  await boot();
+  await pullChanges();
+  const now = Date.now();
+  const targetDay = mskDay(now) + 1;
+  const deleteIds = [...EXPRESS_REPLACEMENT_DELETE_IDS];
+  const excluded = new Set<string>(deleteIds);
+  const have = activeExpresses(now).filter((x) => !excluded.has(x.id));
+  const dayEnd = (targetDay + 1) * DAY - 3 * HOUR;
+  // Не смешиваем оставшиеся матчи текущего дня с карточками завтрашнего дня.
+  const events = expressEvents(now).filter(({ ev }) => mskDay(ev.ts) === targetDay);
+  const factors = expressFactors();
+  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors).length;
+  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors);
+  const ready = generated.length === 5;
+  const result = {
+    ok: dryRun || ready,
+    dryRun,
+    ready,
+    targetDay,
+    deleteIds,
+    eventCount: events.length,
+    candidateCount,
+    existingTomorrow: have.filter((x) => x.day === targetDay).map((x) => ({ id: x.id, status: x.status })),
+    generated: generated.map((x) => ({
+      id: x.id,
+      day: x.day,
+      p: x.p,
+      odds: x.odds,
+      legs: x.legs.map((l) => ({ key: l.key, ts: l.ts, status: l.status })),
+    })),
+    deleted: [] as string[],
+  };
+  if (dryRun || !ready) return result;
+
+  // Транзакция не даёт оставить удалённые старые карточки без замены или
+  // частично сохранённый набор новых. Конфликт ID также отменяет всю операцию.
+  if (hasDb) {
+    await db.transaction(async (tx) => {
+      for (const x of generated) {
+        const inserted = await tx
+          .insert(expresses)
+          .values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), payload: x, status: x.status, updatedAt: new Date() })
+          .onConflictDoNothing()
+          .returning({ id: expresses.id });
+        if (inserted.length !== 1) throw new Error(`Express ${x.id} already exists`);
+      }
+      const removed = await tx.delete(expresses).where(inArray(expresses.id, deleteIds)).returning({ id: expresses.id });
+      if (removed.length !== deleteIds.length) throw new Error("Both replacement source expresses must exist");
+    });
+  }
+  for (const x of generated) S.express.set(x.id, x);
+  for (const id of deleteIds) S.express.delete(id);
+  touch();
+  return { ...result, deleted: deleteIds };
 }
 
 function recalibratePlatt() {
@@ -2781,10 +2846,10 @@ function group<T>(xs: T[], f: (x: T) => string) {
   return m;
 }
 
-/** Для главной: только экспрессы текущего МСК-дня, сверху самые близкие по времени. */
+/** Для главной: текущий и следующий МСК-день, сверху самые близкие по времени. */
 function expressList(now: number): Express[] {
   const rank = (x: Express) => (x.status !== "pending" ? 2 : x.legs.some((l) => l.ts <= now) ? 1 : 0);
-  return currentExpresses(now).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
+  return activeExpresses(now).filter((x) => isCurrentOrTomorrowDayExpress(x, now)).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
 }
 
 function buildStats(now: number): StatsView {
