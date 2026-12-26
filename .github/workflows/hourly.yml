@@ -30,3 +30,20 @@ jobs:
             000|5*) echo "Сервер недоступен/ошибка — повтор через 20 с"; sleep 20; code=$(attempt | tee /dev/stderr | grep -o '>>> HTTP [0-9]*' | grep -o '[0-9]*' | tail -n 1); echo "HTTP-код после повтора: ${code:-неизвестно}"; [ "$code" = "200" ] && exit 0 || exit 1 ;;
             *) echo "Неожиданный HTTP-код $code"; exit 1 ;;
           esac
+      - name: Report safe cron diagnostics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path('/tmp/cron.out')
+          if not path.exists():
+              raise SystemExit(0)
+          try:
+              data = json.loads(path.read_text())
+              safe = {key: data.get(key) for key in ('ok', 'error', 'expressError', 'expressIds', 'syncedAt') if key in data}
+              message = json.dumps(safe, ensure_ascii=False).replace('\n', ' ')
+              print('::notice title=Cron diagnostics::' + message)
+          except Exception:
+              print('::notice title=Cron diagnostics::response was not JSON')
+          PY
