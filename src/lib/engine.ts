@@ -2181,6 +2181,9 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   let exp = cornersExpectation(home, away);
   let halfExp: ReturnType<typeof halfTimeExpectation> = null;
   let lines: SpecialLine[] = [];
+  // Карточки добавляются позже, после расчёта их модели, поэтому сохраняем
+  // их отдельно из сырого ответа API.
+  let cardBook: SpecialLine[] = [];
   let source: SourceTag | null = null;
   let fixtureId: number | null = null;
   let note = "";
@@ -2201,6 +2204,7 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
     // Угловые оцениваем по угловым, карточки — по карточкам, «обе забьют» — по модели
     const cornersLines = book.lines.filter((l) => /углов/i.test(l.label));
     const cardLines = book.lines.filter((l) => /карточ/i.test(l.label));
+    cardBook = cardLines;
     const bttsLines = book.lines.filter((l) => /обе забьют/i.test(l.label));
     lines = [
       ...gradeCornersLines(cornersLines, exp).map((l) => (l.label.includes("1-го тайма") && halfExp ? gradeCornersLines([l], halfExp)[0] : l)),
@@ -2229,7 +2233,6 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   let chome: SimpleAvg = cardFrom(form?.home, ev.home) ?? statAverages(ev.home, events, statsOf, cardRe, now);
   let caway: SimpleAvg = cardFrom(form?.away, ev.away) ?? statAverages(ev.away, events, statsOf, cardRe, now);
   const cardExp = simpleExpectation(chome, caway);
-  const cardBook = lines.filter((l) => /карточ/i.test(l.label));
   if (cardExp) lines = [...lines, ...gradeCornersLines(cardBook, cardExp)];
   else if (cardBook.length) lines = [...lines, ...cardBook];
 
