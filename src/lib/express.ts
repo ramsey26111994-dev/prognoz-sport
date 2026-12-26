@@ -158,20 +158,43 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
   // Горизонт расширяем, а минимальную уверенность — нет.
   for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
     const pool = candidates(events, now, horizon, factors, EXPRESS_MIN_P).filter((c) => !used.has(c.leg.key));
+    const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
     while (need > 0) {
-      const legs: ExpressLeg[] = [];
+      const greedy: ExpressLeg[] = [];
       for (const cap of [1, 2, 3])
         for (const c of pool) {
-          if (legs.length >= LEGS) break;
-          if (used.has(c.leg.key) || legs.some((l) => l.key === c.leg.key)) continue;
-          if (legs.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
-          legs.push(c.leg);
+          if (greedy.length >= LEGS) break;
+          if (used.has(c.leg.key) || greedy.some((l) => l.key === c.leg.key)) continue;
+          if (greedy.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
+          greedy.push(c.leg);
         }
-      if (legs.length < LEGS) break;
-      const combinedP = legs.reduce((s, l) => s * l.p, 1);
+      let legs: ExpressLeg[] | null = null;
+      let combinedP = greedy.reduce((s, l) => s * l.p, 1);
       // Даже три формально высоких шанса не должны давать слабый общий пресс.
       // Не подменяем ноги более дорогими коэффициентами: это повышало риск.
-      if (combinedP < EXPRESS_MIN_COMBINED_P) break;
+      if (greedy.length === LEGS && combinedP >= EXPRESS_MIN_COMBINED_P) {
+        legs = greedy;
+      } else {
+        // Неудачный жадный набор не должен скрывать другую допустимую комбинацию.
+        // Каждый cap пробуем независимо, а при cap=3 ищем самую вероятную тройку по p.
+        for (const cap of [1, 2, 3]) {
+          const attempt: ExpressLeg[] = [];
+          const attemptPool = cap === 3 ? qualityPool : pool;
+          for (const c of attemptPool) {
+            if (attempt.length >= LEGS) break;
+            if (used.has(c.leg.key) || attempt.some((l) => l.key === c.leg.key)) continue;
+            if (attempt.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
+            attempt.push(c.leg);
+          }
+          if (attempt.length < LEGS) continue;
+          const probability = attempt.reduce((s, l) => s * l.p, 1);
+          if (probability < EXPRESS_MIN_COMBINED_P) continue;
+          legs = attempt;
+          combinedP = probability;
+          break;
+        }
+      }
+      if (!legs) break;
       legs.forEach((l) => used.add(l.key));
       legs.sort((a, b) => a.ts - b.ts);
       const n = Math.max(0, ...[...today, ...out].map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
