@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
+import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesForDisplay, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -114,15 +114,18 @@ export function ExpressBlock() {
     return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
   }, []);
   // Показываем текущий и завтрашний МСК-день; старый pending не должен скрыть новые карточки.
-  const list = (snap.express ?? []).filter((x) => isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now));
-  const going = sortExpressesByLostLeg(list.filter((x) => x.status === "pending"));
-  const done = sortExpressesByLostLeg(list.filter((x) => x.status !== "pending"));
+  const list = sortExpressesForDisplay(
+    (snap.express ?? []).filter((x) => isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now)),
+    snap.now,
+  );
+  const going = list.filter((x) => x.status === "pending");
+  const done = list.filter((x) => x.status !== "pending");
   const won = done.filter((x) => x.status === "won").length;
   return (
     <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
       <button onClick={flip} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
         <IconZap size={16} className="shrink-0 text-gold" />
-        <span className="text-[13px] font-semibold">Экспрессы дня и завтра</span>
+        <span className="text-[13px] font-semibold">Экспрессы дня</span>
         <span className="truncate text-[11px] text-mut2">по 3 события</span>
         <span className="tnum ml-auto shrink-0 text-[12px] text-mut">
           {going.length}
@@ -149,7 +152,7 @@ export function ExpressBlock() {
             </>
           )}
           <p className="mt-3 text-[11px] leading-relaxed text-mut2">
-            Состав и коэффициенты фиксируются при создании. Обычная генерация использует реальные линии без фор и строгие проверки шанса; разовая замена следует отдельно заданным правилам. Если подходящих трёх матчей нет, новый экспресс не публикуем.
+            Состав и коэффициенты фиксируются при создании. Если подходящих трёх матчей нет, новый экспресс не публикуем.
           </p>
         </div>
       )}

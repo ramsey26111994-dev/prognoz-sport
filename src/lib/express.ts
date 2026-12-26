@@ -32,10 +32,16 @@ export interface ExpressEvent {
   source?: "main" | "internal";
 }
 
-/** Явно запрошенные исключения для разовой replacements-сборки. */
+/** Явно запрошенные исключения для разовой или ежедневной сборки экспрессов. */
 export interface ExpressSelectionOptions {
   includeAllMarkets?: boolean;
   minOdds?: number;
+}
+
+/** Параметры сборки, которые не влияют на eligibility отдельных ног. */
+export interface ExpressBuildOptions extends ExpressSelectionOptions {
+  /** Сколько всего карточек должно быть на целевом дне, включая уже существующие. */
+  targetTotal?: number;
 }
 
 type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
@@ -263,9 +269,9 @@ export function expressCandidateSummary(
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
- *  minLegP и options — только явные разовые параметры операции;
- *  постоянная планка, minOdds=1.25 и обычные market-фильтры не меняются. */
-export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressSelectionOptions = {}): Express[] {
+ *  minLegP и options — явные параметры операции; по умолчанию сохраняются
+ *  строгая планка, minOdds=1.25 и обычные market-фильтры. */
+export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
@@ -273,7 +279,13 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   const active = have.filter((x) => !isStalePendingExpress(x, now));
   const open = active.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
   const today = active.filter((e) => e.day === day);
-  let need = Math.min(OPEN_MIN - open.length, PER_DAY - today.length);
+  // Для обычной генерации сохраняем прежнюю цель по открытым карточкам.
+  // Ежедневная вечерняя сборка явно задаёт общее количество на день, включая уже
+  // существующие карточки, чтобы не создавать лишние дубли после повторного запуска.
+  const targetTotal = options.targetTotal;
+  let need = targetTotal == null
+    ? Math.min(OPEN_MIN - open.length, PER_DAY - today.length)
+    : Math.min(targetTotal - today.length, PER_DAY - today.length);
   if (need <= 0) return [];
   // Заняты только ещё не рассчитанные ноги активных экспрессов. Уже сыгравшая
   // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
