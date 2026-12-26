@@ -5,6 +5,11 @@
 //
 //   node scripts/check-stale.mjs
 const BASE = process.env.SITE_URL ?? "https://prognoz-sport.vercel.app";
+// Temporary read-only audit mode used by the existing manual workflow.
+if (process.env.FIND === "__express_audit__") {
+  await import("./audit-express.mjs");
+  process.exit(0);
+}
 const MIN = 60_000;
 const HOUR = 3_600_000;
 
