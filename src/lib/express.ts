@@ -32,6 +32,12 @@ export interface ExpressEvent {
   source?: "main" | "internal";
 }
 
+/** Явно запрошенные исключения для разовой replacements-сборки. */
+export interface ExpressSelectionOptions {
+  includeAllMarkets?: boolean;
+  minOdds?: number;
+}
+
 type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
 
 function pickKey(pick: Pick): string {
@@ -146,9 +152,11 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
  * статистика, калиброванная модель и линия bookmaker не противоречат друг другу.
  * По умолчанию форы исключаем: глубокая фора часто выглядит как 80–90% только
  * из-за небольшого кф, а одна разница в счёте ломает весь пресс. includeAllMarkets
- * нужен только явно запрошенной разовой сборке replacements.
+ * и minOdds в options нужны только явно запрошенной разовой сборке replacements.
  */
-export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1, allowMissingStat = false, includeAllMarkets = false): boolean {
+export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1, allowMissingStat = false, options: ExpressSelectionOptions = {}): boolean {
+  const includeAllMarkets = options.includeAllMarkets ?? false;
+  const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
   if (!pick.published || pick.lowConf || pick.uncertain) return false;
   // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
   // рекомендации pStat не сериализовался; для неё проверяем все доступные
@@ -157,7 +165,7 @@ export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1
   if (pick.market === "hcp" && !includeAllMarkets) return false;
   // Только реальная линия bookmaker: модельный fair не даёт проверить, что
   // рынок вообще предлагает эту ставку, и не должен создавать видимость надёжности.
-  if (pick.odds == null || pick.odds < EXPRESS_MIN_ODDS || pick.noVigP == null) return false;
+  if (pick.odds == null || pick.odds < minOdds || pick.noVigP == null) return false;
   if (pick.p < minP || pick.p * factor < minP) return false;
   if (pick.pStat != null && pick.pStat < EXPRESS_MIN_STAT_P) return false;
   if (pick.noVigP < EXPRESS_MIN_MARKET_P) return false;
@@ -175,8 +183,9 @@ interface Cand {
   source: "main" | "internal";
 }
 
-function candidates(events: ExpressEvent[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number, includeAllMarkets = false): Cand[] {
+function candidates(events: ExpressEvent[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number, options: ExpressSelectionOptions = {}): Cand[] {
   const k = new Map(factors.map((f) => [f.key, f.k]));
+  const includeAllMarkets = options.includeAllMarkets ?? false;
   return events
     .filter(({ ev, pick, status, source }) => {
       // В обычной генерации временная защита хоккея распространяется на ноги
@@ -184,7 +193,7 @@ function candidates(events: ExpressEvent[], now: number, horizon: number, factor
       // Разовая all-markets сборка явно отменяет только это market-ограничение.
       if (!includeAllMarkets && ev.cat === "hockey" && ev.state === "pre" && pick.market === "total" && pick.sel === "under") return false;
       const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
-      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", includeAllMarkets);
+      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", options);
     })
     .map(({ ev, pick, source = "main" }) => {
       // Историческая поправка может только понизить оценку, но не завышать её:
@@ -230,9 +239,9 @@ export function expressCandidateSummary(
   horizon: number,
   factors: ExpressStats["factors"],
   minP = EXPRESS_MIN_P,
-  includeAllMarkets = false,
+  options: ExpressSelectionOptions = {},
 ) {
-  return candidates(events, now, horizon, factors, minP, includeAllMarkets).map((c) => ({
+  return candidates(events, now, horizon, factors, minP, options).map((c) => ({
     key: c.leg.key,
     cat: c.leg.cat,
     p: c.leg.p,
@@ -254,9 +263,9 @@ export function expressCandidateSummary(
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
- *  minLegP и includeAllMarkets — только явные разовые параметры операции;
- *  постоянная планка и обычные market-фильтры не меняются. */
-export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, includeAllMarkets = false): Express[] {
+ *  minLegP и options — только явные разовые параметры операции;
+ *  постоянная планка, minOdds=1.25 и обычные market-фильтры не меняются. */
+export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressSelectionOptions = {}): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
@@ -274,7 +283,7 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
   for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
-    const pool = candidates(events, now, horizon, factors, minLegP, includeAllMarkets).filter((c) => !used.has(c.leg.key));
+    const pool = candidates(events, now, horizon, factors, minLegP, options).filter((c) => !used.has(c.leg.key));
     const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
     while (need > 0) {
       const greedy: ExpressLeg[] = [];

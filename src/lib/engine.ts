@@ -1746,9 +1746,10 @@ export async function manageExpresses(debug = false) {
 
 // Разовая замена по явному запросу владельца. Другие ID не принимаются:
 // удаление возможно только после успешного dry-run с пятью новыми карточками.
-// Для этой операции разрешены все рынки, но safe/p≥minLegP и остальные общие
-// проверки сохраняются; обычная генерация по-прежнему использует строгие фильтры.
+// Для этой операции разрешены все рынки и реальный кф от 1.20, но safe/p≥minLegP
+// и остальные общие проверки сохраняются; обычная генерация использует 1.25 и строгие фильтры.
 const EXPRESS_REPLACEMENT_DELETE_IDS = ["20813-1", "20812-6"] as const;
+const EXPRESS_REPLACEMENT_OPTIONS = { includeAllMarkets: true, minOdds: 1.2 };
 
 export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   await boot();
@@ -1762,8 +1763,8 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   // Не смешиваем оставшиеся матчи текущего дня с карточками завтрашнего дня.
   const events = expressEvents(now, true).filter(({ ev }) => mskDay(ev.ts) === targetDay);
   const factors = expressFactors();
-  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors, minLegP, true).length;
-  const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, [], minLegP, true);
+  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors, minLegP, EXPRESS_REPLACEMENT_OPTIONS).length;
+  const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, [], minLegP, EXPRESS_REPLACEMENT_OPTIONS);
   const factorByKey = new Map(factors.map((f) => [f.key, f.k]));
   const unadjustedCandidateDetails = unadjustedCandidates.map((candidate) => {
     const factor = Math.min(1, factorByKey.get(`${candidate.cat}:${candidate.market}`) ?? 1);
@@ -1773,7 +1774,7 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
       adjustedP: candidate.p * factor,
     };
   });
-  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP, true);
+  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP, EXPRESS_REPLACEMENT_OPTIONS);
   const ready = generated.length === 5;
   const eventCount = new Set(events.map(({ ev }) => ev.key)).size;
   const mainCandidateCount = unadjustedCandidates.filter((candidate) => candidate.source === "main").length;
@@ -1783,7 +1784,8 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
     dryRun,
     oneTime: true,
     minLegP,
-    includeAllMarkets: true,
+    includeAllMarkets: EXPRESS_REPLACEMENT_OPTIONS.includeAllMarkets,
+    minOdds: EXPRESS_REPLACEMENT_OPTIONS.minOdds,
     ready,
     targetDay,
     deleteIds,

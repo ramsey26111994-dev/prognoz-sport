@@ -62,7 +62,7 @@ jobs:
           ]
           safe = {
               key: data.get(key)
-              for key in ("ok", "dryRun", "oneTime", "minLegP", "includeAllMarkets", "ready", "targetDay", "deleteIds", "eventCount", "predictionCount", "candidateCount", "mainCandidateCount", "internalCandidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
+              for key in ("ok", "dryRun", "oneTime", "minLegP", "includeAllMarkets", "minOdds", "ready", "targetDay", "deleteIds", "eventCount", "predictionCount", "candidateCount", "mainCandidateCount", "internalCandidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
               if key in data
           }
           safe["generated"] = generated
