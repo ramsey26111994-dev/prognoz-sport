@@ -60,7 +60,7 @@ import {
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
-import { isStalePendingExpress } from "./expressOrder";
+import { isCurrentDayExpress, isStalePendingExpress } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
 import { canJudge, isNcaa, joinChecks, loadSquads, predictLineup, predictLosses, recentLeaders, type Squad } from "./squad";
@@ -627,6 +627,11 @@ function visibleExpresses(): Express[] {
 /** Открытые карточки и счётчики не включают pending предыдущего МСК-дня. */
 function activeExpresses(now = Date.now()): Express[] {
   return visibleExpresses().filter((x) => !isStalePendingExpress(x, now));
+}
+
+/** Публичный список и счётчики показывают только экспрессы текущего МСК-дня. */
+function currentExpresses(now: number): Express[] {
+  return activeExpresses(now).filter((x) => isCurrentDayExpress(x, now));
 }
 
 async function dropPendingPrediction(ev: EvFull): Promise<void> {
@@ -2750,12 +2755,10 @@ function group<T>(xs: T[], f: (x: T) => string) {
   return m;
 }
 
-/** Для главной: открытые экспрессы и закончившиеся за последние сутки, сверху самые близкие по времени. */
+/** Для главной: только экспрессы текущего МСК-дня, сверху самые близкие по времени. */
 function expressList(now: number): Express[] {
   const rank = (x: Express) => (x.status !== "pending" ? 2 : x.legs.some((l) => l.ts <= now) ? 1 : 0);
-  return activeExpresses(now)
-    .filter((x) => x.status === "pending" || now - (x.settledAt ?? x.createdAt) < DAY)
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
+  return currentExpresses(now).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.settledAt ?? 0) - (a.settledAt ?? 0) : a.legs[0].ts - b.legs[0].ts));
 }
 
 function buildStats(now: number): StatsView {
@@ -3023,7 +3026,7 @@ function buildStats(now: number): StatsView {
       yesterday: dayResult(mskDay(now) - 1),
     },
     value: { n: valueRows.filter(done).length, won: wins(valueRows), pending: valueRows.filter((r) => r.status === "pending").length },
-    express: expressStats(activeExpresses(now), expressFactors()),
+    express: expressStats(currentExpresses(now), expressFactors()),
     metrics: { brier, logLoss, avgClv, clvToday, avgEdge, avgEv },
     calibration,
     oddsBuckets,
