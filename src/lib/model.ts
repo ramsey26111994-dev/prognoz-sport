@@ -17,13 +17,15 @@ import type {
   RestSide,
 } from "./types";
 import { clamp } from "./http";
+import { isJapaneseBLeague } from "./leagueRules";
+import { gameResult, normalizeGameResults } from "./game";
 
 /** Единственный источник базовых параметров модели: страница «Статистика» читает их напрямую. */
 export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 15,
+  rulesRev: 16,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -289,7 +291,7 @@ function rates(games: Game[], mean: number) {
 }
 
 const winRate = (g: Game[], prior = 2) =>
-  (g.filter((x) => x.r === "W").length + 0.5 * g.filter((x) => x.r === "D").length + prior * 0.5) / (g.length + prior);
+  (g.filter((x) => gameResult(x) === "W").length + 0.5 * g.filter((x) => gameResult(x) === "D").length + prior * 0.5) / (g.length + prior);
 
 type TennisSide = "h" | "a";
 type TennisRankGuard = {
@@ -303,7 +305,7 @@ type TennisRankGuard = {
 const currentWinStreak = (games: Game[]): number => {
   let streak = 0;
   for (const game of [...games].sort((a, b) => b.ts - a.ts)) {
-    if (game.r !== "W") break;
+    if (gameResult(game) !== "W") break;
     streak++;
   }
   return streak;
@@ -326,8 +328,9 @@ const h2hRecent = (g: Game[]) => {
   g.slice(0, 5).forEach((x, i) => {
     const k = 0.85 ** i;
     w += k;
-    if (x.r === "W") wins += k;
-    else if (x.r === "D") wins += 0.5 * k;
+    const result = gameResult(x);
+    if (result === "W") wins += k;
+    else if (result === "D") wins += 0.5 * k;
   });
   return (wins + 1) / (w + 2); // априор — 2 условные встречи на 50/50
 };
@@ -366,8 +369,8 @@ export interface StatModel {
 }
 
 export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: string | null, learned?: LearnedWeights, evTs?: number): StatModel | null {
-  const homeG = e?.home ?? [];
-  const awayG = e?.away ?? [];
+  const homeG = normalizeGameResults(e?.home);
+  const awayG = normalizeGameResults(e?.away);
   const n = Math.min(homeG.length, awayG.length);
   if (cat === "esports" ? homeG.length + awayG.length < 1 && !e?.rating : n < 1 && !e?.tennisRanks && !e?.rating) return null;
 
@@ -389,7 +392,7 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
     // Это напрямую меняет вероятности ТМ/ТБ (m.total), а не только текст
     // объяснения. Вес умеренный: старые очные встречи не должны полностью
     // отменять текущую форму и котировку.
-    const h2hT = e?.h2h ?? [];
+    const h2hT = normalizeGameResults(e?.h2h);
     const h2hTotal = h2hAverageTotal(h2hT);
     const wH2h = h2hTotal == null ? 0 : clamp(h2hT.length / 36, 0.08, 0.3);
     const formTotal = formLh + formLa;
@@ -605,7 +608,7 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
 const sgn = (l: number) => (l > 0 ? `+${l}` : `${l}`);
 const f1 = (x: number) => x.toFixed(1).replace(".", ",");
 const f2 = (x: number) => x.toFixed(2);
-const wl = (g: Game[]) => `${g.filter((x) => x.r === "W").length}–${g.filter((x) => x.r === "L").length}`;
+const wl = (g: Game[]) => `${g.filter((x) => gameResult(x) === "W").length}–${g.filter((x) => gameResult(x) === "L").length}`;
 
 function expectedScore(
   cat: Cat,
@@ -676,8 +679,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const o = e.odds;
   if (!m && !o) return null;
 
-  const homeG = e.home ?? [];
-  const awayG = e.away ?? [];
+  const homeG = normalizeGameResults(e.home);
+  const awayG = normalizeGameResults(e.away);
+  const h2hGames = normalizeGameResults(e.h2h);
   // Защита рейтинга относится только к ещё не начавшимся прогнозам. Ретро-
   // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
   // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
@@ -695,7 +699,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (underdogStreak >= 4) return null;
     return { favorite: homeIsFavorite ? "h" : "a", underdog, rankGap, underdogStreak };
   })();
-  const h2h = (e.h2h ?? []).slice(0, 20);
+  const h2h = h2hGames.slice(0, 20);
   // Теннис: статистика (форма + рейтинги) не должна быть декорацией — минимум
   // 12% веса, иначе прогноз повторяет только котировку (рейтинг 413 против 1079
   // давал 64%, а модель печатала 74% из рынка).
@@ -874,6 +878,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // рынки как уверенный главный прогноз. Правило действует только до старта;
   // завершённые матчи и их исторические расчеты не перезаписываются.
   const futureHockey = ev.cat === "hockey" && ev.state === "pre" && ev.ts > Date.now();
+  const futureBLeague = isJapaneseBLeague(ev) && ev.state === "pre";
   const hockeyFavorite: "h" | "a" | null = futureHockey ? favBlend : null;
   const hockeySide = (c: Pick): "h" | "a" | null => {
     if (c.market === "ml" || c.market === "hcp") return c.sel === "1" ? "h" : c.sel === "2" ? "a" : null;
@@ -1006,6 +1011,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Временный хоккейный режим: ТМ не попадают ни в главный прогноз, ни в
   // fallback/lowConf, ни в рекомендации. Это не меняет ретро-расчёты.
   if (futureHockey) cands = cands.filter((c) => c.market !== "total" || c.sel !== "under");
+  // Японская B.League пока даёт слишком много промахов на П1/П2 и тоталах.
+  // Для ещё не начавшихся матчей форы получают приоритет, но не являются
+  // обязательным рынком: если подходящей форы нет, можно выбрать другой рынок.
+  // Завершённые ретро-расчёты и уже зафиксированный банк этим не меняются.
   // Фильтруем кандидатов до всех способов выбора: главный прогноз, fallback,
   // lowConf и блок recs не могут обойти рейтинговое ограничение. Нейтральные
   // тоталы остаются доступными, поскольку они не являются прогнозом на аутсайдера.
@@ -1101,9 +1110,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (futureHockey && hockeyFavorite) return list.filter((c) => hockeySide(c) === hockeyFavorite);
     return list;
   };
-  const pool = favoriteFirst(
-    mainCands.filter(
-      (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+  const bLeagueHandicapsFirst = (list: Pick[]): Pick[] => {
+    if (!futureBLeague) return list;
+    const handicaps = list.filter((c) => c.market === "hcp");
+    return handicaps.length ? handicaps : list;
+  };
+  const pool = bLeagueHandicapsFirst(
+    favoriteFirst(
+      mainCands.filter(
+        (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+      ),
     ),
   );
   // Fallback для слабых данных (товарищеские матчи, ITF/M15, юниоры): независимого
@@ -1111,10 +1127,12 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // не на одной котировке. Показываем самый вероятный исход как display-only
   // (published=false: вне банка, статистики и экспрессов) с пометкой
   // «низкая уверенность». События без m (только котировка) сюда не попадают.
-  const fallback = favoriteFirst(
-    !hasData && m
-      ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
-      : [],
+  const fallback = bLeagueHandicapsFirst(
+    favoriteFirst(
+      !hasData && m
+        ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
+        : [],
+    ),
   );
   // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
   // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
@@ -1138,7 +1156,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       }
       return b.p - a.p;
     });
-  for (const c of sortedForRecs) {
+  for (const c of bLeagueHandicapsFirst(sortedForRecs)) {
     const mKey = `${c.market}:${c.sel}`;
     if (usedKeys.has(mKey)) continue;
     if ([...usedKeys].filter((k) => k.startsWith(`${c.market}:`)).length >= 2) continue;
@@ -1279,6 +1297,14 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       impact: "ТМ исключены из главного прогноза, fallback и recs до стабилизации аналитики",
     });
   }
+  if (futureBLeague) {
+    best.factors.push("B.League · временный приоритет фор");
+    details.push({
+      name: "B.League: осторожный отбор",
+      value: best.market === "hcp" ? "Выбрано фору из доступных линий" : "Подходящей форы нет — выбран другой рынок",
+      impact: "Форы имеют приоритет, но не запрещают остальные рынки",
+    });
+  }
 
   best.factorDetails = details;
 
@@ -1388,7 +1414,15 @@ export function settle(ev: EvFull, p: Pick | { market: Market; sel: string; line
   if (p.market === "dc") return yes(p.sel === "1X" ? h >= a : a >= h);
   if (p.market === "btts") return yes(p.sel === "yes" ? h >= 1 && a >= 1 : h === 0 || a === 0);
   if (p.market === "total") return yes(p.sel === "over" ? h + a > p.line! : h + a < p.line!);
-  return yes(p.sel === "1" ? h + p.line! > a : a + p.line! > h);
+  if (p.market === "hcp" && p.line != null) {
+    const margin = p.sel === "1" ? h + p.line - a : a + p.line - h;
+    // В баскетболе целая азиатская фора при точном попадании — возврат,
+    // а не проигрыш обеих сторон. Для остальных видов сохраняем прежнюю
+    // логику settlement, чтобы не менять историю других лиг.
+    if (ev.cat === "basketball" && margin === 0 && Number.isInteger(p.line)) return "void";
+    return yes(margin > 0);
+  }
+  return "void";
 }
 
 export interface Change {

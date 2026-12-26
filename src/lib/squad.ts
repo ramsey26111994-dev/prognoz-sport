@@ -2,6 +2,8 @@ import type { Cat, EvFull, Game, Injury, Leader, Lineup, Player, SourceCheck } f
 import { fetchGameSheet, photoUrl, type GameSheet, type PlayerLine, type SheetSide } from "./flashscore";
 import { countryFlagUrl, getJson } from "./http";
 import { persisted, statusOf, warm } from "./cache";
+import { uniqueLeaders } from "./leaders";
+import { espnHeadshot } from "./leagues";
 
 /**
  * Составы, лидеры и потери по протоколам последних сыгранных матчей.
@@ -82,7 +84,7 @@ async function ncaaSheet(path: string, g: Game): Promise<SheetSide | null> {
         const base = {
           id: x.athlete.id,
           n: x.athlete.displayName,
-          ph: x.athlete.headshot?.href,
+          ph: espnHeadshot(x.athlete) ?? undefined,
           num: x.athlete.jersey,
           role: x.athlete.position?.abbreviation,
           ...(x.starter ? { s: 1 as const } : {}),
@@ -382,5 +384,5 @@ export function recentLeaders(sq: Squad, cat: Cat): { list: Leader[]; games: num
       list.push(make(p, rt || p.started, rt ? `${f1(rt)}` : `${p.started} в старте`, [role(p), rt ? "средняя оценка" : `игр ${p.played} из ${games.length}`]));
     }
   }
-  return { list, games: games.length };
+  return { list: uniqueLeaders(list), games: games.length };
 }

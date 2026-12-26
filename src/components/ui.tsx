@@ -243,7 +243,10 @@ export function Flag({ src, title }: { src: string | null; title?: string | null
 }
 
 export function Photo({ src, name, number, size = 34 }: { src: string | null; name: string; number?: string | null; size?: number }) {
-  const [bad, setBad] = useState(false);
+  // Запоминаем неудачный URL, а не «bad forever»: после дозагрузки фото
+  // того же игрока новый src должен снова попытаться отобразиться.
+  const [badSrc, setBadSrc] = useState<string | null>(null);
+  const bad = src != null && badSrc === src;
   const parts = name.trim().split(/\s+/);
   const mono = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
   return (
@@ -253,7 +256,7 @@ export function Photo({ src, name, number, size = 34 }: { src: string | null; na
     >
       {src && !bad ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-cover object-top" />
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBadSrc(src)} className="h-full w-full object-cover object-top" />
       ) : (
         number ? `№${number}` : mono
       )}

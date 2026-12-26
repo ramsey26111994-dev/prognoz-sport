@@ -195,7 +195,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   // В «Прошедших» сортируем СТРОГО сверху вниз от только что завершившихся новых к более старым!
   const list = useMemo(() => {
     // Чип «Задержка матча»: только просроченные события, независимо от дня
-    if (cat === "delayed") {
+    if (cat === "delayed" && day === "live") {
       return snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed");
     }
     const filtered = bucket.filter((e) => cat === "all" || (sport ? e.cat : e.game) === cat);
@@ -217,7 +217,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча».
   // На вкладке «В лайве» каждая такая строка получит LIVE-индикатор.
   const delayedGroups = useMemo(() => {
-    if (day !== "live" && day !== "today") return [];
+    if (day !== "live") return [];
     if (cat === "delayed") return []; // список уже показывает только задержанные
     const m = new Map<string, Ev[]>();
     for (const e of snap.events) {
@@ -267,6 +267,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
             key={d}
             onClick={() => {
               setDay(d);
+              setCat((current) => (current === "delayed" ? "all" : current));
               setLimit(40);
             }}
             aria-pressed={day === d}
@@ -361,7 +362,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </span>
       </div>
 
-      {(day === "live" || day === "today") && delayedGroups.length > 0 && (
+      {day === "live" && delayedGroups.length > 0 && (
         <div className="mb-4">
           <div className="mb-2 flex items-center gap-2">
             <span className="text-[15px] font-bold">Задержка матча</span>

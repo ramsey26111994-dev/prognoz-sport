@@ -5,7 +5,7 @@ import { clamp } from "./http";
 /** Экспрессы дня: три события в каждом. Состав фиксируется при создании и дальше не меняется. */
 const HOUR = 3_600_000;
 export const LEGS = 3;
-const OPEN_MIN = 3;
+const OPEN_MIN = 5;
 const PER_DAY = 12;
 
 // Экспресс — не просто три главных прогноза матча. Здесь нужен более
@@ -137,11 +137,11 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
     .sort((a, b) => b.score - a.score);
 }
 
-/** Собирает экспрессы только из строго отобранных ног. Цель — три открытых
- *  комбинации, но при нехватке качественных матчей публикуем меньше или ничего:
+/** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
+ *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем. */
 export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
-  const open = have.filter((e) => e.status === "pending" && e.legs.every((l) => l.ts > now));
+  const open = have.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
   const today = have.filter((e) => e.day === day);
   let need = Math.min(OPEN_MIN - open.length, PER_DAY - today.length);
   if (need <= 0) return [];

@@ -57,7 +57,7 @@ function Day({ name, d }: { name: string; d: DayResult }) {
 }
 
 export function StatsPage() {
-  const { snap } = useData();
+  const { snap, refresh } = useData();
   const s = snap.stats;
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
@@ -67,6 +67,11 @@ export function StatsPage() {
   const [showAllLeagues, setShowAllLeagues] = useState(false);
   const [showAllAdj, setShowAllAdj] = useState(false);
   const [visitors, setVisitors] = useState<{ days: { date: string; unique: number; views: number }[]; today: { unique: number; views: number } } | null>(null);
+  // При переходе в статистику не ждём следующего общего опроса: дневные
+  // счётчики должны сразу получить актуальный снимок после расчёта матча.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
   useEffect(() => {
     fetch("/api/visitors").then((r) => (r.ok ? r.json() : null)).then((j) => j && setVisitors(j)).catch(() => {});
   }, []);
@@ -134,11 +139,12 @@ export function StatsPage() {
           </span>
         </div>
 
-        <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
+        <div aria-live="polite" className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-panel2 p-2.5 sm:grid-cols-5">
           <Num k="Прогнозов" v={todayTotal} />
           <Num k="Точность" v={todaySettled ? pct(today.won / todaySettled) : "—"} c="text-lime" />
           <Num k="Зашло" v={today.won} c="text-ok" />
           <Num k="Промахов" v={today.lost} c="text-bad" />
+          <Num k="Ждут расчёта" v={today.pending} />
         </div>
 
         {!n && retro.n > 0 && <p className="mt-1.5 text-[11px] text-gold">Прогнозы до старта ещё не сыграли: показана проверка на уже завершённых матчах, рассчитанных задним числом.</p>}

@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { after } from "next/server";
 import { SERVERLESS, backgroundPass, getSnapshot, refreshLive } from "@/lib/engine";
 import { SNAPSHOT_CACHE_CONTROL, etagFor, ifNoneMatchMatches } from "@/lib/etag";
@@ -8,30 +7,32 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 let lastForce = 0;
 
-// Снапшот кэшируется на 60 с: база и внешние источники не опрашиваются на каждый запрос.
-const cachedSnapshot = unstable_cache(() => getSnapshot(), ["prognoz-snapshot"], {
-  revalidate: 60,
-  tags: ["prognoz-snapshot"],
-});
-
-function respond(body: string, etag: string, req: Request) {
-  if (ifNoneMatchMatches(req.headers.get("if-none-match"), etag)) {
-    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": SNAPSHOT_CACHE_CONTROL } });
+function respond(body: string, etag: string, req: Request, fresh = false) {
+  const cacheControl = fresh ? "no-store" : SNAPSHOT_CACHE_CONTROL;
+  // fresh — это явный запрос пользователя на пересчёт, а не условный опрос.
+  if (!fresh && ifNoneMatchMatches(req.headers.get("if-none-match"), etag)) {
+    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
   }
   return new Response(body, {
-    headers: { "Content-Type": "application/json", ETag: etag, "Cache-Control": SNAPSHOT_CACHE_CONTROL },
+    headers: { "Content-Type": "application/json", ETag: etag, "Cache-Control": cacheControl },
   });
 }
 
 export async function GET(req: Request) {
   if (SERVERLESS) after(() => backgroundPass());
   const fresh = new URL(req.url).searchParams.has("fresh");
-  if (fresh && Date.now() - lastForce > 20_000) {
-    lastForce = Date.now();
-    await Promise.race([refreshLive().catch(() => {}), new Promise((r) => setTimeout(r, 12_000))]);
-    const body = JSON.stringify(await getSnapshot());
-    return respond(body, etagFor(body), req);
+  if (fresh) {
+    if (Date.now() - lastForce > 20_000) {
+      lastForce = Date.now();
+      await Promise.race([refreshLive().catch(() => {}), new Promise((r) => setTimeout(r, 12_000))]);
+    }
+    // Даже при троттлинге внешних запросов снапшот пересобираем: иначе кнопка
+    // «Обновить» могла бы вернуть старый кэш и старые дневные счётчики.
+    const body = JSON.stringify(await getSnapshot(false, true));
+    return respond(body, etagFor(body), req, true);
   }
-  const body = JSON.stringify(await cachedSnapshot());
+  // Внутренний кэш getSnapshot ограничивает частоту пересборки снимка;
+  // внешний HTTP/CDN-кэш не должен скрывать новые результаты расчёта.
+  const body = JSON.stringify(await getSnapshot());
   return respond(body, etagFor(body), req);
 }

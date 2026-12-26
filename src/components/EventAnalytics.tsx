@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
+import { gameResult } from "@/lib/game";
 import { useData } from "./data";
 import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
@@ -19,9 +20,18 @@ const fmtDateShort = (ts: number) =>
 
 const Dots = ({ g }: { g: Game[] }) => (
   <span className="flex gap-1" aria-label="Форма: последние пять матчей">
-    {g.slice(0, 5).reverse().map((x) => (
-      <span key={x.id} title={`${x.opp} ${x.gf}:${x.ga}`} className={`h-2 w-2 rounded-full ${x.r === "W" ? "bg-ok" : x.r === "L" ? "bg-bad" : "bg-mut2"}`} />
-    ))}
+    {g.slice(0, 5).reverse().map((x) => {
+      const result = gameResult(x);
+      const label = result === "W" ? "победа" : result === "L" ? "поражение" : "ничья";
+      return (
+        <span
+          key={x.id}
+          title={`${x.opp} ${x.gf}:${x.ga} · ${label}`}
+          aria-label={label}
+          className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-mut2"}`}
+        />
+      );
+    })}
   </span>
 );
 
@@ -354,7 +364,7 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
       <div className="space-y-1">
         {games.slice(0, 5).map((g) => (
           <div key={g.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2 py-1.5 text-[12px]">
-            <FormPill r={g.r} />
+            <FormPill r={gameResult(g)} />
             <span className="min-w-0 flex-1 truncate text-mut">
               {isTennis ? (g.surface ? `${g.surface} · ` : "") : g.home ? "дома · " : "в гостях · "}
               <span className="font-medium text-fg/90">{g.opp}</span>
@@ -432,13 +442,17 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           [`${unit} за матч`, avg(gh, (x) => x.gf), avg(ga, (x) => x.gf), f1],
           [`${unit} пропущено`, avg(gh, (x) => x.ga), avg(ga, (x) => x.ga), f1],
           ["Средний тотал", avg(gh, (x) => x.gf + x.ga), avg(ga, (x) => x.gf + x.ga), f1],
-          ["Доля побед", avg(gh, (x) => +(x.r === "W")), avg(ga, (x) => +(x.r === "W")), pct],
+          ["Доля побед", avg(gh, (x) => +(gameResult(x) === "W")), avg(ga, (x) => +(gameResult(x) === "W")), pct],
         ] as [string, number, number, (n: number) => string][]
       ).map(([label, hv, av, fn]) => ({ label, hv, av, h: fn(hv), a: fn(av) }))
     : [];
 
   const h2 = en?.h2h ?? [];
-  const wH2 = [h2.filter((x) => x.r === "W").length, h2.filter((x) => x.r === "D").length, h2.filter((x) => x.r === "L").length];
+  const wH2 = [
+    h2.filter((x) => gameResult(x) === "W").length,
+    h2.filter((x) => gameResult(x) === "D").length,
+    h2.filter((x) => gameResult(x) === "L").length,
+  ];
   const h2AvgTotal = h2.length ? avg(h2, (x) => x.gf + x.ga) : 0;
   const h2OverLine = ev.cat === "football" ? 2.5 : ev.cat === "hockey" ? 4.5 : ev.cat === "basketball" ? 160.5 : 3.5;
   const h2OverPct = h2.length ? Math.round((h2.filter((x) => x.gf + x.ga > h2OverLine).length / h2.length) * 100) : 0;
@@ -1107,7 +1121,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
               <div className="mt-2.5 space-y-1">
                 {(showAllH2H ? h2 : h2.slice(0, 6)).map((x) => {
-                  const winSide = x.r === "W" ? home : x.r === "L" ? away : null;
+                  const result = gameResult(x);
+                  const winSide = result === "W" ? home : result === "L" ? away : null;
                   return (
                     <div key={x.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
                       <span className="tnum w-14 shrink-0 text-[10.5px] text-mut2">{fmtDateShort(x.ts)}</span>
@@ -1116,7 +1131,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         {x.surface ? ` · ${x.surface}` : ""}
                       </span>
                       {winSide && <Logo src={winSide.logo} abbr={winSide.abbr} size={16} framed={false} />}
-                      <b className={`tnum w-11 text-right font-bold ${x.r === "W" ? "text-home" : x.r === "L" ? "text-away" : "text-mut"}`}>
+                      <b className={`tnum w-11 text-right font-bold ${result === "W" ? "text-home" : result === "L" ? "text-away" : "text-mut"}`}>
                         {x.gf}:{x.ga}
                       </b>
                     </div>

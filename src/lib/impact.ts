@@ -2,7 +2,7 @@ import type { Enrich, EvFull, Impact, Injury, InjuryStatus, Leader, Lineup, Play
 import { check, persisted } from "./cache";
 import { photoUrl } from "./flashscore";
 import { clamp, countryFlagUrl, getJson, getRes, getText, norm } from "./http";
-import { isNba } from "./leagues";
+import { espnHeadshot, isNba } from "./leagues";
 import { aggregate, isNcaa, joinChecks, loadSquads, predictLosses, type Agg, type Squad } from "./squad";
 
 /**
@@ -469,7 +469,7 @@ export async function nbaSeasonLeaders(ev: EvFull): Promise<{ home: Leader[]; aw
     const idx = { g: at("general", "gamesPlayed"), min: at("general", "avgMinutes"), reb: at("general", "avgRebounds"), pts: at("offensive", "avgPoints"), ast: at("offensive", "avgAssists") };
     return (d.athletes ?? []).map((a: any): P => {
       const v = ([i, j]: readonly [number, number]) => parseFloat(a.categories?.[i]?.totals?.[j]) || 0;
-      return { n: a.athlete.displayName, t: nick(a.athlete.teamName ?? ""), ph: a.athlete.headshot?.href ?? null, pos: a.athlete.position?.abbreviation ?? "", g: v(idx.g), pts: v(idx.pts), reb: v(idx.reb), ast: v(idx.ast), min: v(idx.min) };
+      return { n: a.athlete.displayName, t: nick(a.athlete.teamName ?? ""), ph: espnHeadshot(a.athlete), pos: a.athlete.position?.abbreviation ?? "", g: v(idx.g), pts: v(idx.pts), reb: v(idx.reb), ast: v(idx.ast), min: v(idx.min) };
     });
   });
   const n1 = (x: number) => x.toFixed(1).replace(".", ",");

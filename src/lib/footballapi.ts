@@ -1,6 +1,7 @@
 import type { CornersLine, EvFull, SourceTag } from "./types";
 import { persisted } from "./cache";
 import { getJson } from "./http";
+import { gameResult } from "./game";
 
 /**
  * 5DollarFootballAPI (https://5dollarfootballapi.com) — котировки букмекеров на угловые.
@@ -339,12 +340,18 @@ export async function teamMatches(teamId: number, endTime?: number): Promise<Api
 }
 
 /** Матч → запись «Game» в формате приложения (форма команд и личные встречи). */
-const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./types").Game => {
-  // ID надёжнее названия, но если источник не отдал ID, не будем из-за этого
-  // переворачивать счёт: fallback — названия сторон.
-  const home = ourId != null && (m.homeId === ourId || m.awayId === ourId)
-    ? m.homeId === ourId
-    : sameTeam(m.homeName, ourName);
+const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./types").Game | null => {
+  // ID надёжнее названия. Если ни ID, ни названия не позволяют определить
+  // сторону, пропускаем матч вместо переворачивания счёта и неверного кружка.
+  let home: boolean;
+  if (ourId != null && (m.homeId === ourId || m.awayId === ourId)) {
+    home = m.homeId === ourId;
+  } else {
+    const homeHit = sameTeam(m.homeName, ourName);
+    const awayHit = sameTeam(m.awayName, ourName);
+    if (homeHit === awayHit) return null;
+    home = homeHit;
+  }
   const [gf, ga] = home ? [m.hs, m.as] : [m.as, m.hs];
   return {
     id: `fdfa-${m.id}`,
@@ -354,7 +361,7 @@ const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./t
     home,
     gf,
     ga,
-    r: gf > ga ? "W" : gf < ga ? "L" : "D",
+    r: gameResult({ gf, ga }),
     league: m.league,
   };
 };
@@ -401,10 +408,11 @@ export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
     .filter(pair)
     .sort((a, b) => b.ts - a.ts)
     .map((m) => toGame(m, hid, homeName))
+    .filter((g): g is import("./types").Game => g !== null)
     .slice(0, 20);
   return {
-    home: homeMatches.map((m) => toGame(m, hid, homeName)).slice(0, 10),
-    away: awayMatches.map((m) => toGame(m, aid, awayName)).slice(0, 10),
+    home: homeMatches.map((m) => toGame(m, hid, homeName)).filter((g): g is import("./types").Game => g !== null).slice(0, 10),
+    away: awayMatches.map((m) => toGame(m, aid, awayName)).filter((g): g is import("./types").Game => g !== null).slice(0, 10),
     h2h,
     homeMatches,
     awayMatches,
