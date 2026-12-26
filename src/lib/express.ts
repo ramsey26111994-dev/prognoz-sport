@@ -189,15 +189,19 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
       }
       let legs: ExpressLeg[] | null = null;
       let combinedP = 0;
-      // Выбираем самую вероятную допустимую тройку, а не первую прошедшую порог.
-      for (const attempt of attempts) {
-        if (attempt.length !== LEGS) continue;
-        const probability = attempt.reduce((s, l) => s * l.p, 1);
-        if (probability < minCombinedP) continue;
-        if (!legs || probability > combinedP) {
+      // Сначала сохраняем прежний порядок выбора и планку 65% для всех дней.
+      // Только для текущего дня, если нет допустимой тройки >=65%, пробуем 60%.
+      const thresholds = day === currentDay ? [EXPRESS_MIN_COMBINED_P, minCombinedP] : [EXPRESS_MIN_COMBINED_P];
+      for (const threshold of thresholds) {
+        for (const attempt of attempts) {
+          if (attempt.length !== LEGS) continue;
+          const probability = attempt.reduce((s, l) => s * l.p, 1);
+          if (probability < threshold) continue;
           legs = attempt;
           combinedP = probability;
+          break;
         }
+        if (legs) break;
       }
       if (!legs) break;
       legs.forEach((l) => used.add(l.key));
