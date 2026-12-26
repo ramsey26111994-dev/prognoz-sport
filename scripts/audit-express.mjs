@@ -73,6 +73,29 @@ for (const e of upcoming) {
   }
 }
 eligible.sort((a, b) => b.p - a.p);
+const homeResponse = await fetch(`${base}/`, {
+  headers: { "cache-control": "no-store" },
+  signal: AbortSignal.timeout(120_000),
+});
+const home = await homeResponse.text();
+const visibleHome = home
+  .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
+  .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&quot;/g, "\"")
+  .replace(/&amp;/g, "&")
+  .replace(/&#x27;/g, "'")
+  .replace(/&nbsp;/g, " ");
+const homeAudit = {
+  http: homeResponse.status,
+  bytes: home.length,
+  expressHeader: visibleHome.includes("Экспрессы дня"),
+  expressToggle: visibleHome.includes("Открыть экспрессы дня") || visibleHome.includes("(нажми)"),
+  currentExpressId: visibleHome.includes("20813-1"),
+  currentExpressTeam: visibleHome.includes("Брора Рейнджерс") && visibleHome.includes("Монреаль"),
+  staleExpressId: /\b2081[0-2]-\d+\b/.test(visibleHome),
+  scheduleHeader: visibleHome.includes("Расписание и прогнозы"),
+};
 const report = {
   buildId: snap.buildId,
   now,
@@ -84,9 +107,10 @@ const report = {
   eligible,
   rejected: Object.fromEntries([...rejected.entries()].sort((a, b) => b[1] - a[1])),
   near,
+  home: homeAudit,
 };
 await writeFile("audit-express.json", JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ buildId: report.buildId, now, syncedAt: report.syncedAt, eventCount: report.eventCount, upcomingCount: report.upcomingCount, eligibleCount: report.eligibleCount, rejected: report.rejected }, null, 2));
+console.log(JSON.stringify({ buildId: report.buildId, now, syncedAt: report.syncedAt, eventCount: report.eventCount, upcomingCount: report.upcomingCount, eligibleCount: report.eligibleCount, rejected: report.rejected, home: homeAudit }, null, 2));
 console.log("EXPRESS", JSON.stringify(report.express, null, 2));
 console.log("ELIGIBLE", JSON.stringify(eligible, null, 2));
 console.log("NEAR", JSON.stringify(near, null, 2));
