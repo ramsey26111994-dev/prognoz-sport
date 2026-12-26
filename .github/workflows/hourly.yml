@@ -39,11 +39,22 @@ jobs:
           path = Path('/tmp/cron.out')
           if not path.exists():
               raise SystemExit(0)
+          def emit(title, value):
+              message = json.dumps(value, ensure_ascii=False, separators=(',', ':')).replace('\n', ' ')
+              print('::notice title=' + title + '::' + message)
           try:
               data = json.loads(path.read_text())
-              safe = {key: data.get(key) for key in ('ok', 'error', 'expressError', 'expressDiagnostics', 'expressIds', 'syncedAt') if key in data}
-              message = json.dumps(safe, ensure_ascii=False).replace('\n', ' ')
-              print('::notice title=Cron diagnostics::' + message)
+              diag = data.get('expressDiagnostics') or {}
+              summary = {key: data.get(key) for key in ('ok', 'error', 'expressError', 'expressIds', 'syncedAt') if key in data}
+              summary.update({
+                  'events': diag.get('events'),
+                  'stored': diag.get('stored'),
+                  'generated': diag.get('generated'),
+                  'candidateCounts': [len(c) for c in diag.get('candidates', [])],
+              })
+              emit('Cron summary', summary)
+              emit('Cron factors', [{'key': f.get('key'), 'k': f.get('k'), 'n': f.get('n')} for f in diag.get('factors', [])])
+              emit('Cron candidates', [[x.get('key') for x in c] for c in diag.get('candidates', [])])
           except Exception:
               print('::notice title=Cron diagnostics::response was not JSON')
           PY
