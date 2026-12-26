@@ -59,10 +59,11 @@ jobs:
           ]
           safe = {
               key: data.get(key)
-              for key in ("ok", "dryRun", "ready", "targetDay", "deleteIds", "eventCount", "candidateCount", "existingTomorrow", "deleted")
+              for key in ("ok", "dryRun", "ready", "targetDay", "deleteIds", "eventCount", "candidateCount", "unadjustedCandidateCount", "existingTomorrow", "deleted")
               if key in data
           }
           safe["generated"] = generated
+          safe["unadjustedCandidates"] = (data.get("unadjustedCandidates") or [])[:20]
           message = json.dumps(safe, ensure_ascii=False, separators=(",", ":")).replace("\n", " ")
           print("::notice title=Express replacement::" + message)
           if status != 200 or data.get("ok") is not True:
