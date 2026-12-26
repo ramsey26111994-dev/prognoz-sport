@@ -1,6 +1,7 @@
 import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, Pick, PickStatus } from "./types";
 import { CAT_RU, MARKET_NAME, classifyMiss, settle } from "./model";
 import { clamp } from "./http";
+import { isStalePendingExpress } from "./expressOrder";
 
 /** Экспрессы дня: три события в каждом. Состав фиксируется при создании и дальше не меняется. */
 const HOUR = 3_600_000;
@@ -141,14 +142,17 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем. */
 export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
-  const open = have.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
-  const today = have.filter((e) => e.day === day);
+  // Старый pending не должен ни занимать место в цели дня, ни блокировать
+  // подходящие ноги новым экспрессам. Рассчитанная история остаётся в have.
+  const active = have.filter((x) => !isStalePendingExpress(x, now));
+  const open = active.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
+  const today = active.filter((e) => e.day === day);
   let need = Math.min(OPEN_MIN - open.length, PER_DAY - today.length);
   if (need <= 0) return [];
   // Заняты только ещё не рассчитанные ноги активных экспрессов. Уже сыгравшая
   // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
   // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
-  const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => l.key)));
+  const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => l.key)));
   const out: Express[] = [];
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
@@ -219,9 +223,11 @@ export function settleExpress(x: Express, find: FindExpress, now: number): Expre
     changed = true;
     return { ...l, status, score };
   });
-  if (!changed) return null;
   const lost = legs.filter((l) => l.status === "lost");
   const waiting = legs.some((l) => l.status === "pending");
+  // Если ноги уже рассчитаны, а у экспресса остался старый pending, всё равно
+  // закрываем его. Иначе такая карточка висит бесконечно и не даёт собрать новые.
+  if (!changed && waiting) return null;
   // Экспресс считаем закрытым только когда подсчитаны все три ноги: пока есть
   // ожидающие, показываем «в игре» и индивидуальные исходы каждой ноги.
   const status: PickStatus = waiting ? "pending" : lost.length ? "lost" : legs.some((l) => l.status === "won") ? "won" : "void";
