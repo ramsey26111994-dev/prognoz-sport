@@ -2,14 +2,19 @@ import type { Express, ExpressLeg } from "./types";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const mskDay = (now: number) => Math.floor((now + 3 * HOUR) / DAY);
+
+/** Только карточки текущего МСК-дня показываем как экспрессы дня. */
+export function isCurrentDayExpress(x: Express, now: number): boolean {
+  return x.day === mskDay(now);
+}
 
 /**
  * Pending предыдущего МСК-дня уже не является открытым экспрессом.
- * Рассчитанные карточки специально не фильтруем: их история остаётся доступна.
+ * Рассчитанные карточки специально не фильтруем: их история остаётся в хранилище.
  */
 export function isStalePendingExpress(x: Express, now: number): boolean {
-  const currentDay = Math.floor((now + 3 * HOUR) / DAY);
-  return x.status === "pending" && x.day < currentDay;
+  return x.status === "pending" && x.day < mskDay(now);
 }
 
 /** Стабильно опускает экспрессы с уже проигранной ногой, не меняя остальной порядок. */

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { isStalePendingExpress, sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
+import { isCurrentDayExpress, isStalePendingExpress, sortExpressesByLostLeg, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -113,8 +113,8 @@ export function ExpressBlock() {
     window.addEventListener("prognoz:toggle-expresses", toggle);
     return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
   }, []);
-  // Старый pending не показываем как открытый: он не должен скрывать новые карточки.
-  const list = (snap.express ?? []).filter((x) => !isStalePendingExpress(x, snap.now));
+  // Показываем только текущий МСК-день и не даём старому pending скрыть новые карточки.
+  const list = (snap.express ?? []).filter((x) => isCurrentDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now));
   const going = sortExpressesByLostLeg(list.filter((x) => x.status === "pending"));
   const done = sortExpressesByLostLeg(list.filter((x) => x.status !== "pending"));
   const won = done.filter((x) => x.status === "won").length;
