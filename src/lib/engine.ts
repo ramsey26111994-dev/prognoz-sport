@@ -618,15 +618,10 @@ function rowPredictionAllowed(row: { eventKey: string }): boolean {
   return !ev || bLeaguePredictionAllowed(ev);
 }
 
-function expressPredictionAllowed(x: Express): boolean {
-  return x.legs.every((leg) => {
-    const ev = S.events.get(leg.key);
-    return !ev || bLeaguePredictionAllowed(ev);
-  });
-}
-
 function visibleExpresses(): Express[] {
-  return [...S.express.values()].filter(expressPredictionAllowed);
+  // Уже опубликованная карточка остаётся в истории, даже если текущий лимит
+  // upcoming B.League исключил её ногу. Новую генерацию фильтруем отдельно ниже.
+  return [...S.express.values()];
 }
 
 /** Открытые карточки и счётчики не включают pending предыдущего МСК-дня. */
@@ -1681,7 +1676,9 @@ async function manageExpresses() {
     };
   };
   let changed = false;
-  for (const x of visibleExpresses()) {
+  // Расчёт — не показ upcoming-списка: даже карточка с сейчас скрытой ногой
+  // должна быть досчитана и сохранена. Новую генерацию фильтруем отдельно ниже.
+  for (const x of [...S.express.values()]) {
     const next = settleExpress(x, find, now) ?? finishLegs(x, find, now);
     if (!next) continue;
     await saveExpress(next, false);
