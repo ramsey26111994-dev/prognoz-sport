@@ -1749,6 +1749,23 @@ export async function runExpressReplacement(dryRun: boolean) {
   const events = expressEvents(now).filter(({ ev }) => mskDay(ev.ts) === targetDay);
   const factors = expressFactors();
   const candidateCount = expressCandidateSummary(events, now, dayEnd, factors).length;
+  const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, []);
+  const factorByKey = new Map(factors.map((f) => [f.key, f.k]));
+  const unadjustedCandidateDetails = unadjustedCandidates.map((candidate) => {
+    const item = events.find(({ ev }) => ev.key === candidate.key);
+    if (!item) return candidate;
+    const factor = Math.min(1, factorByKey.get(`${item.ev.cat}:${item.pick.market}`) ?? 1);
+    return {
+      ...candidate,
+      cat: item.ev.cat,
+      market: item.pick.market,
+      pStat: item.pick.pStat,
+      noVigP: item.pick.noVigP,
+      odds: item.pick.odds,
+      factor,
+      adjustedP: candidate.p * factor,
+    };
+  });
   const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors);
   const ready = generated.length === 5;
   const result = {
@@ -1759,6 +1776,8 @@ export async function runExpressReplacement(dryRun: boolean) {
     deleteIds,
     eventCount: events.length,
     candidateCount,
+    unadjustedCandidateCount: unadjustedCandidates.length,
+    unadjustedCandidates: unadjustedCandidateDetails,
     existingTomorrow: have.filter((x) => x.day === targetDay).map((x) => ({ id: x.id, status: x.status })),
     generated: generated.map((x) => ({
       id: x.id,
