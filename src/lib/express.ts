@@ -33,6 +33,8 @@ interface ExpressLookup {
   status?: PickStatus;
   scoreHome?: number | null;
   scoreAway?: number | null;
+  /** Актуальная дата старта сохранённого прогноза, если карточка события отсутствует. */
+  commence?: Date | number;
 }
 type FindExpress = (key: string) => ExpressLookup;
 
@@ -192,21 +194,24 @@ export function settleExpress(x: Express, find: FindExpress, now: number): Expre
   let changed = false;
   const legs = x.legs.map((l) => {
     if (l.status !== "pending") return l;
-    const { ev, pick, status: savedStatus, scoreHome, scoreAway } = find(l.key);
+    const { ev, pick, status: savedStatus, scoreHome, scoreAway, commence } = find(l.key);
     let status: PickStatus = "pending";
     let score: string | undefined;
     if (ev?.state === "post") {
       status = settle(ev, l);
       score = ev.hs != null && ev.as != null ? `${ev.hs}:${ev.as}` : undefined;
     }
+    const legTs = ev?.ts ?? (commence != null ? +commence : l.ts);
     const expired =
-      now - l.ts > 48 * HOUR ||
-      (ev?.state === "off" && now - l.ts > 3 * HOUR) ||
+      now - legTs > 48 * HOUR ||
+      (ev?.state === "off" && now - legTs > 3 * HOUR) ||
       (ev?.state === "pre" && ev.hs == null && ev.as == null && now - ev.ts > 4 * HOUR);
     // Главный прогноз и экспресс могут быть посчитаны в разные проходы. Если
-    // сохранённый результат относится ровно к этой ноге, не оставляем её
-    // pending из-за отставшей карточки события. Возврат также завершает ногу.
-    if (status === "pending" && !expired && samePick(pick, l) && savedStatus && savedStatus !== "pending") {
+    // карточки события нет, сохранённый результат той же ноги — резерв. Не
+    // переносим его на перенесённый вперёд матч: актуальный commence защищает
+    // от ошибочного возврата или исхода. Возврат также завершает ногу.
+    const savedResultIsCurrent = !ev && samePick(pick, l) && savedStatus && savedStatus !== "pending" && (commence == null || +commence <= now);
+    if (status === "pending" && !expired && savedResultIsCurrent) {
       status = savedStatus;
       score = scoreHome != null && scoreAway != null ? `${scoreHome}:${scoreAway}` : score;
     } else if (status === "pending" && expired) status = "void";

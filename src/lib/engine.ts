@@ -1595,6 +1595,7 @@ async function manageExpresses() {
       status: row?.status as PickStatus | undefined,
       scoreHome: row?.scoreHome,
       scoreAway: row?.scoreAway,
+      commence: row?.commence,
     };
   };
   let changed = false;
