@@ -114,3 +114,28 @@ console.log(JSON.stringify({ buildId: report.buildId, now, syncedAt: report.sync
 console.log("EXPRESS", JSON.stringify(report.express, null, 2));
 console.log("ELIGIBLE", JSON.stringify(eligible, null, 2));
 console.log("NEAR", JSON.stringify(near, null, 2));
+
+if (process.env.FIND === "__express_browser_audit__") {
+  const { execFileSync } = await import("node:child_process");
+  execFileSync("npm", ["install", "--no-save", "--no-package-lock", "playwright"], { stdio: "inherit" });
+  execFileSync("npx", ["playwright", "install", "chromium"], { stdio: "inherit" });
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    const section = page.locator("section").filter({ hasText: "Экспрессы дня" }).first();
+    await section.waitFor({ timeout: 30_000 });
+    const header = section.getByRole("button").first();
+    const before = await header.getAttribute("aria-expanded");
+    if (before !== "true") await header.click();
+    await page.waitForTimeout(2500);
+    const text = await section.innerText();
+    const cards = await section.locator("a[href^='/match/']").evaluateAll((links) => links.map((a) => ({ href: a.getAttribute("href"), text: a.textContent })));
+    const result = { url: page.url(), expanded: await header.getAttribute("aria-expanded"), header: await header.innerText(), text, cards };
+    await writeFile("browser-express-audit.json", JSON.stringify(result, null, 2));
+    console.log("BROWSER", JSON.stringify(result, null, 2));
+  } finally {
+    await browser.close();
+  }
+}
