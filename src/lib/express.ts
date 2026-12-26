@@ -153,8 +153,9 @@ export function expressCandidateSummary(
 
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
- *  планку уверенности ради количества не опускаем, кроме временного исключения для текущего дня. */
-export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
+ *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
+ *  minLegP — только явный разовый параметр операции; постоянная планка не меняется. */
+export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
@@ -172,7 +173,7 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
   for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
-    const pool = candidates(events, now, horizon, factors, EXPRESS_MIN_P).filter((c) => !used.has(c.leg.key));
+    const pool = candidates(events, now, horizon, factors, minLegP).filter((c) => !used.has(c.leg.key));
     const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
     while (need > 0) {
       const greedy: ExpressLeg[] = [];
