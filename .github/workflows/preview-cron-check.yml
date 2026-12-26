@@ -9,12 +9,12 @@ on:
       skip_cron:
         description: Skip the cron job for data-only verification
         required: false
-        default: false
-        type: boolean
+        default: "false"
+        type: string
 
 jobs:
   check:
-    if: ${{ !github.event.inputs.skip_cron }}
+    if: ${{ github.event.inputs.skip_cron != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
