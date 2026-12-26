@@ -59,7 +59,7 @@ import {
 } from "./livetennisapi";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
-import { buildExpresses, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
+import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isStalePendingExpress } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
@@ -1677,12 +1677,13 @@ async function saveExpress(x: Express, create: boolean) {
   S.express.set(x.id, x);
 }
 
-function expressEvents(now: number) {
+function expressEvents(now: number, includeInternal = false) {
   const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
-  return [...S.preds.values()].flatMap((r) => {
+  const events = [...S.preds.values()].flatMap((r) => {
     const ev = S.events.get(r.eventKey);
     return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
   });
+  return includeInternal ? expandExpressEvents(events) : events;
 }
 
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
@@ -1757,28 +1758,24 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   const have = activeExpresses(now).filter((x) => !excluded.has(x.id));
   const dayEnd = (targetDay + 1) * DAY - 3 * HOUR;
   // Не смешиваем оставшиеся матчи текущего дня с карточками завтрашнего дня.
-  const events = expressEvents(now).filter(({ ev }) => mskDay(ev.ts) === targetDay);
+  const events = expressEvents(now, true).filter(({ ev }) => mskDay(ev.ts) === targetDay);
   const factors = expressFactors();
   const candidateCount = expressCandidateSummary(events, now, dayEnd, factors, minLegP).length;
   const unadjustedCandidates = expressCandidateSummary(events, now, dayEnd, [], minLegP);
   const factorByKey = new Map(factors.map((f) => [f.key, f.k]));
   const unadjustedCandidateDetails = unadjustedCandidates.map((candidate) => {
-    const item = events.find(({ ev }) => ev.key === candidate.key);
-    if (!item) return candidate;
-    const factor = Math.min(1, factorByKey.get(`${item.ev.cat}:${item.pick.market}`) ?? 1);
+    const factor = Math.min(1, factorByKey.get(`${candidate.cat}:${candidate.market}`) ?? 1);
     return {
       ...candidate,
-      cat: item.ev.cat,
-      market: item.pick.market,
-      pStat: item.pick.pStat,
-      noVigP: item.pick.noVigP,
-      odds: item.pick.odds,
       factor,
       adjustedP: candidate.p * factor,
     };
   });
   const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP);
   const ready = generated.length === 5;
+  const eventCount = new Set(events.map(({ ev }) => ev.key)).size;
+  const mainCandidateCount = unadjustedCandidates.filter((candidate) => candidate.source === "main").length;
+  const internalCandidateCount = unadjustedCandidates.filter((candidate) => candidate.source === "internal").length;
   const result = {
     ok: dryRun || ready,
     dryRun,
@@ -1787,8 +1784,11 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
     ready,
     targetDay,
     deleteIds,
-    eventCount: events.length,
+    eventCount,
+    predictionCount: events.length,
     candidateCount,
+    mainCandidateCount,
+    internalCandidateCount,
     unadjustedCandidateCount: unadjustedCandidates.length,
     unadjustedCandidates: unadjustedCandidateDetails,
     existingTomorrow: have.filter((x) => x.day === targetDay).map((x) => ({ id: x.id, status: x.status })),
@@ -1797,7 +1797,7 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
       day: x.day,
       p: x.p,
       odds: x.odds,
-      legs: x.legs.map((l) => ({ key: l.key, ts: l.ts, status: l.status })),
+      legs: x.legs.map((l) => ({ key: l.key, ts: l.ts, status: l.status, market: l.market, sel: l.sel, line: l.line, unit: l.unit ?? null, label: l.label, p: l.p, odds: l.odds })),
     })),
     deleted: [] as string[],
   };
@@ -2126,7 +2126,9 @@ function buildRecommendations(ev: EvFull, p: Pick | null): RecView[] {
             sel: p.sel,
             label: p.label,
             line: p.line,
+            unit: p.unit ?? null,
             p: p.p,
+            pStat: p.pStat,
             noVigP: p.noVigP,
             odds: p.odds,
             fair: p.fair,
