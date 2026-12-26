@@ -79,8 +79,8 @@ const homeResponse = await fetch(`${base}/`, {
 });
 const home = await homeResponse.text();
 const visibleHome = home
-  .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
-  .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
   .replace(/<[^>]+>/g, " ")
   .replace(/&quot;/g, "\"")
   .replace(/&amp;/g, "&")
