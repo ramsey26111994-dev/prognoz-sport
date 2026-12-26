@@ -59,7 +59,7 @@ import {
 } from "./livetennisapi";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
-import { buildExpresses, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
+import { buildExpresses, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
 import { isCurrentDayExpress, isStalePendingExpress } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
@@ -1667,7 +1667,7 @@ async function saveExpress(x: Express, create: boolean) {
 }
 
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
-export async function manageExpresses() {
+export async function manageExpresses(debug = false) {
   const now = Date.now();
   const find = (key: string) => {
     const row = S.preds.get(key);
@@ -1695,11 +1695,25 @@ export async function manageExpresses() {
     const ev = S.events.get(r.eventKey);
     return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
   });
-  for (const x of buildExpresses(activeExpresses(now), events, now, day, (day + 1) * DAY - 3 * HOUR, expressFactors())) {
+  const dayEnd = (day + 1) * DAY - 3 * HOUR;
+  const factors = expressFactors();
+  const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors);
+  for (const x of generated) {
     await saveExpress(x, true);
     changed = true;
   }
   if (changed) touch();
+  if (debug) {
+    return {
+      stored: [...S.express.values()].map((x) => ({ id: x.id, day: x.day, status: x.status })),
+      events: events.length,
+      factors,
+      candidates: [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR].map((horizon) =>
+        expressCandidateSummary(events, now, horizon, factors),
+      ),
+      generated: generated.map((x) => ({ id: x.id, p: x.p, legs: x.legs.map((l) => l.key) })),
+    };
+  }
 }
 
 function recalibratePlatt() {
@@ -3082,8 +3096,9 @@ export async function runCronCycle() {
   // истории. Экспрессы нужно попытаться собрать отдельно, чтобы одна ошибка
   // не оставляла сегодняшние карточки без нового расчёта.
   let expressError: string | null = null;
+  let expressDiagnostics: unknown = null;
   try {
-    await manageExpresses();
+    expressDiagnostics = await manageExpresses(true);
   } catch (e) {
     expressError = String(e).slice(0, 300);
     log("экспрессы cron:", expressError);
@@ -3096,6 +3111,7 @@ export async function runCronCycle() {
     tomorrowPreds: snap.quota.tomorrowPreds,
     bank: snap.stats.bank.now,
     expressError,
+    expressDiagnostics,
     expressIds: snap.express.map((x) => x.id),
   };
 }
