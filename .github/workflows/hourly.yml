@@ -51,6 +51,8 @@ jobs:
                   'stored': diag.get('stored'),
                   'generated': diag.get('generated'),
                   'candidateCounts': [len(c) for c in diag.get('candidates', [])],
+                  'tomorrowCandidateCounts': [len(c) for c in diag.get('tomorrowCandidates', [])],
+                  'tomorrowUnadjustedCandidateCounts': [len(c) for c in diag.get('tomorrowUnadjustedCandidates', [])],
               })
               emit('Cron summary', summary)
               emit('Cron factors', [{'key': f.get('key'), 'k': f.get('k'), 'n': f.get('n')} for f in diag.get('factors', [])])
