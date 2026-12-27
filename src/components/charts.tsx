@@ -3,6 +3,7 @@
 import { useId } from "react";
 import type { Game } from "@/lib/types";
 import { fmtDay, pct } from "@/lib/format";
+import { gameResult, recentGames } from "@/lib/game";
 import { Logo } from "./ui";
 
 export interface Side {
@@ -12,7 +13,7 @@ export interface Side {
 }
 export const HOME = "var(--color-home)";
 export const AWAY = "var(--color-away)";
-const R = { W: ["В", "bg-ok/20 text-ok"], D: ["Н", "bg-raise text-mut"], L: ["П", "bg-bad/20 text-bad"] } as const;
+const R = { W: ["В", "bg-ok/20 text-ok"], D: ["Н", "bg-gold/20 text-gold"], L: ["П", "bg-bad/20 text-bad"] } as const;
 
 /** Вероятности исходов: сегменты с логотипами команд. */
 export function Outcome({ p, home, away }: { p: { h: number; d: number | null; a: number }; home: Side; away: Side }) {
@@ -44,20 +45,21 @@ export function Outcome({ p, home, away }: { p: { h: number; d: number | null; a
 
 /** Матч за матчем: вверх — забито, вниз — пропущено, снизу логотип соперника. */
 export function FormBars({ games, side, color }: { games: Game[]; side: Side; color: string }) {
-  const g = games.slice(0, 8).reverse();
+  const all = recentGames(games, 10);
+  const g = all.slice(0, 8).reverse();
   if (!g.length) return null;
   const vals = g.flatMap((x) => [x.gf, x.ga]);
   const max = Math.max(1, ...vals);
   // в баскетболе счёт большой: отрезаем общую часть, чтобы разница была видна
   const floor = max > 40 ? Math.min(...vals) * 0.8 : 0;
   const h = (v: number) => Math.max(3, ((v - floor) / (max - floor)) * 40);
-  const w = games.slice(0, 10).filter((x) => x.r === "W").length;
+  const w = all.filter((x) => gameResult(x) === "W").length;
   return (
     <div>
       <div className="mb-1 flex items-center gap-2 text-[12px]">
         <Logo src={side.logo} abbr={side.abbr} size={20} />
         <span className="min-w-0 flex-1 truncate font-semibold">{side.name}</span>
-        <span className="tnum text-mut2">побед {w} из {Math.min(10, games.length)}</span>
+        <span className="tnum text-mut2">побед {w} из {all.length}</span>
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0,1fr))` }}>
         {g.map((x) => (
@@ -70,7 +72,7 @@ export function FormBars({ games, side, color }: { games: Game[]; side: Side; co
               <span className="w-[62%] max-w-6 rounded-b-[4px] bg-slate-600" style={{ height: h(x.ga) }} />
               <span className="tnum mt-0.5 text-[10px] leading-none text-mut2">{x.ga}</span>
             </div>
-            <span className={`mb-1 flex h-4 w-4 items-center justify-center rounded text-[9.5px] font-bold ${R[x.r][1]}`}>{R[x.r][0]}</span>
+            <span className={`mb-1 flex h-4 w-4 items-center justify-center rounded text-[9.5px] font-bold ${R[gameResult(x)][1]}`}>{R[gameResult(x)][0]}</span>
             <Logo src={x.oppLogo} abbr={x.opp} size={18} />
           </div>
         ))}

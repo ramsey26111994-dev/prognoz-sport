@@ -21,11 +21,13 @@
 }
 
 html {
+  overflow-x: clip;
   background: var(--color-ink);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
 }
 body {
+  overflow-x: clip;
   font-size: 13px;
   line-height: 1.4;
   color: var(--color-fg);

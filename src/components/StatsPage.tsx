@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
@@ -26,10 +26,10 @@ const TAG_STYLE: Record<MissTag, string> = {
   fatigue_factor: "bg-away/15 text-away border-away/30",
 };
 
-const Num = ({ k, v, c = "" }: { k: string; v: ReactNode; c?: string }) => (
+const Num = ({ k, v, c = "", wrap = false, large = false }: { k: string; v: ReactNode; c?: string; wrap?: boolean; large?: boolean }) => (
   <div className="min-w-0">
-    <div className={`tnum text-[17px] font-bold leading-tight ${c}`}>{v}</div>
-    <div className="truncate text-[11px] text-mut2">{k}</div>
+    <div className={`tnum ${large ? "text-[22px]" : "text-[17px]"} font-bold leading-tight ${c}`}>{v}</div>
+    <div className={`${wrap ? "leading-tight" : "truncate"} text-[11px] text-mut2`}>{k}</div>
   </div>
 );
 
@@ -57,14 +57,32 @@ function Day({ name, d }: { name: string; d: DayResult }) {
 }
 
 export function StatsPage() {
-  const { snap } = useData();
+  const { snap, refresh } = useData();
   const s = snap.stats;
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
   const ex = s.express;
   const [allEx, setAllEx] = useState(false);
+  const [missShown, setMissShown] = useState(6);
+  const [showAllLeagues, setShowAllLeagues] = useState(false);
+  const [showAllAdj, setShowAllAdj] = useState(false);
+  const [visitors, setVisitors] = useState<{ days: { date: string; unique: number; views: number }[]; today: { unique: number; views: number } } | null>(null);
+  // При переходе в статистику не ждём следующего общего опроса: дневные
+  // счётчики должны сразу получить актуальный снимок после расчёта матча.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    fetch("/api/visitors").then((r) => (r.ok ? r.json() : null)).then((j) => j && setVisitors(j)).catch(() => {});
+  }, []);
   const profit = bank.now - bank.start;
   const sports = n >= 5 ? s.bySport : retro.bySport;
+  // Золотой ярлык относится ко всему верхнему блоку. Берём тот же дневной
+  // набор, что и карточка банка: результаты по finishedAt, ожидание по старту,
+  // обе границы определены в buildStats через мскDay (00:00 МСК).
+  const today = bank.today;
+  const todaySettled = today.won + today.lost;
+  const todayTotal = todaySettled + today.pending;
 
   const comps: [string, string, string][] = [
     ["Линия без маржи", `${Math.round((1 - m.statWeight) * 100)}%`, "no-vig по острым книгам"],
@@ -81,6 +99,27 @@ export function StatsPage() {
     <div>
       <h1 className="sr-only">Статистика, самообучение, отдых команд и банк</h1>
 
+      {visitors && (visitors.today.unique > 0 || visitors.days.length > 0) && (
+        <Card className="mb-3 p-3 sm:p-4">
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">Посетители сайта</div>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="tnum text-[18px] font-bold">
+              Сегодня: {visitors.today.unique} {plural(visitors.today.unique, "посетитель", "посетителя", "посетителей")}
+              <span className="ml-1.5 text-[12px] font-semibold text-mut">· просмотров: {visitors.today.views}</span>
+            </span>
+            {visitors.days.length > 1 && (
+              <span className="tnum text-[12px] text-mut">
+                {visitors.days
+                  .slice(0, -1)
+                  .reverse()
+                  .map((d) => `${d.date.slice(5)}: ${d.unique}`)
+                  .join(" · ")}
+              </span>
+            )}
+          </div>
+        </Card>
+      )}
+
       {/* ВЕРХНИЙ БЛОК: Актуальная формула, самообучение и онлайн-график */}
       <Card className="mb-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -90,16 +129,28 @@ export function StatsPage() {
             </div>
             <h2 className="text-[16.5px] font-extrabold">Формула прогноза и адаптация</h2>
           </div>
-          <span className="tnum text-[11px] text-mut2">
-            пересчёт {fmtDay(s.at)}, {fmtTime(s.at)} МСК
+          <span className="tnum inline-flex flex-wrap items-center gap-2 text-[11px] text-mut2">
+            <span>
+              пересчёт {fmtDay(s.at)}, {fmtTime(s.at)} МСК
+            </span>
+            <span className="inline-flex whitespace-nowrap rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 font-semibold text-gold">
+              за сегодня
+            </span>
           </span>
         </div>
 
-        <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
-          <Num k="Прогнозов" v={s.total} />
-          <Num k="Точность" v={s.acc != null ? `${s.acc}%` : retro.n ? pct(retro.won / retro.n) : "—"} c="text-lime" />
-          <Num k="Зашло" v={n ? s.won : retro.won} c="text-ok" />
-          <Num k="Промахов" v={n ? s.lost : retro.n - retro.won} c="text-bad" />
+        <div aria-live="polite" className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-xl bg-panel2 p-2.5 sm:gap-x-6">
+          <div className="min-w-0 space-y-3 px-6 sm:px-7">
+            <Num k="Всего прогнозов" v={todayTotal} wrap large />
+            <Num k="Ждут расчёта" v={today.pending} wrap large />
+          </div>
+          <div className="min-w-0 px-1 text-center">
+            <Num k="Точность" v={todaySettled ? pct(today.won / todaySettled) : "—"} c="text-lime" wrap large />
+          </div>
+          <div className="min-w-0 space-y-3 px-6 text-right sm:px-7">
+            <Num k="Зашло" v={today.won} c="text-ok" wrap large />
+            <Num k="Не зашло" v={today.lost} c="text-bad" wrap large />
+          </div>
         </div>
 
         {!n && retro.n > 0 && <p className="mt-1.5 text-[11px] text-gold">Прогнозы до старта ещё не сыграли: показана проверка на уже завершённых матчах, рассчитанных задним числом.</p>}
@@ -107,7 +158,7 @@ export function StatsPage() {
         <div className="mt-2.5 rounded-xl border border-line bg-panel2 px-3 py-2 text-[12px] leading-relaxed text-mut">
           <b className="text-fg">p_model</b> = Platt( no_vig × {(1 - m.statWeight).toFixed(2).replace(".", ",")} + p_stat ×{" "}
           {m.statWeight.toFixed(2).replace(".", ",")} ± отдых ± H2H ± травмы ) ·{" "}
-          <b className="text-lime">отбор: p ≥ {Math.round(c.pMin * 100)}%, кф ≥ {c.oddsMin.toFixed(2)}, edge ≥ +{Math.round(c.edgeMin * 100)}%, EV ≥ +{Math.round(c.evMin * 100)}%; либо p ≥ {Math.round(c.pStrong * 100)}% и EV ≥ +{Math.round(c.evStrong * 100)}%</b>
+          <b className="text-lime">отбор: p ≥ {Math.round(c.pMin * 100)}%, кф ≥ {c.oddsMin.toFixed(2)}, edge ≥ +{Math.round(c.edgeMin * 100)}%, EV ≥ +{Math.round(c.evMin * 100)}%; либо p ≥ {Math.round(c.pStrong * 100)}%, edge ≥ +{Math.round(c.edgeStrong * 100)}% и EV ≥ +{Math.round(c.evStrong * 100)}%</b>
         </div>
 
         <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -120,14 +171,12 @@ export function StatsPage() {
           ))}
         </div>
 
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-xl border border-line bg-panel2 p-2.5">
-            <div className="mb-1 flex items-center justify-between text-[12px]">
-              <b className="text-fg">Онлайн-динамика точности</b>
-              <span className="text-[11px] text-mut2">
-                {s.chartRetro ? "расчёт задним числом" : `последние ${s.chart.length} исходов`}
-              </span>
-            </div>
+        <div className="mt-3 grid min-w-0 gap-2.5 lg:grid-cols-2">
+          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2">
+            <b className="block text-[12px] text-fg">Онлайн-динамика точности</b>
+            <span className="mb-1 block text-[10.5px] leading-tight text-mut2">
+              {s.chartRetro ? `последние ${s.chart.length} исходов · вкл. расчёт задним числом` : `последние ${s.chart.length} исходов`}
+            </span>
             {s.chart.length ? (
               <>
                 <Accuracy pts={s.chart} />
@@ -151,9 +200,9 @@ export function StatsPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-line bg-panel2 p-2.5">
-            <div className="text-[12px] font-bold text-fg">Самообучение на завершённых событиях</div>
-            <ul className="mt-1.5 space-y-1 text-[11.5px] leading-snug text-mut">
+          <div className="min-w-0 rounded-xl border border-line bg-panel2 p-2">
+            <div className="text-[11.5px] font-bold text-fg">Самообучение на завершённых событиях</div>
+            <ul className="mt-1 space-y-1 text-[11px] leading-snug text-mut">
               {s.impact.map((x) => (
                 <li key={x} className="flex gap-1.5">
                   <span className="text-lime">•</span>
@@ -162,8 +211,44 @@ export function StatsPage() {
               ))}
             </ul>
 
+            {(() => {
+              const meta = m.learned?.edgeBumpLeagueMeta ?? {};
+              const leagues = Object.entries(m.learned?.edgeBumpByLeague ?? {})
+                .filter(([, v]) => v > 0)
+                .sort((a, b) => (meta[b[0]]?.at ?? 0) - (meta[a[0]]?.at ?? 0) || b[1] - a[1]);
+              const shown = showAllLeagues ? leagues : leagues.slice(0, 15);
+              return (
+                <>
+                  {shown.map(([k, v]) => {
+                    const [ck] = k.split(":");
+                    return (
+                      <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
+                        {CATS_RU[ck] ?? ck} · {meta[k]?.label ?? "лига"}: требуемый edge +{Math.round(v * 100)} п.п. (лига завышала шанс)
+                      </span>
+                    );
+                  })}
+                  {leagues.length > 15 && (
+                    <button type="button" onClick={() => setShowAllLeagues(!showAllLeagues)} className="mt-1.5 block text-[11px] font-semibold text-mut hover:text-fg">
+                      {showAllLeagues ? "Свернуть" : `Показать ещё ${leagues.length - 15} лиг (архив)`}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+
+            {Object.entries(m.learned?.edgeBumpByKey ?? {})
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => {
+                const [ck, mk] = k.split(":");
+                return (
+                  <span key={k} className="tnum mt-1.5 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] text-gold">
+                    {CATS_RU[ck] ?? ck} · {MN[mk as Market] ?? mk}: требуемый edge +{Math.round(v * 100)} п.п. (промахи завышали шанс)
+                  </span>
+                );
+              })}
+
             {plattList.length > 0 && (
-              <div className="tnum mt-2 flex flex-wrap gap-1 text-[10.5px]">
+              <div className="tnum mt-1.5 flex min-w-0 flex-wrap gap-1 text-[10px]">
                 {plattList.map(([catKey, p]) => (
                   <span key={catKey} className="rounded bg-panel px-2 py-0.5 text-mut">
                     {CATS_RU[catKey.split(":")[0]] ?? catKey}: <b className="text-fg">a={p.a.toFixed(2)}</b>, b={p.b >= 0 ? `+${p.b.toFixed(2)}` : p.b.toFixed(2)} ({p.n})
@@ -173,9 +258,9 @@ export function StatsPage() {
             )}
 
             {s.adjustments.length > 0 && (
-              <div className="mt-2 space-y-1">
-                {s.adjustments.slice(0, 4).map((a) => (
-                  <div key={a.id} className="flex items-center gap-2 rounded-lg bg-bad/10 px-2 py-1 text-[11.5px]">
+              <div className="mt-1.5 min-w-0 space-y-1">
+                {(showAllAdj ? s.adjustments : s.adjustments.slice(0, 4)).map((a) => (
+                  <div key={a.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-bad/10 px-2 py-1 text-[11px]">
                     <span className="tnum shrink-0 rounded bg-bad/20 px-1.5 py-0.5 text-[11px] font-bold text-bad">{a.score}</span>
                     <div className="min-w-0 flex-1 truncate">
                       <b>{a.label}</b> · <span className="text-mut">{a.component}</span>
@@ -185,6 +270,11 @@ export function StatsPage() {
                     </b>
                   </div>
                 ))}
+                {s.adjustments.length > 4 && (
+                  <button type="button" onClick={() => setShowAllAdj(!showAllAdj)} className="block pt-1 text-[11px] font-semibold text-mut hover:text-fg">
+                    {showAllAdj ? "Свернуть" : `Показать ещё ${s.adjustments.length - 4} исправлений (архив)`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -386,21 +476,52 @@ export function StatsPage() {
               c="text-ok"
             />
           </div>
+          {metrics.clvToday != null && (
+            <p className="tnum mt-2 text-[12px] text-mut">
+              Ср. CLV сегодня: <b className={metrics.clvToday >= 0 ? "text-ok" : "text-bad"}>{metrics.clvToday >= 0 ? "+" : ""}{metrics.clvToday}%</b>
+              {metrics.clvToday >= 0 ? " — заходим раньше рынка" : " — рынок уходит от нас"}
+            </p>
+          )}
 
           <div className="mt-2.5 text-[12px] font-semibold">Точность по диапазонам коэффициентов</div>
           <div className="mt-1.5 space-y-1.5">
             {s.oddsBuckets.map((b) => (
               <div key={b.range} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[12px]">
-                <b className="w-[74px] shrink-0">{b.range}</b>
+                <b className="w-[64px] shrink-0 sm:w-[74px]">{b.range}</b>
                 <Bar won={b.won} n={b.n} />
                 <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
                 <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
-                <span className={`w-14 text-right text-[11px] font-semibold ${b.roi == null ? "text-mut2" : b.roi >= 0 ? "text-ok" : "text-bad"}`}>
+                <span className={`w-12 shrink-0 text-right text-[11px] font-semibold sm:w-14 ${b.roi == null ? "text-mut2" : b.roi >= 0 ? "text-ok" : "text-bad"}`}>
                   {b.roi != null ? `${b.roi >= 0 ? "+" : ""}${b.roi}%` : "—"}
                 </span>
               </div>
             ))}
           </div>
+
+          <div className="mt-3 text-[12px] font-semibold">Калибровка: обещанный шанс → фактическая проходимость</div>
+          <div className="mt-1.5 space-y-1.5">
+            {s.calibration.map((b) => (
+              <div key={b.range} className="tnum flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[12px]">
+                <b className="w-[62px] shrink-0">{b.range}</b>
+                <span className="hidden w-[92px] shrink-0 text-mut2 sm:block">
+                  обещал {b.promised != null ? `${b.promised}%` : "—"}
+                </span>
+                <Bar won={b.won} n={b.n} />
+                <span className="w-12 text-right text-mut2">{b.n ? `${b.won}/${b.n}` : "0/0"}</span>
+                <b className="w-10 text-right text-fg">{b.acc != null ? `${b.acc}%` : "—"}</b>
+                <span
+                  className={`w-[76px] shrink-0 text-right text-[11px] font-semibold sm:w-[104px] ${
+                    b.verdict === "honest" ? "text-ok" : b.verdict === "few" ? "text-mut2" : "text-bad"
+                  }`}
+                >
+                  {b.verdict === "honest" ? "честно" : b.verdict === "over" ? "завышает" : b.verdict === "under" ? "занижает" : "мало данных"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-mut2">
+            Если бакет «завышает», калибровка (Platt) снижает шансы таких прогнозов в будущих расчётах; если «занижает» — наоборот.
+          </p>
         </Block>
 
         {/* ПОРОГИ И РЫНКИ */}
@@ -408,7 +529,7 @@ export function StatsPage() {
           <div className="space-y-2">
             {s.byMarket.map((x) => (
               <div key={x.market} className="tnum flex items-center gap-2 text-[12px]">
-                <span className="w-[98px] shrink-0 text-mut">{MN[x.market]}</span>
+                <span className="w-[80px] shrink-0 text-mut sm:w-[98px]">{MN[x.market]}</span>
                 <Bar won={x.won} n={x.n} />
                 <span className="w-12 text-right text-mut2">{x.n ? `${x.won}/${x.n}` : "0/0"}</span>
                 <b className="w-10 text-right">{x.n ? pct(x.won / x.n) : "—"}</b>
@@ -426,7 +547,7 @@ export function StatsPage() {
                   <span className="text-mut">
                     <CatIcon cat={x.cat as Cat} size={15} />
                   </span>
-                  <span className="w-[88px] shrink-0 truncate">{x.name}</span>
+                  <span className="w-[76px] shrink-0 truncate sm:w-[88px]">{x.name}</span>
                   <Bar won={x.won} n={x.n} />
                   <span className="w-12 text-right text-mut2">
                     {x.won}/{x.n}
@@ -462,8 +583,9 @@ export function StatsPage() {
         </div>
 
         {s.misses.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {s.misses.map((x) => (
+            {s.misses.slice(0, missShown).map((x) => (
               <Card key={x.key} className="p-3">
                 <Link href={`/match/${encodeURIComponent(x.key)}`} prefetch={false} className="block">
                   <div className="flex items-center gap-2">
@@ -487,6 +609,15 @@ export function StatsPage() {
               </Card>
             ))}
           </div>
+          {s.misses.length > missShown && (
+            <button
+              onClick={() => setMissShown((v) => v + 6)}
+              className="mt-2 w-full rounded-xl border border-line bg-panel2 px-3 py-2 text-[12px] font-semibold text-fg hover:border-line2"
+            >
+              Показать ещё 6 из архива ({s.misses.length - missShown} осталось)
+            </button>
+          )}
+          </>
         ) : (
           <Card className="p-4 text-[12.5px] text-mut">
             Промахов по текущему пулу пока нет. После первого незахода здесь появятся причина и то, что изменилось в модели.

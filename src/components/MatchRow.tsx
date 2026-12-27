@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { memo } from "react";
 import type { Ev } from "@/lib/types";
-import { fmtDay, fmtTime, pct } from "@/lib/format";
+import { coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { IconBookmark } from "./icons";
+import { SportScoreAttribution } from "./SportScoreAttribution";
 import { useData } from "./data";
+import { warmEventDetails } from "./useEventDetails";
 import { Card, CatIcon, Flag, LiveDot, Logo } from "./ui";
 
 function TeamLine({
@@ -64,20 +66,24 @@ export const MatchRow = memo(function MatchRow({
   date,
   standalone,
   result,
+  live,
 }: {
   ev: Ev;
   date?: boolean;
   standalone?: boolean;
   /** Крупная отметка «зашло / не зашло»: только во вкладке «Прошедшие» раздела «Спорт» */
   result?: boolean;
+  /** Вкладка «В лайве»: индикатор обязательна даже при запаздывающем статусе pre. */
+  live?: boolean;
 }) {
   const { isSaved, toggle } = useData();
   const p = ev.pred;
   const on = isSaved(ev.key);
-  const isLive = ev.state === "in";
+  const isLive = ev.state === "in" || (live === true && ev.state === "pre");
   const isPost = ev.state === "post";
   const hasActualScore = (isLive || isPost) && ev.hs != null && ev.as != null;
   const tier = probTier(p?.p ?? 0.56);
+  const sportScoreUsed = ev.source === "SportScore" || Boolean(ev.fallbackNote?.includes("SportScore"));
 
   const verdict = result && isPost && p ? (p.status === "won" ? "won" : p.status === "lost" ? "lost" : null) : null;
   const refund = Boolean(result && isPost && p?.status === "void");
@@ -110,7 +116,14 @@ export const MatchRow = memo(function MatchRow({
         </div>
       )}
 
-      <Link href={`/match/${encodeURIComponent(ev.key)}`} prefetch={false} className="block px-3 py-3 hover:bg-white/[0.02]">
+      {/* prefetch={false} — массовый предзапрос забил бы внешние источники; прогреваем только по намерению (наведение/касание) */}
+      <Link
+        href={`/match/${encodeURIComponent(ev.key)}`}
+        prefetch={false}
+        onMouseEnter={() => warmEventDetails(ev.key)}
+        onTouchStart={() => warmEventDetails(ev.key)}
+        className="block px-3 py-3 hover:bg-white/[0.02]"
+      >
         <div className="grid grid-cols-[44px_minmax(0,1fr)_96px] items-start gap-x-2.5 sm:grid-cols-[54px_minmax(0,1fr)_208px] sm:grid-rows-[auto_1fr]">
           {/* Левая колонка: время и статус */}
           <div className="pt-1 text-[11.5px] leading-snug sm:row-span-2">
@@ -119,7 +132,7 @@ export const MatchRow = memo(function MatchRow({
                 <span className="flex items-center gap-1 font-extrabold text-bad">
                   <LiveDot /> LIVE
                 </span>
-                <span className="mt-0.5 block text-[10.5px] text-mut2">{ev.status}</span>
+                <span className="mt-0.5 block text-[10.5px] text-mut2">{ev.status || "Идёт"}</span>
               </>
             ) : (
               <>
@@ -154,8 +167,8 @@ export const MatchRow = memo(function MatchRow({
           </div>
 
           {/* Счёт и ожидаемый счёт. На телефоне плашка прогноза уходит под команды во всю ширину, чтобы имена не обрезались */}
-          <div className={`min-w-0 ${standalone ? "" : "pr-5"}`}>
-            <div className="flex items-baseline justify-between gap-1">
+          <div className="min-w-0">
+            <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-mut2">
                 {isLive ? "СЕЙЧАС" : "СЧЁТ"}
               </span>
@@ -168,18 +181,18 @@ export const MatchRow = memo(function MatchRow({
               )}
             </div>
 
-            <div className="mt-1 flex items-baseline justify-between gap-1">
-              <span className="truncate text-[9.5px] font-bold uppercase tracking-wider text-mut2"><span className="sm:hidden">{p ? "МОДЕЛЬ" : "СЕРИЯ"}</span><span className="hidden sm:inline">{!p ? "СЕРИЯ" : p.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span></span>
+            <div className="mt-1 flex flex-col items-end gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-1">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-mut2"><span className="sm:hidden">{p ? "МОДЕЛЬ" : "СЕРИЯ"}</span><span className="hidden sm:inline">{!p ? "СЕРИЯ" : p.retro ? "РАСЧЁТ МОДЕЛИ" : "ПРОГНОЗ ДО МАТЧА"}</span></span>
               <b className="tnum shrink-0 text-[14px] font-extrabold leading-none text-sky">
                 {p?.score ? `${p.score[0]}:${p.score[1]}` : ev.bo ? `Bo${ev.bo}` : "—"}
               </b>
             </div>
           </div>
 
-          <div className={`col-span-3 min-w-0 sm:col-span-1 sm:col-start-3 ${standalone ? "" : "sm:pr-5"}`}>
+          <div className="col-span-3 min-w-0 sm:col-span-1 sm:col-start-3">
             {!p && (
               <div className="mt-1.5 rounded-xl border border-dashed border-line2 px-2.5 py-1.5 text-[11.5px] leading-snug text-mut">
-                {ev.state === "pre" ? "Расчёт готовится" : "Прогноза до матча не было"}
+                {ev.state === "pre" ? (ev.noCalc ? (ev.noCalcNote ?? "Нет данных для расчёта") : "Расчёт готовится") : "Прогноза до матча не было"}
               </div>
             )}
             {p && (
@@ -188,13 +201,23 @@ export const MatchRow = memo(function MatchRow({
                   <span className="font-bold">
                     <span className={`mr-1 ${tier.textCls}`}>★</span>
                     {p.label}
+                    {p.updatedToday && (
+                      <span className="ml-1.5 rounded bg-gold/15 px-1 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-gold">обновлён</span>
+                    )}
+                    {p.lowConf && (
+                      <span className="ml-1.5 rounded bg-sky/15 px-1 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-sky">низкая уверенность</span>
+                    )}
                   </span>
                   <span className="tnum font-extrabold">
                     {" · "}
                     <span className={tier.textCls}>{pct(p.p)}</span>
-                    {" · "}
-                    {(p.odds ?? p.fair).toFixed(2)}
-                    {p.odds == null && <span className="font-semibold text-mut2"> кф модели</span>}
+                    {coefText(p.odds, p.fair) && (
+                      <>
+                        {" · "}
+                        {coefText(p.odds, p.fair)}
+                        {p.odds == null && <span className="font-semibold text-mut2"> кф модели</span>}
+                      </>
+                    )}
                   </span>
                 </div>
 
@@ -219,28 +242,30 @@ export const MatchRow = memo(function MatchRow({
           </div>
         </div>
 
-        {/* Нижняя подпись расчёта модели (как на референсе) + краткий индикатор отдыха */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mut2">
-          <span className="truncate">{calcCaption}</span>
-          {ev.rest && ev.rest.h != null && ev.rest.a != null && (
-            <span className="tnum shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-mut">
-              отдых {ev.rest.h.toFixed(0)}д / {ev.rest.a.toFixed(0)}д
-            </span>
-          )}
-        </div>
       </Link>
 
-      <button
-        type="button"
-        onClick={() => toggle(ev)}
-        aria-pressed={on}
-        aria-label={on ? "Убрать из сохранённого" : "Сохранить матч"}
-        className={`absolute right-1.5 ${verdict || refund ? "top-9" : "top-1.5"} flex h-7 w-7 items-center justify-center rounded-lg ${
-          on ? "text-gold" : "text-mut2 hover:text-fg"
-        }`}
-      >
-        <IconBookmark size={14} filled={on} />
-      </button>
+      {/* Нижняя строка в потоке: подпись расчёта, отдых и избранное — кнопка не
+          накладывается на счёт/цифры в лайве, как раньше при absolute-позиции */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 text-[11px] text-mut2">
+        <span className="min-w-0 flex-1 truncate">{calcCaption}</span>
+        {sportScoreUsed && <SportScoreAttribution compact />}
+        {ev.rest && ev.rest.h != null && ev.rest.a != null && (
+          <span className="tnum shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-mut">
+            отдых {ev.rest.h.toFixed(0)}д / {ev.rest.a.toFixed(0)}д
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => toggle(ev)}
+          aria-pressed={on}
+          aria-label={on ? "Убрать из сохранённого" : "Сохранить матч"}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+            on ? "text-gold" : "text-mut2 hover:text-fg"
+          }`}
+        >
+          <IconBookmark size={14} filled={on} />
+        </button>
+      </div>
     </div>
   );
 

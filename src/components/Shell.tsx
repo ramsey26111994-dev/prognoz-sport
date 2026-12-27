@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import type { Snapshot } from "@/lib/types";
 import { DataProvider } from "./data";
@@ -55,12 +56,23 @@ function Header() {
 }
 
 export function Shell({ initial, children }: { initial: Snapshot; children: ReactNode }) {
+  const path = usePathname();
+  // Браузер восстанавливает горизонтальную прокрутку от прошлого (более широкого)
+  // состояния страницы — при смене раздела сбрасываем её в ноль.
+  useEffect(() => {
+    if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
+  }, [path]);
   return (
     <DataProvider initial={initial}>
       <Header />
-      <main className="mx-auto min-h-[70dvh] max-w-[1080px] px-3 py-3">{children}</main>
+      <main className="mx-auto min-h-[70dvh] max-w-[1080px] min-w-0 px-3 py-3">{children}</main>
       <footer className="mx-auto max-w-[1080px] px-3 pb-8 pt-4 text-[11.5px] text-mut2">
         18+ · Прогнозы — аналитическая оценка самообучающейся модели, а не гарантия выигрыша.
+        {" · "}
+        {/* Условия 5DollarFootballAPI требуют ссылку на источник при показе данных на бесплатном тарифе */}
+        <a href="https://5dollarfootballapi.com" target="_blank" rel="noopener nofollow" className="underline hover:text-mut">
+          Football data by 5DollarFootballAPI
+        </a>
       </footer>
     </DataProvider>
   );
