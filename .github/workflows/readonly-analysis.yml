@@ -1,0 +1,65 @@
+name: Read-only prediction analysis
+# Manual only. This workflow never boots the app, calls cron, migrates data,
+# or writes to either database. It uses a READ ONLY transaction and uploads
+# technical JSON extracts plus aggregate reports as a GitHub Actions artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      database:
+        description: "Database to read (Aiven is the target; Supabase is the source)"
+        required: true
+        type: choice
+        options:
+          - aiven
+          - supabase
+      confirm:
+        description: "Type readonly-extract to confirm"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readonly-prediction-analysis
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET_URL: ${{ secrets.AIVEN_DATABASE_URL }}
+      SOURCE_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+      EXTRACT_DATABASE: ${{ inputs.database }}
+      EXTRACT_OUT_DIR: readonly
+      CONFIRM_INPUT: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Confirm read-only request
+        run: |
+          [ "$CONFIRM_INPUT" = "readonly-extract" ] || { echo "Confirmation does not match"; exit 1; }
+          echo "Read-only analysis requested for: $EXTRACT_DATABASE"
+      - name: Install Postgres driver
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts pg@8.20.0
+      - name: Extract inside READ ONLY transaction
+        run: node scripts/run-readonly-extract.mjs
+      - name: Analyze real settled predictions
+        run: node scripts/analyze-prediction-quality.mjs --input=readonly/quality-extract.json --out=readonly/quality-report.json
+      - name: Create upcoming dry-run plan
+        run: node scripts/plan-upcoming-recalculation.mjs --input=readonly/upcoming-extract.json --out=readonly/upcoming-plan.json
+      - name: Upload technical extracts and aggregate reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: readonly-analysis-${{ github.run_id }}
+          path: |
+            readonly/upcoming-extract.json
+            readonly/quality-extract.json
+            readonly/quality-report.json
+            readonly/upcoming-plan.json
+            readonly/run-summary.json
+          if-no-files-found: error
+          retention-days: 7
