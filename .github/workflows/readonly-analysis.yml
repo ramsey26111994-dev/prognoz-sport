@@ -27,7 +27,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: readonly-prediction-analysis
@@ -70,37 +69,16 @@ jobs:
         run: node scripts/analyze-prediction-quality.mjs --input=readonly/quality-extract.json --out=readonly/quality-report.json
       - name: Create upcoming dry-run plan
         run: node scripts/plan-upcoming-recalculation.mjs --input=readonly/upcoming-extract.json --out=readonly/upcoming-plan.json
-      - name: Publish reports to pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require("fs");
-            const reports = [
-              ["quality-report", "readonly/quality-report.json"],
-              ["upcoming-plan", "readonly/upcoming-plan.json"],
-            ];
-            for (const [name, path] of reports) {
-              const value = JSON.parse(fs.readFileSync(path, "utf8"));
-              const encoded = Buffer.from(JSON.stringify(value), "utf8").toString("base64");
-              const chunkSize = 45000;
-              const parts = Math.max(1, Math.ceil(encoded.length / chunkSize));
-              for (let i = 0; i < parts; i++) {
-                const body = [
-                  `Read-only ${name} part ${i + 1}/${parts}.`,
-                  "Base64-encoded technical JSON; no credentials or bank data.",
-                  "```text",
-                  encoded.slice(i * chunkSize, (i + 1) * chunkSize),
-                  "```",
-                ].join("\n");
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: context.payload.pull_request.number,
-                  body,
-                });
-              }
-            }
+      - name: Write reports to workflow summary
+        run: |
+          {
+            echo "## Read-only quality report"
+            cat readonly/quality-report.json
+            echo "## Read-only upcoming dry-run"
+            cat readonly/upcoming-plan.json
+            echo "## Read-only run summary"
+            cat readonly/run-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload masked failure diagnostic
         if: failure()
         uses: actions/upload-artifact@v4
