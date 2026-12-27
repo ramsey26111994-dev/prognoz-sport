@@ -177,6 +177,27 @@ assert.equal(internalBatch.length, 5);
 assert.ok(internalBatch.every((express) => express.legs.length === 3));
 assert.equal(new Set(internalBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 15);
 
+// Greedy отдал бы три сильных события первой карточке и остановился бы на двух.
+// Распределение по одной сильной ноге на карточку даёт четыре валидные тройки.
+const variedEvents = Array.from({ length: 12 }, (_, index) => ({
+  ev: event(`varied-${index}`, index),
+  pick: { ...pick(), p: index < 4 ? 0.95 : 0.82 },
+  status: "pending" as const,
+}));
+const variedBatch = buildExpresses(
+  [],
+  variedEvents,
+  NOW,
+  day,
+  dayEnd,
+  [],
+  0.8,
+  { includeAllMarkets: true, minOdds: 1.2, targetTotal: 4 },
+);
+assert.equal(variedBatch.length, 4);
+assert.ok(variedBatch.every((express) => express.p >= 0.6 && express.legs.length === 3));
+assert.equal(new Set(variedBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 12);
+
 // 22:00 МСК = 19:00 UTC; окно заканчивается в 23:00 МСК.
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T18:00:00Z")), true);
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T19:00:00Z")), true);

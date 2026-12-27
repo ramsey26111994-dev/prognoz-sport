@@ -66,7 +66,7 @@ jobs:
               for key in (
                   "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
                   "forced", "ready", "reason", "storageError", "eventCount", "predictionCount", "candidateCount",
-                  "candidatePickCount", "candidateEventKeys", "highConfidenceEventCount",
+                  "candidatePickCount", "candidateEventKeys", "candidateDetails", "highConfidenceEventCount",
                   "highConfidencePickCount", "highConfidenceInternalEventCount", "highConfidenceInternalPickCount",
                   "candidateInternalPickCount", "candidateInternalEventCount", "highConfidenceExcluded", "availableCandidateCount",
                   "availableCandidateEventKeys", "existingTarget", "written", "deleted",
