@@ -2454,6 +2454,12 @@ async function generateDailyExpresses(
       candidateCount: candidateEventKeys.length,
       candidatePickCount: candidateList.length,
       candidateEventKeys,
+      candidateDetails: candidateList.map((candidate) => ({
+        key: canonicalExpressKey(candidate.key), source: candidate.source, cat: candidate.cat,
+        p: candidate.p, score: candidate.score, market: candidate.market, sel: candidate.sel,
+        line: candidate.line, unit: candidate.unit, odds: candidate.odds, pStat: candidate.pStat,
+        noVigP: candidate.noVigP, edge: candidate.edge, ev: candidate.ev,
+      })),
       highConfidenceEventCount: highConfidenceEventKeys.length,
       highConfidencePickCount: highConfidence.length,
       highConfidenceInternalEventCount: highConfidenceInternalEventKeys.length,
