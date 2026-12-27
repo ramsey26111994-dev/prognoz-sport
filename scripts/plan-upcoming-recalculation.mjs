@@ -52,7 +52,7 @@ function eventMap(input) {
   return result;
 }
 
-function protectedExpressKeys(input, nowTs) {
+function protectedExpressKeys(input, nowTs, protectAllExpresses = false) {
   const hasCards = Array.isArray(input?.expresses);
   const hasScopedKeys = Array.isArray(input?.todayExpressLegKeys);
   const hasLegacyKeys = Array.isArray(input?.expressLegKeys);
@@ -75,7 +75,7 @@ function protectedExpressKeys(input, nowTs) {
     const day = asNumber(item.day);
     // Неизвестный day нельзя безопасно отнести ни к сегодняшнему, ни к чужому:
     // защищаем fail-closed и отдельно показываем такие ключи в отчёте.
-    const target = day == null ? unscoped : day === currentDay ? today : null;
+    const target = day == null ? unscoped : protectAllExpresses || day === currentDay ? today : null;
     if (target) for (const leg of item.legs) add(target, leg);
   }
   // Явно помеченный todayExpressLegKeys уже имеет нужный scope.
@@ -91,13 +91,16 @@ function protectedExpressKeys(input, nowTs) {
  * express-leg проверяется до event state, поэтому защищённая нога не может
  * случайно попасть в candidates даже при неполном events_cache.
  */
-export function selectUpcomingRecalculation(input, { now = Date.now() } = {}) {
+export function selectUpcomingRecalculation(input, { now = Date.now(), targetDay = null, protectAllExpresses = false } = {}) {
   const nowDate = asDate(now);
   if (!nowDate) throw new Error("некорректный now");
   const nowTs = +nowDate;
+  const targetDate = targetDay == null ? nowDate : asDate(`${targetDay}T12:00:00Z`);
+  const targetMskDay = mskDay(targetDate);
+  if (targetMskDay == null) throw new Error("некорректный targetDay");
   const predictions = Array.isArray(input) ? input : Array.isArray(input?.predictions) ? input.predictions : Array.isArray(input?.rows) ? input.rows : [];
   const events = eventMap(input?.events);
-  const expressProtection = protectedExpressKeys(input, nowTs);
+  const expressProtection = protectedExpressKeys(input, nowTs, protectAllExpresses);
   const expressKeys = new Set([...expressProtection.today, ...expressProtection.unscoped]);
   const exclusions = { notPending: 0, retro: 0, notUpcoming: 0, notToday: 0, expressLeg: 0, missingEvent: 0, notPre: 0 };
   const candidates = [];
@@ -108,7 +111,7 @@ export function selectUpcomingRecalculation(input, { now = Date.now() } = {}) {
     if (row?.status !== "pending") exclusions.notPending++;
     else if (asBool(row?.retro)) exclusions.retro++;
     else if (!commence || +commence <= nowTs) exclusions.notUpcoming++;
-    else if (mskDay(commence) !== mskDay(nowTs)) exclusions.notToday++;
+    else if (mskDay(commence) !== targetMskDay) exclusions.notToday++;
     else if (expressKeys.has(key)) exclusions.expressLeg++;
     else {
       const event = events.get(key);
@@ -132,8 +135,9 @@ export function selectUpcomingRecalculation(input, { now = Date.now() } = {}) {
       status: "pending",
       eventState: "pre",
       retro: false,
-      day: "current MSK day",
-      expressLegs: "current MSK day only; unknown days fail closed",
+      day: targetDay == null ? "current MSK day" : "requested MSK day",
+      targetMskDay,
+      expressLegs: protectAllExpresses ? "all express legs protected" : "current MSK day only; unknown days fail closed",
       bank: "untouched",
     },
     candidates,

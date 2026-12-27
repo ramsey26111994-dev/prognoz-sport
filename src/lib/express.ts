@@ -402,17 +402,27 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   const canonicalKey = options.canonicalKey ?? ((key: string) => key);
   const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
   if (options.targetTotal != null && need > 0) {
-    const optimized = findCompleteExpressBatch(
-      events,
-      now,
-      [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR],
-      factors,
-      minLegP,
-      options,
-      used,
-      need,
-      day === currentDay ? minCombinedP : EXPRESS_MIN_COMBINED_P,
-    );
+    // Keep the same threshold order as the greedy path: never choose a
+    // lower-probability complete batch while a valid batch at the original
+    // threshold exists. The today-only fallback remains unchanged.
+    const combinedThresholds = day === currentDay
+      ? [EXPRESS_MIN_COMBINED_P, minCombinedP]
+      : [EXPRESS_MIN_COMBINED_P];
+    let optimized: ExpressLeg[][] | null = null;
+    for (const threshold of combinedThresholds) {
+      optimized = findCompleteExpressBatch(
+        events,
+        now,
+        [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR],
+        factors,
+        minLegP,
+        options,
+        used,
+        need,
+        threshold,
+      );
+      if (optimized) break;
+    }
     if (optimized) {
       const firstId = Math.max(0, ...today.map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
       return optimized.map((legs, index) => ({

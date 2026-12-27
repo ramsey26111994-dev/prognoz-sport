@@ -164,4 +164,115 @@ test("public report is dry-run and contains no team names or explanations", () =
 test("target day is fail-closed", () => {
   assert.throws(() => validateTargetDay(now, "2026-12-23"), /does not match/);
   assert.equal(validateTargetDay(now, targetDay).toISOString(), new Date(now).toISOString());
+  assert.equal(
+    validateTargetDay(now, "2026-12-28", { allowTomorrow: true }).toISOString(),
+    new Date(now).toISOString(),
+  );
+  assert.throws(() => validateTargetDay(now, "2026-12-29", { allowTomorrow: true }), /does not match/);
+});
+
+const tomorrowAt = Date.UTC(2026, 11, 28, 2, 0);
+const todayAt = Date.UTC(2026, 11, 27, 2, 0);
+const oldRec = {
+  market: "total",
+  sel: "under",
+  label: "Secret Team old recommendation",
+  line: 2.5,
+  unit: null,
+  p: 0.81,
+  pStat: 0.8,
+  noVigP: 0.76,
+  odds: 1.3,
+  fair: 1.23,
+  book: "test",
+  edge: 0.05,
+  ev: 0.05,
+  safe: false,
+};
+const newRec = {
+  ...oldRec,
+  sel: "over",
+  label: "Secret Team new recommendation",
+  p: 0.86,
+  odds: 1.8,
+  safe: false,
+};
+const recsInput = {
+  predictions: [
+    prediction("recs-candidate", {
+      commence: new Date(tomorrowAt).toISOString(),
+      pick: pick({ recs: [oldRec] }),
+    }),
+    prediction("recs-other-day", {
+      commence: new Date(todayAt).toISOString(),
+      pick: pick({ recs: [oldRec] }),
+    }),
+    prediction("recs-protected", {
+      commence: new Date(tomorrowAt).toISOString(),
+      pick: pick({ recs: [oldRec] }),
+    }),
+  ],
+  events: [
+    event("recs-candidate", { ts: tomorrowAt }),
+    event("recs-other-day", { ts: todayAt }),
+    event("recs-protected", { ts: tomorrowAt }),
+  ],
+  expresses: [{ id: "tomorrow-card", day: day + 1, legs: ["recs-protected"] }],
+};
+const recsEnrich = new Map(
+  recsInput.predictions.map((row) => [row.event_key, { at: now, home: [], away: [], h2h: [], odds: null, injuries: null, impact: { sig: "sig" } }]),
+);
+const recsPredict = () => ({
+  ...pick({ p: 0.91, odds: 2.1, market: "dc", sel: "X2", why: "new main forecast" }),
+  recs: [newRec],
+});
+const recsResult = buildRecalculationDiff({
+  input: recsInput,
+  enrichByKey: recsEnrich,
+  model: {},
+  now,
+  targetDay: "2026-12-28",
+  predictFn: recsPredict,
+  recsOnly: true,
+});
+
+test("recsOnly updates only the target day and protects every existing express leg", () => {
+  assert.deepEqual(recsResult.changes.map((change) => change.key), ["recs-candidate"]);
+  assert.equal(recsResult.plan.exclusions.notToday, 1);
+  assert.equal(recsResult.plan.exclusions.expressLeg, 1);
+  assert.deepEqual(recsResult.protectedExpressCardIds, ["tomorrow-card"]);
+  assert.ok(recsResult.protectedKeys.includes("recs-protected"));
+  assert.equal(recsResult.plan.scope.targetMskDay, day + 1);
+});
+
+test("recsOnly preserves the complete main pick and technical row", () => {
+  const change = recsResult.changes[0];
+  const oldRow = recsInput.predictions[0];
+  const oldPick = oldRow.pick;
+  const nextPick = change.internal.nextRow.pick;
+  const { recs: _oldRecs, ...oldMain } = oldPick;
+  const { recs: _newRecs, ...newMain } = nextPick;
+  assert.deepEqual(newMain, oldMain);
+  assert.deepEqual(nextPick.recs, [newRec]);
+  for (const field of ["market", "probability", "odds", "close_odds", "published"]) {
+    assert.equal(change.internal.nextRow[field], oldRow[field], field);
+  }
+  assert.notEqual(recsResult.diffSha256, buildRecalculationDiff({
+    input: recsInput,
+    enrichByKey: recsEnrich,
+    model: {},
+    now,
+    targetDay: "2026-12-28",
+    predictFn: () => ({ ...recsPredict(), recs: [{ ...newRec, p: 0.87 }] }),
+    recsOnly: true,
+  }).diffSha256);
+});
+
+test("recsOnly public diff is sanitized but includes recommendation changes", () => {
+  const report = publicDiffReport(recsResult);
+  assert.equal(report.recsOnly, true);
+  assert.equal(report.changes[0].after.pick.recs.length, 1);
+  assert.equal(report.changes[0].after.pick.recs[0].sel, "over");
+  assert.ok(!JSON.stringify(report).includes("Secret Team"));
+  assert.ok(!JSON.stringify(report).includes("new main forecast"));
 });

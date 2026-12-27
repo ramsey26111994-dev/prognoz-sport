@@ -1391,9 +1391,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       return b.p - a.p;
     });
   for (const c of bLeagueHandicapsFirst(sortedForRecs)) {
-    const mKey = `${c.market}:${c.sel}`;
+    // Для экспрессов нужен полный пул внутренних прогнозов с p ≥ 80%:
+    // не теряем альтернативные линии и не ограничиваем их числом рынка.
+    // Прежние лимиты четырёх рынков и двух исходов сохраняются для остальных
+    // recommendations, чтобы не раздувать обычный блок низкой уверенности.
+    const highConfidence = c.p >= 0.8;
+    if (!highConfidence && recList.length >= 4) break;
+    const mKey = highConfidence
+      ? `${c.market}:${c.sel}:${c.line ?? "null"}:${c.unit ?? "null"}`
+      : `${c.market}:${c.sel}`;
     if (usedKeys.has(mKey)) continue;
-    if ([...usedKeys].filter((k) => k.startsWith(`${c.market}:`)).length >= 2) continue;
+    if (!highConfidence && [...usedKeys].filter((k) => k.startsWith(`${c.market}:`)).length >= 2) continue;
     usedKeys.add(mKey);
     recList.push({
       market: c.market,
@@ -1411,7 +1419,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       ev: c.ev,
       safe: c.published,
     });
-    if (recList.length >= 4) break;
+    if (!highConfidence && recList.length >= 4) break;
   }
   best.recs = recList;
 
