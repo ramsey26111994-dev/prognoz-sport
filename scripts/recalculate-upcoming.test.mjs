@@ -40,9 +40,9 @@ const prediction = (key, overrides = {}) => ({
   retro: false,
   commence: at(),
   market: "ml",
-  probability: 0.7,
-  odds: 1.4,
-  close_odds: 1.4,
+  probability: Math.fround(0.7),
+  odds: Math.fround(1.4),
+  close_odds: Math.fround(1.4),
   published: true,
   pick: pick(),
   ...overrides,
@@ -77,7 +77,7 @@ const keys = [
   "invalid",
 ];
 const predictions = keys.map((key) => {
-  if (key === "unchanged") return prediction(key, { probability: 0.8, pick: pick({ p: 0.8 }) });
+  if (key === "unchanged") return prediction(key, { probability: Math.fround(0.8), pick: pick({ p: 0.8 }) });
   if (key === "settled") return prediction(key, { status: "won" });
   if (key === "retro") return prediction(key, { retro: true });
   if (key === "past") return prediction(key, { commence: at(-1000) });

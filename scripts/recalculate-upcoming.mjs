@@ -255,12 +255,17 @@ export function buildRecalculationDiff({
     nextPick.firstOdds = (same ? oldPick.firstOdds ?? row.odds : null) ?? nextPick.odds;
     nextPick.newsSig = enrich.impact?.sig ?? oldPick.newsSig;
     if (oldPick.superseded) nextPick.superseded = oldPick.superseded;
+    // predictions.probability/odds/close_odds are PostgreSQL real (float4).
+    // Compare and write the same precision so a float64 -> float4 round trip
+    // is not mistaken for a model change.
+    const dbProbability = Math.fround(probability);
+    const dbOdds = odds == null ? null : Math.fround(odds);
     const nextRow = {
       ...row,
       market: nextPick.market,
-      probability,
-      odds,
-      close_odds: odds,
+      probability: dbProbability,
+      odds: dbOdds,
+      close_odds: dbOdds,
       published: asBool(nextPick.published),
       pick: nextPick,
     };
