@@ -59,6 +59,9 @@ export function parseLiquipedia(html: string, wiki: (typeof LP_WIKIS)[number]): 
     if (!home || !away || home.toLowerCase() === "tbd" || away.toLowerCase() === "tbd") continue;
     const headerInfo = chunk.match(/match-ticker-card__header-info">([^<]*)</)?.[1] ?? "";
     const bestOf = parseInt(headerInfo.match(/Bo(\d)/i)?.[1] ?? "0", 10) || null;
+    // The timestamp is not a stable identity: Liquipedia can move a start
+    // while the old cache row is still pending. Keep the match page id too.
+    const esportsMatchId = chunk.match(/Match(?::|%3A)(ID_[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)/i)?.[1];
     const scores = [...chunk.matchAll(/class="[^"]*opponent-score[^"]*"[^>]*>\s*(\d+)\s*</g)].map((x) =>
       parseInt(x[1], 10),
     );
@@ -88,6 +91,7 @@ export function parseLiquipedia(html: string, wiki: (typeof LP_WIKIS)[number]): 
         key: `lp-${wiki.game}-${ts / 60000}-${norm(home).slice(0, 14)}-${norm(away).slice(0, 14)}`,
         game: wiki.game, sport: wiki.label, league, home, away,
         homeLogo: teams[0].logo, awayLogo: teams[1].logo, ts, state, hs, as, bo: bestOf, source: "Liquipedia",
+        esportsMatchId,
       }),
     );
   }
@@ -145,6 +149,7 @@ export async function fetchDotaSeries(): Promise<EvFull[]> {
       esEvent({
         key: `od-${key}`, game: "dota2", sport: "Dota 2", league: (first.league_name ?? "Dota 2").trim(), home: teamA, away: teamB,
         homeLogo: null, awayLogo: null, ts: first.start_time * 1000, state: "post", hs: winsA, as: winsB, bo: bestOf, source: "OpenDota",
+        esportsMatchId: `OpenDota:${key}`,
       }),
     );
   }
@@ -197,19 +202,20 @@ export async function fetchLeaguepedia(): Promise<EvFull[]> {
     if (!t.Team1 || !t.Team2 || /TBD/.test(t.Team1 + t.Team2) || !isFinite(ts)) continue;
     const done = !!t.Winner;
     if (!done && ts < Date.now() - 5 * 3600000) continue;
+    const esportsMatchId = String(t.OverviewPage ?? "").match(/Match(?::|%3A)(ID_[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)/i)?.[1];
     out.push(
       esEvent({
         key: `lp-lol-${ts / 60000}-${norm(t.Team1).slice(0, 14)}-${norm(t.Team2).slice(0, 14)}`, game: "lol", sport: "LoL",
         league: String(t.OverviewPage ?? "LoL").split("/")[0], home: t.Team1, away: t.Team2, homeLogo: null, awayLogo: null, ts,
         state: done ? "post" : ts <= Date.now() ? "in" : "pre", hs: done ? +t.Team1Score || 0 : null, as: done ? +t.Team2Score || 0 : null,
-        bo: +t.BestOf || null, source: "Leaguepedia (резерв после Liquipedia)",
+        bo: +t.BestOf || null, source: "Leaguepedia (резерв после Liquipedia)", esportsMatchId,
       }),
     );
   }
   return out;
 }
 
-function esEvent(e: Pick<EvFull, "key" | "game" | "sport" | "league" | "home" | "away" | "homeLogo" | "awayLogo" | "ts" | "state" | "hs" | "as" | "bo" | "source">): EvFull {
+function esEvent(e: Pick<EvFull, "key" | "game" | "sport" | "league" | "home" | "away" | "homeLogo" | "awayLogo" | "ts" | "state" | "hs" | "as" | "bo" | "source" | "esportsMatchId">): EvFull {
   return {
     ...e, kind: "esport", cat: "esports", country: e.sport, leagueKey: `es:${e.game}:${e.league}`, prio: 50,
     homeAbbr: initials(e.home), awayAbbr: initials(e.away), status: e.state === "in" ? "Идёт" : e.state === "post" ? "Завершён" : "",

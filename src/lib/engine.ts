@@ -92,6 +92,7 @@ import {
   theOddsApiLookup,
 } from "./leagues";
 import { LP_WIKIS, dotaRoster, dotaTeams, lolRosters, wikiRosters, fetchDotaSeries, fetchLeaguepedia, fetchLiquipedia } from "./esports";
+import { dedupeEsportsEvents, type EsportsDedupResult, type EsportsPredictionIdentity } from "./esportsDedup";
 import { hasMovioddsApi, movioddsLookup } from "./moviodds";
 import { hasOddsPapiApi, oddspapiLookup } from "./oddspapi";
 import { eventDisplayOdds, hasOddsLines, mergeOdds } from "./odds";
@@ -120,6 +121,8 @@ type Row = Omit<typeof predictions.$inferSelect, "pick" | "id"> & { pick: Pick }
 interface State {
   boot: Promise<void> | null;
   events: Map<string, EvFull>;
+  /** Legacy esports keys which point at the canonical card/prediction key. */
+  esportsAliases: Map<string, string>;
   enrich: Map<string, Enrich>;
   tried: Map<string, number>;
   detail: Map<string, Detail>;
@@ -149,6 +152,7 @@ const g = globalThis as typeof globalThis & { __prognoz6?: State };
 const S: State = (g.__prognoz6 ??= {
   boot: null,
   events: new Map(),
+  esportsAliases: new Map(),
   enrich: new Map(),
   tried: new Map(),
   detail: new Map(),
@@ -192,6 +196,65 @@ const log = (...a: unknown[]) => console.log("[прогноз]", ...a);
 const touch = () => {
   S.snap = null;
 };
+
+function esportsPredictionIdentities(): EsportsPredictionIdentity[] {
+  return [...S.preds.values()].map((row) => ({
+    eventKey: row.eventKey,
+    status: row.status,
+    retro: row.retro,
+    published: row.published,
+    pickIdentity: row.pick
+      ? `${row.pick.market}:${row.pick.sel}:${row.pick.line ?? "null"}:${row.pick.unit ?? "null"}`
+      : undefined,
+  }));
+}
+
+/** Rows which still represent a distinct fixture; alias rows remain stored for audit/express history. */
+function canonicalPredictionRows(): Row[] {
+  return [...S.preds.values()].filter((row) => !S.esportsAliases?.has(row.eventKey));
+}
+
+function applyEsportsDedup(result: EsportsDedupResult, incomingKeys?: Set<string>) {
+  let changed = false;
+  for (const event of result.canonical) {
+    const old = S.events.get(event.key);
+    if (!old || JSON.stringify(old) !== JSON.stringify(event)) {
+      S.events.set(event.key, event);
+      changed = true;
+    }
+  }
+  if (incomingKeys) {
+    for (const key of incomingKeys) S.dirty.add(result.aliases.get(key) ?? key);
+  }
+  // A canonical key can change when the newer row owns the original forecast.
+  // Reuse existing analytics without deleting the old alias or its history.
+  for (const [alias, canonical] of result.aliases) {
+    if (!S.enrich.has(canonical) && S.enrich.has(alias)) {
+      S.enrich.set(canonical, S.enrich.get(alias)!);
+      changed = true;
+    }
+    if (!S.detail.has(canonical) && S.detail.has(alias)) {
+      S.detail.set(canonical, S.detail.get(alias)!);
+      changed = true;
+    }
+  }
+  const oldAliases = S.esportsAliases ?? new Map<string, string>();
+  const aliasesChanged = oldAliases.size !== result.aliases.size ||
+    [...result.aliases].some(([key, value]) => oldAliases.get(key) !== value);
+  if (aliasesChanged) {
+    S.esportsAliases = result.aliases;
+    changed = true;
+  }
+  if (changed) touch();
+}
+
+/** Recompute aliases in memory only; no database row or settled forecast is deleted. */
+function reconcileEsportsEvents() {
+  S.esportsAliases ??= new Map<string, string>();
+  const events = [...S.events.values()].filter((event) => event.kind === "esport");
+  const result = dedupeEsportsEvents(events, esportsPredictionIdentities());
+  applyEsportsDedup(result);
+}
 
 /** Средняя длительность матча по виду спорта для оценки момента окончания архивных игр. */
 function sportDurationMs(cat: Cat): number {
@@ -316,6 +379,10 @@ type PredRow = typeof predictions.$inferSelect;
 
 /** Ранг состояния события: pre < in < post/off. Состояние никогда не откатывается. */
 const stateRank = (s: EvFull["state"]) => (s === "in" ? 1 : s === "pre" ? 0 : 2);
+const esportsStateRank = (s: EvFull["state"]) => (s === "off" ? 3 : s === "post" ? 2 : s === "in" ? 1 : 0);
+const esportsCancelled = (e: EvFull) =>
+  e.state === "off" || (e.state === "post" && /^(?:Отказ|Неявка|Тех)/i.test(e.status ?? ""));
+const eventRank = (e: EvFull) => (e.kind === "esport" ? esportsStateRank(e.state) : stateRank(e.state));
 /** Суммарный счёт: голы/очки/результат никогда не уменьшаются — счёт не откатывается. */
 const scoreTotal = (e: EvFull) => (e.hs ?? -1) + (e.as ?? -1);
 
@@ -326,10 +393,24 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
     // Чужая запись из БД может быть старше локального лайва: не откатываем
     // состояние и счёт (внутри одного состояния «in» старый 1:0 не должен
     // затирать свежий 2:0 с другого экземпляра).
+    const terminalScoreConflict = Boolean(
+      existing?.kind === "esport" && cleanEv.kind === "esport" &&
+      (existing.state === "post" || existing.state === "off") &&
+      (cleanEv.state === "post" || cleanEv.state === "off") &&
+      existing.hs != null && existing.as != null && cleanEv.hs != null && cleanEv.as != null &&
+      (existing.hs !== cleanEv.hs || existing.as !== cleanEv.as),
+    );
+    const terminalConflict = Boolean(
+      existing?.kind === "esport" && cleanEv.kind === "esport" &&
+      (existing.state === "post" || existing.state === "off") &&
+      (cleanEv.state === "post" || cleanEv.state === "off") &&
+      (esportsCancelled(existing) !== esportsCancelled(cleanEv) || terminalScoreConflict),
+    );
     const stale =
       Boolean(existing) &&
-      (stateRank(existing!.state) > stateRank(cleanEv.state) ||
-        (stateRank(existing!.state) === stateRank(cleanEv.state) && scoreTotal(existing!) > scoreTotal(cleanEv)));
+      (terminalConflict ||
+        eventRank(existing!) > eventRank(cleanEv) ||
+        (eventRank(existing!) === eventRank(cleanEv) && scoreTotal(existing!) > scoreTotal(cleanEv)));
     const evForDetail = stale ? existing! : cleanEv;
     // An older instance may have saved the Flashscore payload before the
     // LiveTennisAPI id was attached. Keep the key on whichever snapshot wins.
@@ -343,6 +424,12 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
     if (existing?.oddspapiFixtureId) {
       cleanEv.oddspapiFixtureId ??= existing.oddspapiFixtureId;
       evForDetail.oddspapiFixtureId ??= existing.oddspapiFixtureId;
+    }
+    // Legacy cache rows predate esportsMatchId. Do not erase a stable provider
+    // ID when another instance writes the older payload shape back.
+    if (existing?.esportsMatchId) {
+      cleanEv.esportsMatchId ??= existing.esportsMatchId;
+      evForDetail.esportsMatchId ??= existing.esportsMatchId;
     }
     if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
@@ -360,6 +447,7 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
     }
   }
   for (const p of preds) S.preds.set(p.eventKey, { ...(p as Row), closeOdds: p.closeOdds ?? null });
+  reconcileEsportsEvents();
 }
 
 type SyncMeta = { s: number; e: number; w?: number; i?: number; a?: number };
@@ -435,6 +523,7 @@ async function pullChangesInner() {
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
   const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
   if (sync) applySync(sync);
+  reconcileEsportsEvents();
   if (evs.length || preds.length || recentPreds.length || exp.length || adj.length || removedExpressCount > 0) touch();
 }
 
@@ -461,6 +550,7 @@ async function restore() {
     } catch {
       // холодный старт
     }
+    reconcileEsportsEvents();
     return;
   }
   const since = new Date(Date.now() - 8 * DAY);
@@ -528,6 +618,7 @@ async function restore() {
   applyModel(m.find((x) => x.key === "model_v6")?.value as ModelState | undefined);
   const sync = m.find((x) => x.key === "sync")?.value as SyncMeta | undefined;
   if (sync) applySync(sync);
+  reconcileEsportsEvents();
   S.pulledAt = Date.now();
 }
 
@@ -555,6 +646,7 @@ export function boot(): Promise<void> {
       storageOk = false;
       log("хранение недоступно, работаем в памяти:", String(e).slice(0, 160));
     }
+    reconcileEsportsEvents();
     log(`восстановлено событий: ${S.events.size}, прогнозов: ${S.preds.size}`);
     const today = mskDay(Date.now());
     const have = [...S.events.values()].filter((e) => mskDay(e.ts) === today).length;
@@ -595,7 +687,7 @@ async function forever(name: string, pause: number, fn: () => Promise<unknown>) 
 async function trainFromArchive() {
   recalibratePlatt();
   if ((S.model.learned?.trainedCount ?? 0) === 0) {
-    const doneRows = [...S.preds.values()]
+    const doneRows = canonicalPredictionRows()
       .filter((r) => (r.status === "won" || r.status === "lost") && !r.pick.lowConf && rowPredictionAllowed(r))
       .sort((a, b) => +a.commence - +b.commence);
     for (const r of doneRows) {
@@ -680,10 +772,11 @@ async function dropPendingPrediction(ev: EvFull): Promise<void> {
 /** Один ограниченный по времени проход конвейера для Vercel/Netlify: счёт, расписание, киберспорт, анализ матчей. */
 /** После обновления модели ещё не начавшиеся матчи пересчитываем сразу по собранным данным, не дожидаясь их очереди. */
 async function repickOutdated(deadline: number) {
+  reconcileEsportsEvents();
   // Пересчёт всех ожидающих прогнозов, посчитанных до смены версии или
   // ревизии правил: старые дыры (котировка вместо статистики, тоталы сетов
   // по рынку) должны исчезнуть, а не жить до старта матча.
-  const list = [...S.preds.values()].filter((r) => {
+  const list = canonicalPredictionRows().filter((r) => {
     const ev = S.events.get(r.eventKey);
     const hidden = Boolean(ev && !bLeaguePredictionAllowed(ev));
     return (
@@ -797,13 +890,35 @@ function dedupSig(e: EvFull): string {
   return `${e.cat}:${mskDay(e.ts)}:${pair}`;
 }
 
+function mergeEsports(incoming: EvFull[]) {
+  if (!incoming.length) return;
+  // The dedupe input is existing rows first and incoming rows second. A stale
+  // same-key payload must not win merely because it was appended last.
+  const safeIncoming = incoming.filter((event) => {
+    const old = S.events.get(event.key);
+    if (!old || old.kind !== "esport") return true;
+    const oldRank = esportsStateRank(old.state);
+    const nextRank = esportsStateRank(event.state);
+    if (oldRank > nextRank) return false;
+    return oldRank !== nextRank || scoreTotal(old) <= scoreTotal(event);
+  });
+  const existing = [...S.events.values()].filter((event) => event.kind === "esport");
+  const result = dedupeEsportsEvents([...existing, ...safeIncoming], esportsPredictionIdentities());
+  // Keep the canonical key stable when a timestamped Liquipedia row moves.
+  // Only the canonical event is written on the next normal cache flush; old
+  // rows and their settled predictions are deliberately left untouched.
+  applyEsportsDedup(result, new Set(safeIncoming.map((event) => event.key)));
+}
+
 function merge(list: EvFull[]) {
+  const sanitized = list.map(sanitizeEv);
+  const esports = sanitized.filter((event) => event.kind === "esport");
   const bySig = new Map<string, string>();
   for (const [k, existing] of S.events) {
     if (existing.kind === "sport") bySig.set(dedupSig(existing), k);
   }
-  for (const raw of list) {
-    const e = sanitizeEv(raw);
+  for (const e of sanitized) {
+    if (e.kind === "esport") continue;
     const dupKey = e.kind === "sport" ? bySig.get(dedupSig(e)) : undefined;
     const key = dupKey ?? e.key;
     // Флаг фида запаздывает, но счёт уже есть и старт прошёл — это лайв
@@ -862,6 +977,7 @@ function merge(list: EvFull[]) {
     S.events.set(e.key, e);
     S.dirty.add(e.key);
   }
+  mergeEsports(esports);
   touch();
 }
 
@@ -1157,8 +1273,9 @@ async function refreshEsports(wikis = LP_WIKIS) {
     try {
       const list = await fetchLiquipedia(w);
       if (w.game === "dota2") {
-        const seen = new Set(list.map((e) => [norm(e.home), norm(e.away)].sort().join("|") + mskDay(e.ts)));
-        list.push(...od.filter((e) => !seen.has([norm(e.home), norm(e.away)].sort().join("|") + mskDay(e.ts))));
+        // OpenDota is a second source, not a reason to discard a fixture by
+        // pair/day. The conservative identity pass below handles true dupes.
+        list.push(...od);
       }
       await put(list);
     } catch (e) {
@@ -1172,7 +1289,8 @@ async function refreshEsports(wikis = LP_WIKIS) {
 }
 
 async function analyseEsports(teams: Map<string, { rating: number }>) {
-  const all = [...S.events.values()].filter((e) => e.kind === "esport");
+  reconcileEsportsEvents();
+  const all = [...S.events.values()].filter((e) => e.kind === "esport" && !S.esportsAliases.has(e.key));
   const index = new Map<string, EvFull[]>();
   const id = (e: EvFull, n: string) => `${e.game}|${norm(n)}`;
   for (const e of all)
@@ -1972,7 +2090,7 @@ async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDr
 // ---------- Экспрессы дня ----------
 
 const finishedAt = (r: Row) => S.events.get(r.eventKey)?.finishedAt ?? +r.commence + sportDurationMs(r.cat as Cat);
-const settledRows = () => [...S.preds.values()].filter((r) => (r.status === "won" || r.status === "lost") && rowPredictionAllowed(r));
+const settledRows = () => canonicalPredictionRows().filter((r) => (r.status === "won" || r.status === "lost") && rowPredictionAllowed(r));
 const expressFactors = () => pickFactors(settledRows().map((r) => ({ cat: r.cat, market: r.market, p: r.probability, won: r.status === "won" })));
 
 async function saveExpress(x: Express, create: boolean) {
@@ -1995,9 +2113,13 @@ async function saveExpress(x: Express, create: boolean) {
   S.express.set(x.id, x);
 }
 
+const canonicalExpressKey = (key: string): string => S.esportsAliases.get(key) ?? key;
+
 function expressEvents(now: number, includeInternal = false) {
-  const visible = new Set(limitUpcomingBLeague([...S.events.values()], now).map((e) => e.key));
-  const events = [...S.preds.values()].flatMap((r) => {
+  reconcileEsportsEvents();
+  const visibleEvents = [...S.events.values()].filter((event) => event.kind !== "esport" || !S.esportsAliases.has(event.key));
+  const visible = new Set(limitUpcomingBLeague(visibleEvents, now).map((e) => e.key));
+  const events = canonicalPredictionRows().flatMap((r) => {
     const ev = S.events.get(r.eventKey);
     return ev && !r.retro && visible.has(ev.key) ? [{ ev, pick: r.pick, status: r.status as PickStatus }] : [];
   });
@@ -2006,11 +2128,13 @@ function expressEvents(now: number, includeInternal = false) {
 
 /** Рассчитывает экспрессы по завершённым матчам и следит, чтобы открытых всегда было не меньше пяти. */
 export async function manageExpresses(debug = false) {
+  reconcileEsportsEvents();
   const now = Date.now();
   const find = (key: string) => {
-    const row = S.preds.get(key);
+    const canonicalKey = S.esportsAliases.get(key) ?? key;
+    const row = S.preds.get(canonicalKey) ?? S.preds.get(key);
     return {
-      ev: S.events.get(key),
+      ev: S.events.get(canonicalKey) ?? S.events.get(key),
       pick: row?.pick,
       status: row?.status as PickStatus | undefined,
       scoreHome: row?.scoreHome,
@@ -2034,7 +2158,7 @@ export async function manageExpresses(debug = false) {
   const events = expressEvents(now);
   const dayEnd = (day + 1) * DAY - 3 * HOUR;
   const factors = expressFactors();
-  const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors);
+  const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors, undefined, { canonicalKey: canonicalExpressKey });
   for (const x of generated) {
     await saveExpress(x, true);
     changed = true;
@@ -2095,7 +2219,7 @@ export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
       adjustedP: candidate.p * factor,
     };
   });
-  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP, EXPRESS_REPLACEMENT_OPTIONS);
+  const generated = buildExpresses(have, events, now, targetDay, dayEnd, factors, minLegP, { ...EXPRESS_REPLACEMENT_OPTIONS, canonicalKey: canonicalExpressKey });
   const ready = generated.length === 5;
   const eventCount = new Set(events.map(({ ev }) => ev.key)).size;
   const mainCandidateCount = unadjustedCandidates.filter((candidate) => candidate.source === "main").length;
@@ -2223,7 +2347,7 @@ async function generateDailyExpresses(dryRun: boolean, now: number, sync = true)
     const existing = have.filter((x) => x.day === targetDay);
     const needed = Math.max(0, DAILY_EXPRESS_TARGET - existing.length);
     const generated = needed > 0
-      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS)
+      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, { ...DAILY_EXPRESS_OPTIONS, canonicalKey: canonicalExpressKey })
       : [];
     const ready = existing.length + generated.length === DAILY_EXPRESS_TARGET && generated.length === needed;
     return { existing, generated, needed, ready };
@@ -2292,7 +2416,7 @@ export async function runDailyExpressGeneration(dryRun = true, now?: number) {
 
 function recalibratePlatt() {
   const byCat = new Map<string, { pRaw: number; y: 0 | 1 }[]>();
-  for (const r of S.preds.values()) {
+  for (const r of canonicalPredictionRows()) {
     if ((r.status !== "won" && r.status !== "lost") || !rowPredictionAllowed(r)) continue;
     // Прогнозы старых версий без pRaw для калибровки не годятся: там записана уже откалиброванная вероятность
     const pRaw = r.pick.pRaw;
@@ -2310,10 +2434,11 @@ function recalibratePlatt() {
 function settleAll(): Promise<void> {
   return (S.settleLock = S.settleLock
     .then(async () => {
+      reconcileEsportsEvents();
       const now = Date.now();
       // Pending upcoming-B.League вне лимита не должен дождаться финиша
       // и затем попасть в историю/банк как обычный завершённый прогноз.
-      for (const row of S.preds.values()) {
+      for (const row of canonicalPredictionRows()) {
         const ev = S.events.get(row.eventKey);
         if (ev && row.status === "pending" && !bLeaguePredictionAllowed(ev)) await dropPendingPrediction(ev);
       }
@@ -2322,7 +2447,7 @@ function settleAll(): Promise<void> {
         const ev = p.status === "won" || p.status === "lost" ? S.events.get(p.eventKey) : null;
         return Boolean(ev && notPlayed(ev));
       };
-      const list = [...S.preds.values()]
+      const list = canonicalPredictionRows()
         .filter((p) => rowPredictionAllowed(p) && p.commence.getTime() < now && (p.status === "pending" || unplayed(p)))
         .sort((a, b) => +a.commence - +b.commence);
       let changed = false;
@@ -3114,16 +3239,40 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
   return job;
 }
 
+/** Current in-memory alias, without booting the engine or triggering a refresh. */
+export function currentEventAlias(key: string): string | undefined {
+  return S.esportsAliases?.get(key);
+}
+
 export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; detail: Detail; ready: boolean } | null> {
   await boot();
+  reconcileEsportsEvents();
+  const requestedKey = key;
+  key = S.esportsAliases.get(key) ?? key;
   let ev = S.events.get(key);
   if (!ev && hasDb) {
-    const dbRow = (await db.select().from(eventsCache).where(eq(eventsCache.key, key)).limit(1).catch(() => []))[0];
-    if (dbRow) {
-      ev = sanitizeEv(dbRow.payload as EvFull);
-      S.events.set(key, ev);
+    // The canonical key may not have been restored yet. Try the requested
+    // legacy key as a fallback, then reconcile so the alias can be resolved.
+    const candidates = key === requestedKey ? [key] : [key, requestedKey];
+    for (const candidate of candidates) {
+      const dbRow = (await db.select().from(eventsCache).where(eq(eventsCache.key, candidate)).limit(1).catch(() => []))[0];
+      if (!dbRow) continue;
+      const loaded = sanitizeEv(dbRow.payload as EvFull);
+      S.events.set(candidate, loaded);
       const en = sanitizeEnrich(dbRow.enrich as Enrich | null);
-      if (en) S.enrich.set(key, en);
+      if (en) S.enrich.set(candidate, en);
+      key = candidate;
+      reconcileEsportsEvents();
+      const resolvedKey = S.esportsAliases.get(key) ?? key;
+      const resolvedEvent = S.events.get(resolvedKey);
+      if (resolvedEvent) {
+        key = resolvedKey;
+        ev = resolvedEvent;
+      } else {
+        key = candidate;
+        ev = loaded;
+      }
+      break;
     }
   }
   if (!ev) return null;
@@ -3205,7 +3354,7 @@ const isSuppressedPick = (ev: EvFull) =>
   SUPPRESSED_PICKS.some((s) => s.home.some((h) => norm(ev.home).startsWith(norm(h))) && s.away.some((a) => norm(ev.away).startsWith(norm(a))));
 
 function view(e: EvFull, full = false): Ev {
-  const { ref: _r, reg: _g, ltaId: _ltaId, sportScoreId: _ssId, sportScoreSlug: _ssSlug, sportScoreUrl: _ssUrl, oddspapiFixtureId: _opId, ...rest } = e as EvFull & { ja?: string; jb?: string };
+  const { ref: _r, reg: _g, ltaId: _ltaId, sportScoreId: _ssId, sportScoreSlug: _ssSlug, sportScoreUrl: _ssUrl, oddspapiFixtureId: _opId, esportsMatchId: _esportsMatchId, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
   delete rest.jb;
   // Как в merge(): счёт уже есть и старт прошёл — это лайв, даже если
@@ -3216,8 +3365,9 @@ function view(e: EvFull, full = false): Ev {
     rest.status = rest.status || "Идёт";
   }
   if (rest.ranks) rest.ranks = { ...rest.ranks, img: undefined };
-  const p = S.preds.get(e.key);
-  const en = S.enrich.get(e.key);
+  const canonicalKey = e.kind === "esport" ? S.esportsAliases.get(e.key) ?? e.key : e.key;
+  const p = S.preds.get(canonicalKey) ?? S.preds.get(e.key);
+  const en = S.enrich.get(canonicalKey) ?? S.enrich.get(e.key);
   if (usesSportScoreEnrich(en)) {
     const note = "SportScore: дополнительные данные";
     rest.fallbackNote = rest.fallbackNote?.includes(note) ? rest.fallbackNote : [rest.fallbackNote, note].filter(Boolean).join("; ");
@@ -3323,9 +3473,11 @@ export async function getSnapshot(partial = false, force = false): Promise<Snaps
   // Свежезавершённые матчи считаем прямо здесь: разбор ошибок, банк и самообучение
   // должны появляться онлайн, а не ждать следующий фоновый проход.
   await settleAll().catch((e) => log("расчёт завершённых:", String(e).slice(0, 120)));
+  reconcileEsportsEvents();
   if (force || !S.snap || Date.now() - S.snap.at > 20_000) {
     const now = Date.now();
-    const availableEvents = limitUpcomingBLeague([...S.events.values()], now);
+    const visibleEvents = [...S.events.values()].filter((event) => event.kind !== "esport" || !S.esportsAliases.has(event.key));
+    const availableEvents = limitUpcomingBLeague(visibleEvents, now);
     const strictTomorrow = availableEvents.filter((e) => e.kind === "sport" && e.state === "pre" && mskDay(e.ts) - mskDay(now) === 1).length;
     const expandTomorrow = strictTomorrow < QUOTA_TARGET;
 
@@ -3446,7 +3598,7 @@ function expressList(now: number): Express[] {
 function buildStats(now: number): StatsView {
   // Общий счёт ведём по главному прогнозу каждого матча, сделанному до старта. Отобранные ставки с перевесом — отдельной строкой
   // Fallback-пики по слабым данным (lowConf) — только показ: не счёт, не банк.
-  const conf = [...S.preds.values()].filter((r) => !r.pick.lowConf && rowPredictionAllowed(r));
+  const conf = canonicalPredictionRows().filter((r) => !r.pick.lowConf && rowPredictionAllowed(r));
   const pub = conf;
   const done = (r: Row) => r.status === "won" || r.status === "lost";
   const byTime = (a: Row, b: Row) => finishedAt(a) - finishedAt(b);

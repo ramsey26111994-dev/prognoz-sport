@@ -195,6 +195,8 @@ export interface EvFull extends Ev {
   sportScoreUrl?: string;
   /** OddsPapi fixture id, retained server-side for current and historical lookups. */
   oddspapiFixtureId?: string;
+  /** Stable provider match id (for example Liquipedia's Match:ID_…). */
+  esportsMatchId?: string;
   ref?: {
     id: string;
     h: string;
