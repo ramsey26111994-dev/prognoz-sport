@@ -69,11 +69,28 @@ export function canonical(value) {
   return result;
 }
 
+/** Numeric comparison tolerance for JSONB/model floating-point noise. */
+export function canonicalSemantic(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (value == null) return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    return Math.abs(value) < 1_000_000 ? Number(value.toFixed(6)) : Number(value.toPrecision(10));
+  }
+  if (typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((item) => canonicalSemantic(item));
+  const result = {};
+  for (const key of Object.keys(value).sort()) {
+    if (value[key] !== undefined) result[key] = canonicalSemantic(value[key]);
+  }
+  return result;
+}
+
 /** Fields which affect the forecast, excluding explanation timestamps/text. */
 export function stablePick(pick) {
   const copy = { ...parsePick(pick) };
   for (const field of VOLATILE_PICK_FIELDS) delete copy[field];
-  return canonical(copy);
+  return canonicalSemantic(copy);
 }
 
 function sha256(value) {
@@ -269,22 +286,22 @@ export function buildRecalculationDiff({
       published: asBool(nextPick.published),
       pick: nextPick,
     };
-    const beforeHash = {
+    const beforeHash = canonicalSemantic({
       market: row.market,
       probability: asNumber(row.probability),
       odds: asNumber(row.odds),
       closeOdds: asNumber(row.close_odds),
       published: asBool(row.published),
       pick: stablePick(oldPick),
-    };
-    const afterHash = {
+    });
+    const afterHash = canonicalSemantic({
       market: nextRow.market,
       probability: nextRow.probability,
       odds: nextRow.odds,
       closeOdds: nextRow.close_odds,
       published: nextRow.published,
       pick: stablePick(nextPick),
-    };
+    });
     if (JSON.stringify(canonical(beforeHash)) === JSON.stringify(canonical(afterHash))) {
       unchanged.push(key);
       continue;

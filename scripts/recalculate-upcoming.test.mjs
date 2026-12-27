@@ -111,7 +111,7 @@ const predictFn = (ev) => {
   if (ev.key === "no-prediction") return null;
   if (ev.key === "invalid") return pick({ p: 2 });
   volatile += 1;
-  if (ev.key === "unchanged") return pick({ p: 0.8, fixedAt: volatile, why: `volatile ${volatile}` });
+  if (ev.key === "unchanged") return pick({ p: 0.8, pStat: 0.7200000001, noVigP: 0.7000000001, fixedAt: volatile, why: `volatile ${volatile}` });
   return pick({ p: 0.82, odds: 1.5, fixedAt: volatile, why: `volatile ${volatile}` });
 };
 
