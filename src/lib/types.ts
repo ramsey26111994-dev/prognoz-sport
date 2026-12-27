@@ -193,6 +193,8 @@ export interface EvFull extends Ev {
   sportScoreId?: string;
   sportScoreSlug?: string;
   sportScoreUrl?: string;
+  /** OddsPapi fixture id, retained server-side for current and historical lookups. */
+  oddspapiFixtureId?: string;
   ref?: {
     id: string;
     h: string;
@@ -322,6 +324,8 @@ export interface Enrich {
   modelOdds?: Odds | null;
   /** Последние реальные bookmaker rows SportScore, сохранённые отдельно для обновления кэша. */
   sportScoreOdds?: Odds | null;
+  /** Отдельная линия OddsPapi, чтобы кэш не смешивал текущие и исторические снимки. */
+  oddspapiOdds?: Odds | null;
   oddsChecks?: SourceCheck[];
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;

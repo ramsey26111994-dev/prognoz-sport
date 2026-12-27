@@ -75,13 +75,16 @@ export function mergeOdds(...parts: (Odds | null | undefined)[]): Odds | null {
  * Display line for an enrichment. New records already contain the combined
  * `odds`; older/partial records may only have the separate SportScore field.
  * Avoid merging an already combined source twice (which would duplicate its
- * attribution name).
+ * attribution name). Older/partial records may keep OddsPapi separately too.
  */
-export function eventDisplayOdds(en?: Pick<Enrich, "odds" | "sportScoreOdds" | "oddsChecks"> | null): Odds | null {
+export function eventDisplayOdds(
+  en?: Pick<Enrich, "odds" | "sportScoreOdds" | "oddspapiOdds" | "oddsChecks"> | null,
+): Odds | null {
   const alreadyCombined = Boolean(
-    en?.odds?.source?.name?.includes("SportScore") ||
+    (en?.odds?.source?.name?.includes("SportScore") ||
       (!en?.sportScoreOdds &&
-        en?.oddsChecks?.some((check) => check.name.startsWith("SportScore · котировки") && check.status === "ok")),
+        en?.oddsChecks?.some((check) => check.name.startsWith("SportScore · котировки") && check.status === "ok"))) &&
+      (!en?.oddspapiOdds || en?.odds?.source?.name?.includes("OddsPapi")),
   );
-  return alreadyCombined ? (en?.odds ?? null) : mergeOdds(en?.odds, en?.sportScoreOdds);
+  return alreadyCombined ? (en?.odds ?? null) : mergeOdds(en?.odds, en?.sportScoreOdds, en?.oddspapiOdds);
 }

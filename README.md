@@ -45,13 +45,23 @@ Free tariff — **30 запросов в минуту и 100 в день**. От
 
 Наличие коэффициентов само по себе не создаёт прогноз: модель по-прежнему требует независимой формы, H2H или рейтинга. Если их нет, карточка показывает реальную линию и честно объясняет, почему главного прогноза пока нет. После добавления ключа нужно перезапустить расчёт `/api/cron`; живой ответ провайдера до этого не проверяется.
 
+## OddsPapi для киберспорта (опционально, требует live-проверки)
+
+OddsPapi v4 добавляется только серверной переменной `ODDSPAPI_KEY` (не `NEXT_PUBLIC_…` и не в чат). Адаптер поддерживает Dota 2, CS2, LoL и Valorant, но ID спортивных дисциплин берутся из `/v4/sports`, а market/outcome IDs — из `/v4/markets`; примеры ID из документации не hardcodeятся.
+
+Для upcoming-матчей адаптер использует `/v4/fixtures` и `/v4/odds`, для settled fixtures — `/v4/historical-odds`. Сопоставление требует обеих сторон, совместимого турнира и близкого времени старта; неоднозначные матчи отбрасываются. Используются только активные whole-match winner рынки без exchanges, player props и period-qualified линий. Текущие ответы кэшируются на 5 минут, справочники — на 7 дней, история settled fixture — на 7 дней. Запросы к одному endpoint сериализуются с documented интервалами; автоматических tight retry нет.
+
+Free tariff в документации: 250 запросов в месяц, current odds/reference calls расходуют квоту, historical odds не расходует квоту, но на Free работает только для `statusId=2` и требует не более трёх bookmakers. **Фактическая доступность четырёх дисциплин, bookmakers и истории конкретным ключом ещё не проверена.** Также перед публичным запуском нужно подтвердить право показа/распространения данных в [terms](https://oddspapi.io/us/legal/terms): standalone resale/repackaging/redistribution там ограничены. Исторический снимок не должен считаться официальной opening/closing линией без отдельной проверки.
+
+Для безлимитной проверки аккаунта без вывода ключа задайте `ODDSPAPI_KEY` в server environment и запустите `npx tsx scripts/oddspapi-account.ts`. Скрипт печатает только sanitized subscription/sport/bookmaker/quota fields; raw account response и URL с `apiKey` не логируются.
+
 ## Быстрый публичный деплой (без плашки песочницы)
 
 ### Вариант 1: Vercel (рекомендуется — бесплатный домен `*.vercel.app`)
 1. Экспортируйте проект в свой GitHub-репозиторий.
 2. Зайдите на [vercel.com/new](https://vercel.com/new) и импортируйте репозиторий.
 3. (Рекомендуется для вечного общего архива банка) Подключите бесплатную БД **Neon Postgres** во вкладке *Storage* — переменная `DATABASE_URL` добавится автоматически. Таблицы создаются сами при первом запуске (`ensureSchema`).
-4. При желании задайте `ODDS_API_KEY`, `MOVIODDS_API_KEY`, `LIVETENNISAPI_KEY` и `CRON_SECRET` по образцу из `.env.example`.
+4. При желании задайте `ODDS_API_KEY`, `MOVIODDS_API_KEY`, `ODDSPAPI_KEY`, `LIVETENNISAPI_KEY` и `CRON_SECRET` по образцу из `.env.example` (только server environment, не `NEXT_PUBLIC_…`).
 5. Нажмите **Deploy** — через ~60 секунд сайт откроется по чистому публичному адресу `https://<ваш-проект>.vercel.app`. Планировщик из `vercel.json` (`/api/cron`) и клиентский таймер (90 сек) будут обновлять матчи и рассчитывать банк автоматически.
 
 ### Вариант 2: Netlify (`*.netlify.app`)
