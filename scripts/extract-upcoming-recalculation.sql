@@ -76,5 +76,5 @@ SELECT jsonb_build_object(
       ) AS e
     ),
     '[]'::jsonb
-  ) AS extract
-);
+  )
+) AS extract;
