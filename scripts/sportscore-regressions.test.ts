@@ -16,6 +16,7 @@ import {
   sportScoreMatchId,
   sportScoreMatchSlug,
   sportScoreMatchToEvent,
+  sportScoreMatchToGame,
   sportScoreOddsToOdds,
   sportScoreStandingGroups,
   sportScoreState,
@@ -61,6 +62,33 @@ assert.equal(tennisEvent.awayLogo, null);
 const urlOnlyTennis = { ...finishedTennis, id: undefined, slug: undefined };
 assert.equal(sportScoreMatchId(urlOnlyTennis), "pxwrxjf0e5zomyk");
 assert.equal(sportScoreMatchSlug(urlOnlyTennis), "thiago-agustin-tirante-vs-taylor-fritz");
+
+// Real fixture/team/H2H rows can contain only a -vs- slug and no id. Use a
+// local, timestamped key for those rows without claiming a provider id.
+const slugOnlyTennis = {
+  ...finishedTennis,
+  id: undefined,
+  url: "/tennis/match/thiago-agustin-tirante-vs-taylor-fritz/",
+};
+const slugOnlyTs = Date.parse(slugOnlyTennis.time);
+const slugOnlyEvent = sportScoreMatchToEvent(slugOnlyTennis, NOW);
+assert.ok(slugOnlyEvent);
+assert.equal(slugOnlyEvent.sportScoreId, undefined);
+assert.equal(slugOnlyEvent.sportScoreSlug, "thiago-agustin-tirante-vs-taylor-fritz");
+assert.equal(slugOnlyEvent.key, `ss:tennis:slug:thiago-agustin-tirante-vs-taylor-fritz:${slugOnlyTs}`);
+const slugOnlyGame = sportScoreMatchToGame(slugOnlyTennis, "home", NOW);
+assert.ok(slugOnlyGame);
+assert.equal(slugOnlyGame.id, `ss:slug:thiago-agustin-tirante-vs-taylor-fritz:${slugOnlyTs}`);
+assert.deepEqual([slugOnlyGame.gf, slugOnlyGame.ga, slugOnlyGame.r], [2, 1, "W"]);
+assert.equal(sportScoreH2HToGames({ matches: [slugOnlyTennis] }, "taylor-fritz", "thiago-agustin-tirante", NOW).length, 1);
+const laterSlugOnlyGame = sportScoreMatchToGame({ ...slugOnlyTennis, time: "2026-11-15T12:00:00+00:00" }, "home", NOW);
+assert.ok(laterSlugOnlyGame);
+assert.notEqual(laterSlugOnlyGame.id, slugOnlyGame.id, "repeated meetings must not share a local key");
+assert.equal(
+  sportScoreMatchToEvent({ ...slugOnlyTennis, url: undefined }, NOW),
+  null,
+  "a row without either a provider id or a match slug is not identifiable",
+);
 
 // The list envelope does not repeat sport on every row; the explicit sport
 // argument is the fallback when the row itself has no sport field.
@@ -129,6 +157,24 @@ const detail = {
   },
 };
 assert.deepEqual(sportScoreStats(detail)[0], { label: "Ball Possession", h: "44", a: "56", hv: 44, av: 56 });
+const tennisDetail = {
+  match: {
+    stats: [],
+    tennis_stats: [
+      { label: "Aces", home: "2", away: "0" },
+      { label: "1st serve %", home: "52%", away: "63%", home_pct: 44, away_pct: 56 },
+    ],
+  },
+};
+assert.deepEqual(sportScoreStats(tennisDetail), [
+  { label: "Aces", h: "2", a: "0", hv: 2, av: 0 },
+  { label: "1st serve %", h: "52%", a: "63%", hv: 52, av: 63 },
+]);
+assert.equal(
+  sportScoreStats({ match: { ...tennisDetail.match, stats: [{ label: "Generic", home: 1, away: 2 }] } })[0].label,
+  "Generic",
+  "generic stats keep priority when both protocol arrays are present",
+);
 assert.deepEqual(sportScoreIncidents(detail), [{ side: 2, min: "69", type: "Yellow card", name: "" }]);
 const parsedOdds = sportScoreOddsToOdds(detail);
 assert.ok(parsedOdds);
@@ -260,6 +306,26 @@ const reversed = {
 assert.equal(alignSportScoreMatch(reversed, appTennisEvent)?.flip, true);
 assert.equal(alignSportScoreMatch({ ...upcomingSportScore, time: "2026-12-24T18:00:00Z" }, appTennisEvent), null);
 assert.equal(
+  alignSportScoreMatch({ ...upcomingSportScore, competition: undefined }, appTennisEvent),
+  null,
+  "name-only alignment requires a confirmed tournament",
+);
+assert.equal(
+  alignSportScoreMatch(
+    { ...upcomingSportScore, competition: "Tennis" },
+    { ...appTennisEvent, league: "Tennis", ref: undefined },
+  ),
+  null,
+  "generic tennis labels cannot bypass tournament alignment",
+);
+assert.ok(
+  alignSportScoreMatch(
+    { ...upcomingSportScore, competition: "A different display label" },
+    { ...appTennisEvent, sportScoreId: "sportscore-upcoming-1" },
+  ),
+  "an exact provider id remains authoritative when labels differ",
+);
+assert.equal(
   alignSportScoreMatch({ ...upcomingSportScore, id: "different-match" }, { ...appTennisEvent, sportScoreId: "expected-match" }),
   null,
   "a different provider id must not be attached to an existing event",
@@ -268,6 +334,14 @@ assert.equal(
   alignSportScoreMatch({ ...upcomingSportScore, id: undefined }, { ...appTennisEvent, sportScoreId: "expected-match" }),
   null,
   "an id derived from the provider URL is also checked",
+);
+assert.equal(
+  alignSportScoreMatch(
+    { ...upcomingSportScore, id: undefined, url: "/tennis/match/thiago-agustin-tirante-vs-taylor-fritz/" },
+    { ...appTennisEvent, sportScoreId: "expected-match" },
+  ),
+  null,
+  "a slug-only row cannot replace a known provider id by names alone",
 );
 
 const liveSportScore = {

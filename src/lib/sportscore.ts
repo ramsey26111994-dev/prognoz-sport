@@ -332,10 +332,14 @@ export function sportScoreMatchToEvent(match: SportScoreMatch, now = Date.now(),
   const sport = assertSportScoreSport(requestedSport);
   const cat = sportScoreCat(sport);
   const id = sportScoreMatchId(match);
+  const slug = sportScoreMatchSlug(match);
   const home = text(match.home);
   const away = text(match.away);
   const ts = timestampValue(match.time);
-  if (!cat || !id || !home || !away || ts == null) return null;
+  // A fixture list row may have only a -vs- slug. Keep that row usable with
+  // a local key, but never present the slug as a provider match id.
+  const localId = id ?? (slug && ts != null ? `slug:${slug}:${ts}` : null);
+  if (!cat || !localId || !home || !away || ts == null) return null;
   const state = sportScoreState(match.status, ts, now);
   if (!state) return null;
   const score = scores(match, state);
@@ -343,9 +347,9 @@ export function sportScoreMatchToEvent(match: SportScoreMatch, now = Date.now(),
   const competitionSlug = text(match.competition_slug) || slugify(league) || "unknown";
   const bestOf = integerValue(match.best_of);
   const event: EvFull = {
-    key: `ss:${sport}:${id}`,
-    sportScoreId: id,
-    sportScoreSlug: sportScoreMatchSlug(match) ?? undefined,
+    key: `ss:${sport}:${localId}`,
+    sportScoreId: id ?? undefined,
+    sportScoreSlug: slug ?? undefined,
     sportScoreUrl: matchUrl(match) ?? undefined,
     kind: "sport",
     cat,
@@ -380,10 +384,14 @@ export function sportScoreMatchToEvent(match: SportScoreMatch, now = Date.now(),
 export function sportScoreMatchToGame(match: SportScoreMatch, perspective: "home" | "away", now = Date.now()): Game | null {
   if (!match || typeof match !== "object") return null;
   const id = sportScoreMatchId(match);
+  const slug = sportScoreMatchSlug(match);
   const ts = timestampValue(match.time);
   const home = text(match.home);
   const away = text(match.away);
-  if (!id || ts == null || !home || !away || sportScoreState(match.status, ts, now) !== "post") return null;
+  // The timestamp distinguishes repeated meetings between the same players.
+  // This is a local deduplication key, not a fabricated SportScore id.
+  const localId = id ?? (slug && ts != null ? `slug:${slug}:${ts}` : null);
+  if (!localId || ts == null || !home || !away || sportScoreState(match.status, ts, now) !== "post") return null;
   const hs = integerValue(match.home_score);
   const as = integerValue(match.away_score);
   if (hs == null || as == null) return null;
@@ -391,7 +399,7 @@ export function sportScoreMatchToGame(match: SportScoreMatch, perspective: "home
   const gf = isHome ? hs : as;
   const ga = isHome ? as : hs;
   return {
-    id: `ss:${id}`,
+    id: `ss:${localId}`,
     ts,
     opp: isHome ? away : home,
     oppLogo: safeLogo(isHome ? match.away_logo : match.home_logo),
@@ -478,9 +486,13 @@ export function selectSportScoreTable(groups: SportScoreStandingGroup[], homeId:
 
 export function sportScoreStats(payload: unknown): { label: string; h: string; a: string; hv: number; av: number }[] {
   const match = matchFromPayload(payload);
-  if (!Array.isArray(match?.stats)) return [];
+  // Tennis details commonly put the protocol in tennis_stats while leaving
+  // the generic stats array empty. Generic stats keep priority when present.
+  const generic = Array.isArray(match?.stats) ? match.stats : [];
+  const tennis = Array.isArray(match?.tennis_stats) ? match.tennis_stats : [];
+  const rows = generic.length ? generic : tennis;
   const out: { label: string; h: string; a: string; hv: number; av: number }[] = [];
-  for (const raw of match.stats) {
+  for (const raw of rows) {
     const row = record(raw);
     const label = text(row?.label);
     const h = displayText(row?.home);

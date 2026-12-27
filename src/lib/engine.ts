@@ -59,7 +59,13 @@ import {
 } from "./livetennisapi";
 import { fetchSportScoreFixtures, sportScoreMatchToEvent } from "./sportscore";
 import { alignSportScoreMatch, applySportScoreMetadata, usesSportScoreEnrich } from "./sportscoreFallback";
-import { applyCombinedSportScoreMetadata, archiveEventForm, fetchCombinedSportScoreFallback, sportScoreEventSport } from "./multiSourceFallback";
+import {
+  applyCombinedSportScoreMetadata,
+  archiveEventForm,
+  fetchCombinedSportScoreFallback,
+  hasSportScoreFallbackContext,
+  sportScoreEventSport,
+} from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
@@ -1384,7 +1390,7 @@ function sportScoreOddsCheck(en?: Enrich | null): SourceCheck | undefined {
  * refresh never has to recalculate a published pick.
  */
 function sportScoreOddsRefreshDue(ev: EvFull, en?: Enrich | null, now = Date.now()): boolean {
-  if (!sportScoreEventSport(ev) || ev.state === "off") return false;
+  if (!sportScoreEventSport(ev) || ev.state === "off" || !hasSportScoreFallbackContext(ev)) return false;
   if (!en) return true;
   const last = S.tried.get(`ss-odds:${ev.key}`) ?? 0;
   // Migrate old combined cache rows once; they do not have a separate
@@ -1450,9 +1456,12 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   }
 
   const sportScoreSupported = sportScoreEventSport(ev);
-  const sportScoreContext = hasFsRef || Boolean(ev.sportScoreId || ev.sportScoreSlug);
+  const sportScoreContext = hasSportScoreFallbackContext(ev);
   const formMissing = !games.home.length || !games.away.length || !games.h2h.length;
-  const sportScoreFormRequested = Boolean(sportScoreSupported) && sportScoreContext && (ev.state === "pre" || ev.state === "in") && formMissing;
+  // Fallback-only tennis events (LiveTennisAPI or a slug-only SportScore row)
+  // have no Flashscore ref, but remain eligible for a bounded aligned search.
+  const sportScoreFormRequested =
+    Boolean(sportScoreSupported) && sportScoreContext && (ev.state === "pre" || ev.state === "in") && formMissing;
   // SportScore is attempted for every supported sport, not just tennis or
   // events with a missing primary line. The adapter still requires an exact
   // participant/time alignment before any bookmaker row is accepted.
@@ -3037,7 +3046,9 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
         homeForm: false,
         awayForm: false,
         h2h: false,
-        search: false,
+        // API-only tennis can be aligned by its event day. The fallback's
+        // context guard excludes events without ref/selector/API-only context.
+        search: ev.cat === "tennis" && !ev.ref && !ev.sportScoreId && !ev.sportScoreSlug,
         detail: true,
       }).catch(() => null);
       if (sportScoreDetail) {
