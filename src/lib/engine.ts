@@ -2357,9 +2357,20 @@ async function generateDailyExpresses(
   const dayEnd = (targetDay + 1) * DAY - 3 * HOUR;
   const events = expressEvents(now, true).filter(({ ev }) => mskDay(ev.ts) === targetDay);
   const factors = expressFactors();
-  const candidateCount = expressCandidateSummary(events, now, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS).length;
+  const candidateList = expressCandidateSummary(events, now, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS);
+  const candidateEventKeys = [...new Set(candidateList.map((candidate) => canonicalExpressKey(candidate.key)))];
   const build = (have: Express[]) => {
     const existing = have.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
+    const used = new Set(
+      have
+        .filter((x) => !isStalePendingExpress(x, now) && x.status === "pending")
+        .flatMap((x) => x.legs.filter((leg) => leg.status === "pending").map((leg) => canonicalExpressKey(leg.key))),
+    );
+    const availableCandidateEventKeys = [...new Set(
+      candidateList
+        .filter((candidate) => !used.has(canonicalExpressKey(candidate.key)))
+        .map((candidate) => canonicalExpressKey(candidate.key)),
+    )];
     const needed = Math.max(0, DAILY_EXPRESS_TARGET - existing.length);
     const generated = needed > 0
       ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, { ...DAILY_EXPRESS_OPTIONS, canonicalKey: canonicalExpressKey })
@@ -2367,7 +2378,7 @@ async function generateDailyExpresses(
     const validExisting = existing.every(validDailyExpress);
     const complete = generated.every(validDailyExpress);
     const ready = validExisting && complete && existing.length + generated.length === DAILY_EXPRESS_TARGET && generated.length === needed;
-    return { existing, generated, needed, ready, validExisting };
+    return { existing, generated, needed, ready, validExisting, availableCandidateEventKeys };
   };
   const makeResult = (batch: ReturnType<typeof build>, written: boolean) => {
     const targetCards = [...batch.existing, ...batch.generated];
@@ -2395,7 +2406,11 @@ async function generateDailyExpresses(
       forced: force,
       eventCount: new Set(events.map(({ ev }) => ev.key)).size,
       predictionCount: events.length,
-      candidateCount,
+      candidateCount: candidateEventKeys.length,
+      candidatePickCount: candidateList.length,
+      candidateEventKeys,
+      availableCandidateCount: batch.availableCandidateEventKeys.length,
+      availableCandidateEventKeys: batch.availableCandidateEventKeys,
       existingTarget: batch.existing.map((x) => ({ id: x.id, status: x.status })),
       // Старое поле оставлено для совместимости с существующими workflows.
       existingTomorrow: batch.existing.map((x) => ({ id: x.id, status: x.status })),

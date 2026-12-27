@@ -66,12 +66,19 @@ jobs:
               for key in (
                   "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
                   "forced", "ready", "reason", "eventCount", "predictionCount", "candidateCount",
-                  "existingTarget", "written", "deleted",
+                  "candidatePickCount", "candidateEventKeys", "availableCandidateCount",
+                  "availableCandidateEventKeys", "existingTarget", "written", "deleted",
               )
               if key in data
           }
-          safe["generated"] = data.get("generated", [])
-          safe["targetCards"] = data.get("targetCards", [])
+          def compact(cards):
+              return [
+                  {"id": x.get("id"), "day": x.get("day"), "p": x.get("p"),
+                   "legs": [leg.get("key") for leg in x.get("legs", [])]}
+                  for x in cards
+              ]
+          safe["generated"] = compact(data.get("generated", []))
+          safe["targetCards"] = compact(data.get("targetCards", []))
           print("::notice title=Daily expresses::" + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
           if status != 200 or not data.get("ok"):
               sys.exit(1)
