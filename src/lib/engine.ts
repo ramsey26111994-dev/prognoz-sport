@@ -2379,21 +2379,31 @@ async function generateDailyExpresses(
   const factors = expressFactors();
   const candidateList = expressCandidateSummary(events, now, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS);
   const candidateEventKeys = [...new Set(candidateList.map((candidate) => canonicalExpressKey(candidate.key)))];
-  const candidateKeySet = new Set(candidateEventKeys);
+  const candidatePickKeys = new Set(candidateList.map((candidate) =>
+    `${canonicalExpressKey(candidate.key)}|${candidate.market}|${candidate.sel}|${candidate.line ?? "null"}|${candidate.unit ?? "null"}`,
+  ));
   const highConfidence = events.filter(({ ev, pick, status }) =>
     status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < dayEnd &&
     pick.p >= 0.8 && pick.odds != null && pick.odds >= DAILY_EXPRESS_OPTIONS.minOdds,
   );
+  const highConfidenceInternal = highConfidence.filter(({ source }) => source === "internal");
   const highConfidenceEventKeys = [...new Set(highConfidence.map(({ ev }) => canonicalExpressKey(ev.key)))];
-  const highConfidenceExcluded = highConfidence
-    .filter(({ ev }) => !candidateKeySet.has(canonicalExpressKey(ev.key)))
+  const highConfidenceInternalEventKeys = [...new Set(highConfidenceInternal.map(({ ev }) => canonicalExpressKey(ev.key)))];
+  const factorByKey = new Map(factors.map((factor) => [factor.key, factor.k]));
+  const highConfidenceExcluded = highConfidenceInternal
+    .filter(({ ev, pick }) => !candidatePickKeys.has(
+      `${canonicalExpressKey(ev.key)}|${pick.market}|${pick.sel}|${pick.line ?? "null"}|${pick.unit ?? "null"}`,
+    ))
     .slice(0, 40)
-    .map(({ ev, pick, source }) => ({
-      key: canonicalExpressKey(ev.key), source: source ?? "main", p: pick.p, odds: pick.odds,
-      market: pick.market, sel: pick.sel, line: pick.line, uncertain: Boolean(pick.uncertain),
-      pStat: pick.pStat ?? null, noVigP: pick.noVigP, edge: pick.edge ?? null, ev: pick.ev ?? null,
-      published: pick.published, lowConf: Boolean(pick.lowConf),
-    }));
+    .map(({ ev, pick }) => {
+      const factor = Math.min(1, factorByKey.get(`${ev.cat}:${pick.market}`) ?? 1);
+      return {
+        key: canonicalExpressKey(ev.key), cat: ev.cat, p: pick.p, odds: pick.odds,
+        market: pick.market, sel: pick.sel, line: pick.line, factor, adjustedP: pick.p * factor,
+        uncertain: Boolean(pick.uncertain), pStat: pick.pStat ?? null, noVigP: pick.noVigP,
+        edge: pick.edge ?? null, ev: pick.ev ?? null, published: pick.published, lowConf: Boolean(pick.lowConf),
+      };
+    });
   const build = (have: Express[]) => {
     const existing = have.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
     const used = new Set(
@@ -2446,6 +2456,10 @@ async function generateDailyExpresses(
       candidateEventKeys,
       highConfidenceEventCount: highConfidenceEventKeys.length,
       highConfidencePickCount: highConfidence.length,
+      highConfidenceInternalEventCount: highConfidenceInternalEventKeys.length,
+      highConfidenceInternalPickCount: highConfidenceInternal.length,
+      candidateInternalPickCount: candidateList.filter((candidate) => candidate.source === "internal").length,
+      candidateInternalEventCount: new Set(candidateList.filter((candidate) => candidate.source === "internal").map((candidate) => canonicalExpressKey(candidate.key))).size,
       highConfidenceExcluded,
       availableCandidateCount: batch.availableCandidateEventKeys.length,
       availableCandidateEventKeys: batch.availableCandidateEventKeys,

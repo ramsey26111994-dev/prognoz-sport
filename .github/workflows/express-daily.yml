@@ -67,7 +67,8 @@ jobs:
                   "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
                   "forced", "ready", "reason", "storageError", "eventCount", "predictionCount", "candidateCount",
                   "candidatePickCount", "candidateEventKeys", "highConfidenceEventCount",
-                  "highConfidencePickCount", "highConfidenceExcluded", "availableCandidateCount",
+                  "highConfidencePickCount", "highConfidenceInternalEventCount", "highConfidenceInternalPickCount",
+                  "candidateInternalPickCount", "candidateInternalEventCount", "highConfidenceExcluded", "availableCandidateCount",
                   "availableCandidateEventKeys", "existingTarget", "written", "deleted",
               )
               if key in data
