@@ -291,6 +291,90 @@ export function expressCandidateSummary(
   }));
 }
 
+interface ExpressTriple {
+  keys: string[];
+  legs: ExpressLeg[];
+  probability: number;
+}
+
+/**
+ * Ищет полный набор непересекающихся троек для дневного targetTotal.
+ * Greedy может потратить сильные события на первую карточку и оставить
+ * последнюю ниже combined-p, хотя допустимый batch существует. Здесь каждый
+ * event представлен лучшей допустимой ногой, а порог combined-p не изменён.
+ * Ограничение узлов защищает serverless от combinatorial explosion; при его
+ * исчерпании caller просто продолжит прежний greedy-путь.
+ */
+function findCompleteExpressBatch(
+  events: ExpressEvent[],
+  now: number,
+  horizons: number[],
+  factors: ExpressStats["factors"],
+  minLegP: number,
+  options: ExpressBuildOptions,
+  used: Set<string>,
+  need: number,
+  threshold: number,
+): ExpressLeg[][] | null {
+  const canonicalKey = options.canonicalKey ?? ((key: string) => key);
+  const byEvent = new Map<string, Cand>();
+  for (const horizon of horizons) {
+    for (const candidate of candidates(events, now, horizon, factors, minLegP, options)) {
+      const key = canonicalKey(candidate.leg.key);
+      if (used.has(key)) continue;
+      const previous = byEvent.get(key);
+      if (!previous || candidate.leg.p > previous.leg.p ||
+        (candidate.leg.p === previous.leg.p && candidate.score > previous.score)) {
+        byEvent.set(key, candidate);
+      }
+    }
+  }
+  const entries = [...byEvent.entries()].map(([key, candidate]) => ({ key, candidate }));
+  if (entries.length < need * LEGS) return null;
+
+  const triples: ExpressTriple[] = [];
+  for (let i = 0; i < entries.length - 2; i++) {
+    for (let j = i + 1; j < entries.length - 1; j++) {
+      for (let k = j + 1; k < entries.length; k++) {
+        const chosen = [entries[i], entries[j], entries[k]];
+        const probability = chosen.reduce((value, entry) => value * entry.candidate.leg.p, 1);
+        if (probability < threshold) continue;
+        triples.push({
+          keys: chosen.map((entry) => entry.key),
+          legs: chosen.map((entry) => entry.candidate.leg),
+          probability,
+        });
+      }
+    }
+  }
+  triples.sort((a, b) => b.probability - a.probability);
+
+  let nodes = 0;
+  const maxNodes = 100_000;
+  const search = (start: number, blocked: Set<string>, chosen: ExpressTriple[]): ExpressTriple[] | null => {
+    if (chosen.length === need) return chosen;
+    if (nodes >= maxNodes) return null;
+    nodes++;
+    const remaining = need - chosen.length;
+    if (triples.length - start < remaining) return null;
+    let available = 0;
+    for (const { key } of entries) if (!blocked.has(key)) available++;
+    if (available < remaining * LEGS) return null;
+    for (let i = start; i <= triples.length - remaining; i++) {
+      if (nodes >= maxNodes) return null;
+      const triple = triples[i];
+      if (triple.keys.some((key) => blocked.has(key))) continue;
+      const nextBlocked = new Set(blocked);
+      for (const key of triple.keys) nextBlocked.add(key);
+      const result = search(i + 1, nextBlocked, [...chosen, triple]);
+      if (result) return result;
+    }
+    return null;
+  };
+  const found = search(0, new Set(), []);
+  return found?.map((triple) => triple.legs) ?? null;
+}
+
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
@@ -317,6 +401,32 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
   const canonicalKey = options.canonicalKey ?? ((key: string) => key);
   const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
+  if (options.targetTotal != null && need > 0) {
+    const optimized = findCompleteExpressBatch(
+      events,
+      now,
+      [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR],
+      factors,
+      minLegP,
+      options,
+      used,
+      need,
+      day === currentDay ? minCombinedP : EXPRESS_MIN_COMBINED_P,
+    );
+    if (optimized) {
+      const firstId = Math.max(0, ...today.map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
+      return optimized.map((legs, index) => ({
+        id: `${day}-${firstId + index}`,
+        day,
+        createdAt: now,
+        legs: [...legs].sort((a, b) => a.ts - b.ts),
+        p: legs.reduce((value, leg) => value * leg.p, 1),
+        odds: Math.round(legs.reduce((value, leg) => value * leg.odds, 1) * 100) / 100,
+        status: "pending" as const,
+        settledAt: null,
+      }));
+    }
+  }
   const out: Express[] = [];
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
