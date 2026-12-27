@@ -26,9 +26,9 @@ const TAG_STYLE: Record<MissTag, string> = {
   fatigue_factor: "bg-away/15 text-away border-away/30",
 };
 
-const Num = ({ k, v, c = "", wrap = false }: { k: string; v: ReactNode; c?: string; wrap?: boolean }) => (
+const Num = ({ k, v, c = "", wrap = false, large = false }: { k: string; v: ReactNode; c?: string; wrap?: boolean; large?: boolean }) => (
   <div className="min-w-0">
-    <div className={`tnum text-[17px] font-bold leading-tight ${c}`}>{v}</div>
+    <div className={`tnum ${large ? "text-[20px]" : "text-[17px]"} font-bold leading-tight ${c}`}>{v}</div>
     <div className={`${wrap ? "leading-tight" : "truncate"} text-[11px] text-mut2`}>{k}</div>
   </div>
 );
@@ -148,8 +148,8 @@ export function StatsPage() {
             <Num k="Точность" v={todaySettled ? pct(today.won / todaySettled) : "—"} c="text-lime" wrap />
           </div>
           <div className="min-w-0 space-y-3 px-4 text-right sm:px-5">
-            <Num k="Зашло" v={today.won} c="text-ok" wrap />
-            <Num k="Промахов" v={today.lost} c="text-bad" wrap />
+            <Num k="Зашло" v={today.won} c="text-ok" wrap large />
+            <Num k="Не зашло" v={today.lost} c="text-bad" wrap large />
           </div>
         </div>
 
