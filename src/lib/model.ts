@@ -28,7 +28,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 17,
+  rulesRev: 18,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -1298,10 +1298,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const handicaps = list.filter((c) => c.market === "hcp");
     return handicaps.length ? handicaps : list;
   };
+  const calculatedWeakTotal = (c: Pick): boolean =>
+    weakMatchup.active &&
+    c.market === "total" &&
+    c.unit !== "games" &&
+    c.line != null &&
+    c.pStat != null &&
+    weakMatchup.probability(c.line) != null;
   const weakTotalFirst = (list: Pick[]): Pick[] =>
     weakMatchup.active
       ? [...list].sort(
-          (a, b) => Number(b.market === "total") - Number(a.market === "total") || rankScore(b) - rankScore(a),
+          (a, b) => Number(calculatedWeakTotal(b)) - Number(calculatedWeakTotal(a)) || rankScore(b) - rankScore(a),
         )
       : list;
   const pool = bLeagueHandicapsFirst(
@@ -1332,25 +1339,37 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const fallback = bLeagueHandicapsFirst(favoriteFirst(fallbackCandidates));
   // If there is no confident non-total pick, use the calculated total as the
   // fallback instead of reviving a handicap. A confident ML/DC pick keeps its
-  // normal priority, as requested.
+  // normal priority, as requested. An already published total is also kept:
+  // the new rule is a fallback preference, not a rewrite of confident picks.
   const confidentNonTotal = pool.filter((c) => c.published && c.market !== "total");
+  const confidentTotal = pool.filter((c) => c.published && c.market === "total");
+  const weakCalculatedChoice =
+    weakMatchup.active && !confidentNonTotal.length && !confidentTotal.length
+      ? Array.from(new Set([...pool, ...fallback]))
+          .filter(calculatedWeakTotal)
+          .sort((a, b) => rankScore(b) - rankScore(a))
+      : [];
   const poolForBest = weakMatchup.active
     ? confidentNonTotal.length
       ? [...confidentNonTotal].sort((a, b) => rankScore(b) - rankScore(a))
-      : weakTotalFirst(pool)
+      : confidentTotal.length
+        ? [...confidentTotal].sort((a, b) => rankScore(b) - rankScore(a))
+        : weakTotalFirst(pool)
     : pool;
   const fallbackForBest = weakTotalFirst(fallback);
   // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
   // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
-  if (!pool.length && !fallbackForBest.length) return null;
-  const best = pool.length
-    ? poolForBest === pool
-      ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-      : poolForBest[0]
-    : weakMatchup.active
-      ? fallbackForBest[0]
-      : fallbackForBest.reduce((a, b) => (b.p > a.p ? b : a));
-  if (!pool.length) best.lowConf = true;
+  if (!pool.length && !fallbackForBest.length && !weakCalculatedChoice.length) return null;
+  const best = weakCalculatedChoice.length
+    ? weakCalculatedChoice[0]
+    : pool.length
+      ? poolForBest === pool
+        ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
+        : poolForBest[0]
+      : weakMatchup.active
+        ? fallbackForBest[0]
+        : fallbackForBest.reduce((a, b) => (b.p > a.p ? b : a));
+  if (!pool.length || !pool.includes(best)) best.lowConf = true;
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
@@ -1470,9 +1489,11 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       name: "Форма и H2H для ТБ/ТМ",
       value: `Последние 10: ${formPart(ev.home, homeG)} / ${formPart(ev.away, awayG)} · H2H забито/пропущено: ${h2hPart} · ожидание тотала: ${weakMatchup.expectedTotal != null ? f2(weakMatchup.expectedTotal) : "—"}`,
       impact:
-        best.market === "total"
+        best.market === "total" && calculatedWeakTotal(best)
           ? `Выбран ${best.sel === "over" ? "ТБ" : "ТМ"} по расчёту забитых и пропущенных`
-          : "Фора исключена без явного преимущества; более уверенный другой рынок сохранён",
+          : best.market === "total"
+            ? "Выбрана другая линия; расчёт по форме/H2H не применён к этой линии"
+            : "Фора исключена без явного преимущества; более уверенный другой рынок сохранён",
     });
   }
 
