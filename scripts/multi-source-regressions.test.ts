@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import type { EvFull } from "../src/lib/types";
 import { sportScoreH2HToGames } from "../src/lib/sportscore";
+import { isGenericTennisTournamentLabel, tennisTournamentLabelsCompatible } from "../src/lib/tennisTournament";
 import {
   alignCombinedSportScoreMatch,
   applyCombinedSportScoreMetadata,
   archiveEventForm,
   combinedTeamNameMatch,
   fetchCombinedSportScoreFallback,
+  hasSportScoreFallbackContext,
   sportScoreEventSport,
 } from "../src/lib/multiSourceFallback";
 
@@ -154,6 +156,59 @@ const tennisMatch = {
 };
 assert.ok(alignCombinedSportScoreMatch(tennisMatch, tennisEvent), "tennis initials still align with full player names");
 
+// Tennis providers use different display labels for the same tournament. The
+// relaxed label comparison still requires both players and a nearby start.
+assert.equal(tennisTournamentLabelsCompatible("M15 Bali Singles", "M15 Bali 5"), true);
+assert.equal(tennisTournamentLabelsCompatible("W15 Antalya Singles", "W15 Antalya 13 (Turkey), clay"), true);
+assert.equal(tennisTournamentLabelsCompatible("M15 Bali Doubles", "M15 Bali Singles"), false);
+assert.equal(tennisTournamentLabelsCompatible("W15 Antalya 11", "W15 Antalya 12"), false);
+assert.equal(tennisTournamentLabelsCompatible("M15 Bali Women Singles", "M15 Bali Men Singles"), false);
+assert.equal(isGenericTennisTournamentLabel("Tennis"), true);
+assert.equal(isGenericTennisTournamentLabel("Теннис"), true);
+assert.equal(tennisTournamentLabelsCompatible("Tennis", "Tennis"), false, "a sport name is not a tournament identity");
+const fallbackTennisEvent = event({
+  cat: "tennis",
+  sport: "tennis",
+  league: "M15 Bali 5",
+  home: "Ryuki Matsuda",
+  away: "Thijs Boogaard",
+  ts: Date.parse("2026-12-26T02:00:00Z"),
+});
+const fallbackTennisMatch = {
+  id: undefined,
+  sport: "tennis",
+  home: "Ryuki Matsuda",
+  away: "Thijs Boogaard",
+  home_slug: "ryuki-matsuda",
+  away_slug: "thijs-boogaard",
+  time: "2026-12-26T02:00:00+00:00",
+  competition: "M15 Bali Singles",
+  status: "upcoming",
+  url: "/tennis/match/ryuki-matsuda-vs-thijs-boogaard/",
+};
+assert.ok(alignCombinedSportScoreMatch(fallbackTennisMatch, fallbackTennisEvent));
+assert.equal(
+  alignCombinedSportScoreMatch(
+    { ...fallbackTennisMatch, competition: "Tennis" },
+    { ...fallbackTennisEvent, league: "Tennis" },
+  ),
+  null,
+  "generic tennis labels cannot bypass tournament alignment",
+);
+assert.equal(
+  alignCombinedSportScoreMatch({ ...fallbackTennisMatch, competition: "M15 Bali 6" }, fallbackTennisEvent),
+  null,
+  "different explicit tournament editions never align",
+);
+assert.equal(
+  alignCombinedSportScoreMatch(
+    { ...fallbackTennisMatch, competition: "M15 Bali Doubles" },
+    { ...fallbackTennisEvent, league: "M15 Bali Singles" },
+  ),
+  null,
+  "singles and doubles remain distinct",
+);
+
 const past = event({
   key: "fs-football-old-1",
   state: "post",
@@ -215,6 +270,24 @@ assert.equal(
   archiveEventForm([{ ...esportsPast, game: undefined }], { ...esportsCurrent, game: undefined }).found,
   false,
   "esports without a game identifier never mix unrelated disciplines",
+);
+
+assert.equal(hasSportScoreFallbackContext(event()), false, "an event without ref or selector has no search context");
+assert.equal(hasSportScoreFallbackContext(event({ sportScoreId: "ss-1" })), true);
+assert.equal(
+  hasSportScoreFallbackContext(event({ cat: "tennis", sport: "tennis", source: "LiveTennisAPI" })),
+  true,
+  "API-only tennis may use a bounded aligned search",
+);
+assert.equal(
+  hasSportScoreFallbackContext(event({ source: "LiveTennisAPI" })),
+  false,
+  "the API-only exception does not broaden other sports",
+);
+assert.equal(
+  await fetchCombinedSportScoreFallback(event()),
+  null,
+  "no-context events fail closed without a fixture-date request",
 );
 
 const hockey = event({ cat: "hockey", sport: "ice-hockey" });

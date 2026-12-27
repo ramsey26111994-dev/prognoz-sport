@@ -1,6 +1,7 @@
 import type { Enrich, EvFull, Game, Odds } from "./types";
 import { norm } from "./http";
 import { recentGames } from "./game";
+import { isGenericTennisTournamentLabel, tennisTournamentLabelsCompatible } from "./tennisTournament";
 import {
   fetchSportScoreH2H,
   fetchSportScoreMatch,
@@ -64,10 +65,16 @@ const playerScore = (match: SportScoreMatch, matchSide: "home" | "away", eventSi
 };
 
 const tournamentCompatible = (match: SportScoreMatch, event: EvFull): boolean => {
-  const a = norm(stringField(match.competition));
-  const b = norm(event.league);
-  if (!a || !b || b === "tennis" || b === "теннис") return true;
-  return a === b || a.includes(b) || b.includes(a);
+  const provider = stringField(match.competition);
+  const a = norm(provider);
+  const leagues = [event.league, event.ref?.stage]
+    .filter((value): value is string => Boolean(value))
+    .filter((value) => !isGenericTennisTournamentLabel(value));
+  if (!a || isGenericTennisTournamentLabel(provider) || !leagues.length) return false;
+  return leagues.some((league) => {
+    const b = norm(league);
+    return a === b || a.includes(b) || b.includes(a) || tennisTournamentLabelsCompatible(provider, league);
+  });
 };
 
 export interface SportScoreAlignment {
@@ -109,11 +116,16 @@ export function alignSportScoreMatch(match: SportScoreMatch, event: EvFull): Spo
   if (event.cat !== "tennis" || !stringField(match.home) || !stringField(match.away)) return null;
   const matchId = sportScoreMatchId(match);
   const matchSlug = sportScoreMatchSlug(match);
-  if (event.sportScoreId && matchId) {
-    if (event.sportScoreId !== matchId) return null;
-  } else if (event.sportScoreSlug && matchSlug && event.sportScoreSlug !== matchSlug) return null;
+  const idMatch = Boolean(event.sportScoreId && matchId && event.sportScoreId === matchId);
+  const slugMatch = Boolean(event.sportScoreSlug && matchSlug && event.sportScoreSlug === matchSlug);
+  if (event.sportScoreId && matchId && !idMatch) return null;
+  if (event.sportScoreSlug && matchSlug && !slugMatch) return null;
+  // Once a provider identifier is known, a name-only slugless row must not
+  // attach a different match to the existing event.
+  if ((event.sportScoreId || event.sportScoreSlug) && !idMatch && !slugMatch) return null;
+  const identified = idMatch || slugMatch;
   const ts = Date.parse(stringField(match.time));
-  if (!Number.isFinite(ts) || Math.abs(ts - event.ts) > 12 * HOUR || !tournamentCompatible(match, event)) return null;
+  if (!Number.isFinite(ts) || Math.abs(ts - event.ts) > 12 * HOUR || (!identified && !tournamentCompatible(match, event))) return null;
   const direct = [playerScore(match, "home", "home", event), playerScore(match, "away", "away", event)];
   const reverse = [playerScore(match, "away", "home", event), playerScore(match, "home", "away", event)];
   const options = [

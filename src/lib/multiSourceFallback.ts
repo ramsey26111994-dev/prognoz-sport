@@ -1,6 +1,7 @@
 import type { EvFull, Game, Odds } from "./types";
 import { norm } from "./http";
 import { recentGames } from "./game";
+import { isGenericTennisTournamentLabel, tennisTournamentLabelsCompatible } from "./tennisTournament";
 import {
   fetchSportScoreFixtures,
   fetchSportScoreH2H,
@@ -36,6 +37,18 @@ const words = (value: string): string[] =>
 /** SportScore supports these app categories; cricket has no app category. */
 export function sportScoreEventSport(event: EvFull): SportScoreEventSport | null {
   return event.cat === "football" || event.cat === "basketball" || event.cat === "tennis" ? event.cat : null;
+}
+
+/**
+ * Fixture-date searches need a bounded reason to exist: a primary Flashscore
+ * ref, an existing SportScore selector, or an API-only tennis event. Other
+ * events must not turn the enrichment queue into a provider date sweep.
+ */
+export function hasSportScoreFallbackContext(event: EvFull): boolean {
+  const apiOnlyTennis =
+    event.cat === "tennis" &&
+    (event.source === "LiveTennisAPI" || event.source === "SportScore" || event.ltaId != null);
+  return Boolean(event.ref || event.sportScoreId || event.sportScoreSlug || apiOnlyTennis);
 }
 
 const eventNames = (event: EvFull, side: "home" | "away"): string[] =>
@@ -94,15 +107,25 @@ export function combinedTeamNameMatch(a: string, b: string): boolean {
 }
 
 const tournamentCompatible = (match: SportScoreMatch, event: EvFull): boolean => {
-  const a = norm(text(match.competition));
-  const league = event.league || event.ref?.stage || event.ref?.tour || "";
-  const b = norm(league);
+  const provider = text(match.competition);
+  const a = norm(provider);
+  const leagues = [event.league, event.ref?.stage].filter((value): value is string => Boolean(value));
   // Name-only alignment must fail closed when either side cannot confirm the
   // tournament. Exact provider ids/slugs are handled separately and remain
   // authoritative even when league labels differ.
-  if (!a || !b) return false;
-  if (a === b || a.includes(b) || b.includes(a)) return true;
-  return combinedTeamNameMatch(text(match.competition), league);
+  if (!a || !leagues.length) return false;
+  if (event.cat === "tennis") {
+    const specificLeagues = leagues.filter((league) => !isGenericTennisTournamentLabel(league));
+    if (isGenericTennisTournamentLabel(provider) || !specificLeagues.length) return false;
+    return specificLeagues.some((league) => {
+      const b = norm(league);
+      return a === b || a.includes(b) || b.includes(a) || tennisTournamentLabelsCompatible(provider, league);
+    });
+  }
+  return leagues.some((league) => {
+    const b = norm(league);
+    return a === b || a.includes(b) || b.includes(a) || combinedTeamNameMatch(provider, league);
+  });
 };
 
 export interface CombinedSportScoreAlignment {
@@ -277,7 +300,7 @@ export async function fetchCombinedSportScoreFallback(
   options: CombinedSportScoreFallbackOptions = {},
 ): Promise<CombinedSportScoreFallback | null> {
   const sport = sportScoreEventSport(event);
-  if (!sport) return null;
+  if (!sport || !hasSportScoreFallbackContext(event)) return null;
   const found = await findSportScoreMatch(event, sport, options);
   if (!found) return null;
   const { match } = found;
