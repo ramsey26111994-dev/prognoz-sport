@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import { eventSnapshots } from "@/db/schema";
-import { getMatch } from "@/lib/engine";
+import { currentEventAlias, getMatch } from "@/lib/engine";
 import { eventCacheControl, eventSnapshotTtlMs, etagFor, ifNoneMatchMatches } from "@/lib/etag";
 
 export const dynamic = "force-dynamic";
@@ -28,10 +28,13 @@ function respond(m: MatchPayload, req: Request) {
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = decodeURIComponent((await params).id);
+  // Use the already-built alias map before reading event_snapshots. Do not
+  // boot the engine here: a snapshot hit must not trigger a background pass.
+  const eventId = currentEventAlias(id) ?? id;
 
   // Сначала — одна строка event_snapshots, если она ещё свежая по статусу.
   if (hasDb) {
-    const row = (await db.select().from(eventSnapshots).where(eq(eventSnapshots.eventId, id)).limit(1).catch(() => []))[0];
+    const row = (await db.select().from(eventSnapshots).where(eq(eventSnapshots.eventId, eventId)).limit(1).catch(() => []))[0];
     if (row && Date.now() - +row.updatedAt < eventSnapshotTtlMs(row.status)) {
       return respond(row.payload as MatchPayload, req);
     }
@@ -39,9 +42,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const cached = row?.status === "in" ? cachedLive : row?.status === "post" ? cachedFinished : cachedUpcoming;
     const m = await cached(id).catch(() => null);
     if (m) {
+      // getMatch may have resolved a cold-start alias. Store the response under
+      // the canonical key returned by the engine, not the requested URL key.
+      const snapshotId = m.ev.key || eventId;
       await db
         .insert(eventSnapshots)
-        .values({ eventId: id, status: m.ev.state, payload: m, updatedAt: new Date() })
+        .values({ eventId: snapshotId, status: m.ev.state, payload: m, updatedAt: new Date() })
         .onConflictDoUpdate({
           target: eventSnapshots.eventId,
           set: { status: m.ev.state, payload: m, updatedAt: new Date() },
@@ -54,9 +60,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const m = await getMatch(id, 15_000);
   if (!m) return Response.json({ error: "not found" }, { status: 404 });
   if (hasDb) {
+    const snapshotId = m.ev.key || eventId;
     await db
       .insert(eventSnapshots)
-      .values({ eventId: id, status: m.ev.state, payload: m, updatedAt: new Date() })
+      .values({ eventId: snapshotId, status: m.ev.state, payload: m, updatedAt: new Date() })
       .onConflictDoUpdate({
         target: eventSnapshots.eventId,
         set: { status: m.ev.state, payload: m, updatedAt: new Date() },

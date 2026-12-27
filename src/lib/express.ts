@@ -42,6 +42,8 @@ export interface ExpressSelectionOptions {
 export interface ExpressBuildOptions extends ExpressSelectionOptions {
   /** Сколько всего карточек должно быть на целевом дне, включая уже существующие. */
   targetTotal?: number;
+  /** Canonical key for legacy event aliases (used to protect existing legs). */
+  canonicalKey?: (key: string) => string;
 }
 
 type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
@@ -290,19 +292,20 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   // Заняты только ещё не рассчитанные ноги активных экспрессов. Уже сыгравшая
   // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
   // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
-  const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => l.key)));
+  const canonicalKey = options.canonicalKey ?? ((key: string) => key);
+  const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
   const out: Express[] = [];
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
   for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
-    const pool = candidates(events, now, horizon, factors, minLegP, options).filter((c) => !used.has(c.leg.key));
+    const pool = candidates(events, now, horizon, factors, minLegP, options).filter((c) => !used.has(canonicalKey(c.leg.key)));
     const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
     while (need > 0) {
       const greedy: ExpressLeg[] = [];
       for (const cap of [1, 2, 3])
         for (const c of pool) {
           if (greedy.length >= LEGS) break;
-          if (used.has(c.leg.key) || greedy.some((l) => l.key === c.leg.key)) continue;
+          if (used.has(canonicalKey(c.leg.key)) || greedy.some((l) => canonicalKey(l.key) === canonicalKey(c.leg.key))) continue;
           if (greedy.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
           greedy.push(c.leg);
         }
@@ -315,7 +318,7 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
         const attemptPool = cap === 3 ? qualityPool : pool;
         for (const c of attemptPool) {
           if (attempt.length >= LEGS) break;
-          if (used.has(c.leg.key) || attempt.some((l) => l.key === c.leg.key)) continue;
+          if (used.has(canonicalKey(c.leg.key)) || attempt.some((l) => canonicalKey(l.key) === canonicalKey(c.leg.key))) continue;
           if (attempt.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
           attempt.push(c.leg);
         }
@@ -338,7 +341,7 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
         if (legs) break;
       }
       if (!legs) break;
-      legs.forEach((l) => used.add(l.key));
+      legs.forEach((l) => used.add(canonicalKey(l.key)));
       legs.sort((a, b) => a.ts - b.ts);
       const n = Math.max(0, ...[...today, ...out].map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
       out.push({
