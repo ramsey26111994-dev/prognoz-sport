@@ -21,11 +21,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Подтверждение: введите migrate-aiven"
+        description: "migrate-aiven для миграции; readonly-diff или scoped-apply-upcoming-pre для scoped"
         required: true
         type: string
       mode:
-        description: "Что сделать: transfer (перенос в пустую базу) | counts (только посчитать) | sync (дописать свежие строки) | archive (убрать матчи в архив) | coef (убрать коэффициенты ниже 1.20 в прогнозах)"
+        description: "transfer | counts | sync | archive | coef | scoped (upcoming pre diff/apply)"
         required: false
         default: "transfer"
         type: choice
@@ -35,13 +35,14 @@ on:
           - sync
           - archive
           - coef
+          - scoped
       keys:
-        description: "Ключи матчей через запятую — только для режима archive"
+        description: "Ключи матчей через запятую — для archive или явного allowlist scoped diff/apply"
         required: false
         default: ""
         type: string
       apply:
-        description: "Для режима coef: записать изменения (иначе только показать, что будет сделано)"
+        description: "Для coef: записать изменения; для scoped: apply вместо read-only diff"
         required: false
         default: false
         type: boolean
@@ -55,6 +56,26 @@ on:
         required: false
         default: ""
         type: string
+      target_day:
+        description: "Для scoped: целевой МСК-день (YYYY-MM-DD)"
+        required: false
+        default: "2026-12-27"
+        type: string
+      expected_sha256:
+        description: "Для scoped apply: semantic diff hash предыдущего diff run"
+        required: false
+        default: ""
+        type: string
+      now:
+        description: "Для scoped: необязательный ISO now для reproducible diff"
+        required: false
+        default: ""
+        type: string
+      audit:
+        description: "Для scoped diff: вывести санитизированный live express audit"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -65,6 +86,7 @@ concurrency:
 
 jobs:
   migrate:
+    if: inputs.mode != 'scoped'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -169,3 +191,34 @@ jobs:
           set -e
           finish "$code"
           exit $code
+
+  scoped_recalculation:
+    if: inputs.mode == 'scoped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.AIVEN_DATABASE_URL }}
+      RECALC_MODE: ${{ inputs.apply && 'apply' || 'diff' }}
+      RECALC_CONFIRM: ${{ inputs.confirm }}
+      RECALC_TARGET_DAY: ${{ inputs.target_day }}
+      RECALC_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      RECALC_KEYS: ${{ inputs.keys }}
+      RECALC_NOW: ${{ inputs.now }}
+      RECALC_AUDIT: ${{ inputs.audit && '1' || '' }}
+      RECALC_OUT: readonly/recalculation.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Postgres driver and TypeScript runtime
+        run: npm install --no-save --no-audit --no-fund pg@8.20.0 tsx@4.23.16
+      - name: Build or apply the scoped diff
+        run: node_modules/.bin/tsx scripts/recalculate-upcoming.mjs
+      - name: Upload sanitized technical report
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoped-recalculation-${{ github.run_id }}
+          path: readonly/recalculation.json
+          if-no-files-found: error
+          retention-days: 7
