@@ -174,6 +174,7 @@ function normalizeExpress(row) {
   return {
     id: String(row.id),
     day: asNumber(row.day),
+    status: row.status ?? null,
     legs: payload.legs.map((leg) => (typeof leg === "string" ? leg : leg?.key)).filter((key) => typeof key === "string" && key),
   };
 }
@@ -328,7 +329,57 @@ export function buildRecalculationDiff({
   };
 }
 
-export function publicDiffReport(result, { mode = "diff", applied = 0, audit = null } = {}) {
+/** Sanitized live express/forecast audit; no labels, teams, or explanations. */
+export function buildExpressAudit(input, result) {
+  const expressRows = Array.isArray(input.expresses) ? input.expresses : [];
+  const associated = Array.isArray(input.associatedForecasts) ? input.associatedForecasts : [];
+  const allExpressKeys = new Set();
+  const expressByStatus = {};
+  const normalizedExpressRows = expressRows.map((row) => {
+    const payload = parseObject(row.payload);
+    const legs = Array.isArray(row.legs) ? row.legs : Array.isArray(payload.legs) ? payload.legs : [];
+    const keys = legs.map((leg) => (typeof leg === "string" ? leg : leg?.key)).filter((key) => typeof key === "string" && key);
+    const id = String(row.id ?? row.key ?? "");
+    if (id) allExpressKeys.add(id);
+    for (const key of keys) allExpressKeys.add(key);
+    const status = String(row.status ?? "unknown");
+    expressByStatus[status] = (expressByStatus[status] ?? 0) + 1;
+    return { id, day: asNumber(row.day), status: row.status ?? null, legs: keys };
+  });
+  const associatedByStatus = {};
+  for (const row of associated) {
+    const status = String(row.status ?? "unknown");
+    associatedByStatus[status] = (associatedByStatus[status] ?? 0) + 1;
+  }
+  const protectedKeys = new Set([...(result.protectedKeys ?? []), ...(result.protectedExpressCardIds ?? [])]);
+  const protectedChangeOverlap = result.changes
+    .filter((change) => protectedKeys.has(change.key))
+    .map((change) => change.key)
+    .sort();
+  const candidateExpressOverlap = result.plan.candidates
+    .filter((candidate) => allExpressKeys.has(candidate.eventKey))
+    .map((candidate) => candidate.eventKey)
+    .sort();
+  const changeExpressOverlap = result.changes
+    .filter((change) => allExpressKeys.has(change.key))
+    .map((change) => change.key)
+    .sort();
+  return {
+    expressRows: normalizedExpressRows,
+    expressByStatus,
+    todayExpressCardIds: [...(result.protectedExpressCardIds ?? [])].sort(),
+    todayExpressKeys: result.plan.todayExpressKeys,
+    unscopedExpressKeys: result.plan.unscopedExpressKeys,
+    associatedForecastCount: associated.length,
+    associatedForecastsByStatus: associatedByStatus,
+    associatedForecasts: associated.map((row) => ({ key: keyOf(row), status: row.status ?? null, retro: asBool(row.retro) })),
+    protectedChangeOverlap,
+    candidateExpressOverlap,
+    changeExpressOverlap,
+  };
+}
+
+export function publicDiffReport(result, { mode = "diff", applied = 0, audit = null, expressAudit = null } = {}) {
   const skippedByReason = {};
   for (const item of result.skipped) skippedByReason[item.reason] = (skippedByReason[item.reason] ?? 0) + 1;
   return {
@@ -352,6 +403,7 @@ export function publicDiffReport(result, { mode = "diff", applied = 0, audit = n
     diffSha256: result.diffSha256,
     applied,
     audit,
+    expressAudit,
   };
 }
 
@@ -402,7 +454,23 @@ async function loadInput(client) {
         [keys],
       )
     : { rows: [] };
-  const expresses = await client.query(`SELECT id, day, payload FROM public.expresses ORDER BY id`);
+  const expresses = await client.query(`SELECT id, day, status, payload FROM public.expresses ORDER BY id`);
+  // Keep a row-level, read-only audit of every forecast associated with an
+  // express. The apply statement still updates only pending, non-retro rows;
+  // this query makes live/settled associations visible before any write.
+  const associatedForecasts = await client.query(`
+    SELECT p.event_key, p.status, p.retro, p.commence
+      FROM public.predictions AS p
+     WHERE EXISTS (
+       SELECT 1 FROM public.expresses AS x
+        WHERE x.id = p.event_key OR EXISTS (
+          SELECT 1
+            FROM jsonb_array_elements(COALESCE(x.payload->'legs', '[]'::jsonb)) AS leg
+           WHERE leg->>'key' = p.event_key
+        )
+     )
+     ORDER BY p.event_key
+  `);
   const modelResult = await client.query(`SELECT value FROM public.meta WHERE key = 'model_v6'`);
   const savedModel = modelResult.rows[0]?.value;
   if (!savedModel || typeof savedModel !== "object" || !savedModel.thr) throw new Error("model_v6 is missing or invalid; failing closed");
@@ -416,6 +484,12 @@ async function loadInput(client) {
       predictions: predictions.rows.map(normalizePrediction),
       events: events.rows.map(normalizeEvent),
       expresses: expresses.rows.map(normalizeExpress),
+      associatedForecasts: associatedForecasts.rows.map((row) => ({
+        key: keyOf(row),
+        status: row.status ?? null,
+        retro: asBool(row.retro),
+        commence: asDate(row.commence)?.toISOString() ?? null,
+      })),
     },
     enrichByKey,
     savedModel,
@@ -559,6 +633,10 @@ async function main() {
       // the application's own limitUpcomingBLeague queue.
       eventAllowed: (event) => !isJapaneseBLeague(event),
     });
+    const expressAudit = buildExpressAudit(input, result);
+    if (mode === "apply" && expressAudit.protectedChangeOverlap.length) {
+      throw new Error(`protected express overlap: ${expressAudit.protectedChangeOverlap.join(",")}; rolling back`);
+    }
     if (mode === "apply" && result.diffSha256 !== expected) {
       throw new Error(`semantic diff hash mismatch (expected ${expected}, got ${result.diffSha256}); rolling back`);
     }
@@ -575,12 +653,14 @@ async function main() {
       await client.query("ROLLBACK");
       transactionOpen = false;
     }
-    const report = publicDiffReport(result, { mode, applied: mode === "apply" ? result.changes.length : 0, audit: afterAudit });
+    const report = publicDiffReport(result, { mode, applied: mode === "apply" ? result.changes.length : 0, audit: afterAudit, expressAudit });
     mkdirSync(dirname(resolve(out)), { recursive: true });
     writeFileSync(resolve(out), `${JSON.stringify(report, null, 2)}\n`, "utf8");
     const summary = diffSummary(report);
     const annotation = Buffer.from(JSON.stringify(summary), "utf8").toString("base64");
     console.log(`::notice title=Scoped recalculation summary::${annotation}`);
+    const expressAnnotation = Buffer.from(JSON.stringify(expressAudit), "utf8").toString("base64");
+    console.log(`::notice title=Scoped express audit::${expressAnnotation}`);
     // Compact, sanitized changes make review possible without downloading the
     // artifact blob. At most eight chunks plus the summary stay below GitHub's
     // ten-warning-annotation limit; no labels, why text, or team names are sent.
