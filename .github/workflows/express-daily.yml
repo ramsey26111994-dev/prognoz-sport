@@ -1,0 +1,80 @@
+name: Scoped daily expresses
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: МСК-день для проверки или добавления карточек
+        required: true
+        default: tomorrow
+        type: choice
+        options:
+          - today
+          - tomorrow
+      apply:
+        description: false — dry-run; true — сохранить полный batch из пяти карточек
+        required: true
+        default: false
+        type: boolean
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check or add expresses without recalculating predictions
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          TARGET: ${{ inputs.target }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
+
+          secret = os.environ.get("CRON_SECRET", "")
+          if not secret:
+              print("::notice title=Daily expresses::Missing CRON_SECRET")
+              sys.exit(1)
+          target = os.environ.get("TARGET", "tomorrow")
+          apply = os.environ.get("APPLY", "false").lower() == "true"
+          payload = {"dryRun": not apply, "target": target, "force": True}
+          request = urllib.request.Request(
+              "https://prognoz-sport.vercel.app/api/express-daily",
+              data=json.dumps(payload).encode(),
+              headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=280) as response:
+                  status = response.status
+                  raw = response.read().decode("utf-8", "replace")
+          except urllib.error.HTTPError as error:
+              status = error.code
+              raw = error.read().decode("utf-8", "replace")
+          except Exception as error:
+              print(f"::notice title=Daily expresses::Request failed: {type(error).__name__}")
+              sys.exit(1)
+          try:
+              data = json.loads(raw)
+          except json.JSONDecodeError:
+              print(f"::notice title=Daily expresses::HTTP {status}; non-JSON response={raw[:500]!r}")
+              sys.exit(1)
+          safe = {
+              key: data.get(key)
+              for key in (
+                  "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
+                  "forced", "ready", "reason", "eventCount", "predictionCount", "candidateCount",
+                  "existingTarget", "written", "deleted",
+              )
+              if key in data
+          }
+          safe["generated"] = data.get("generated", [])
+          safe["targetCards"] = data.get("targetCards", [])
+          print("::notice title=Daily expresses::" + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
+          if status != 200 or not data.get("ok"):
+              sys.exit(1)
+          if apply and not data.get("ready"):
+              sys.exit(1)
+          PY

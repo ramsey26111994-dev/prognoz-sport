@@ -4,6 +4,16 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const mskDay = (now: number) => Math.floor((now + 3 * HOUR) / DAY);
 
+/** Ежедневная генерация завтрашнего набора: [21:00, 23:00) МСК. */
+export const DAILY_EXPRESS_WINDOW_START = 21 * 60;
+export const DAILY_EXPRESS_WINDOW_END = 23 * 60;
+
+export function isDailyExpressWindow(now: number): boolean {
+  const mskTime = (((now + 3 * HOUR) % DAY) + DAY) % DAY;
+  const minute = Math.floor(mskTime / 60_000);
+  return minute >= DAILY_EXPRESS_WINDOW_START && minute < DAILY_EXPRESS_WINDOW_END;
+}
+
 /** Только карточки текущего МСК-дня показываем как экспрессы дня. */
 export function isCurrentDayExpress(x: Express, now: number): boolean {
   return x.day === mskDay(now);
