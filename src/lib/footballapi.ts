@@ -45,7 +45,10 @@ const sameTeam = (a: string | null | undefined, b: string | null | undefined) =>
 export interface ApiFixture {
   id: number;
   league?: { id?: number; name?: string };
-  teams?: { home?: { id?: number; name?: string }; away?: { id?: number; name?: string } };
+  teams?: {
+    home?: { id?: number; name?: string; logo?: string };
+    away?: { id?: number; name?: string; logo?: string };
+  };
   kickoff_utc?: string;
   kickoff_ts?: number;
   status?: string;
@@ -287,6 +290,8 @@ export interface ApiMatch {
   awayId: number | null;
   homeName: string;
   awayName: string;
+  homeLogo?: string | null;
+  awayLogo?: string | null;
   hs: number;
   as: number;
   /** Угловые и карточки этого матча: по ним считаем нашу модель угловых и карточек */
@@ -313,6 +318,8 @@ const toMatch = (f: any): ApiMatch | null => {
     awayId: f?.teams?.away?.id == null ? null : Number(f.teams.away.id),
     homeName: String(f?.teams?.home?.name ?? ""),
     awayName: String(f?.teams?.away?.name ?? ""),
+    homeLogo: typeof f?.teams?.home?.logo === "string" ? f.teams.home.logo : null,
+    awayLogo: typeof f?.teams?.away?.logo === "string" ? f.teams.away.logo : null,
     hs: Number(hs),
     as: Number(as),
     corners: ch == null || ca == null ? null : { h: Number(ch), a: Number(ca) },
@@ -357,7 +364,7 @@ const toGame = (m: ApiMatch, ourId: number | null, ourName: string): import("./t
     id: `fdfa-${m.id}`,
     ts: m.ts,
     opp: home ? m.awayName : m.homeName,
-    oppLogo: null,
+    oppLogo: home ? m.awayLogo ?? null : m.homeLogo ?? null,
     home,
     gf,
     ga,
@@ -407,7 +414,14 @@ export async function formAndH2H(ev: EvFull): Promise<FormAndH2H> {
   const h2h = [...all.values()]
     .filter(pair)
     .sort((a, b) => b.ts - a.ts)
-    .map((m) => toGame(m, hid, homeName))
+    .map((m) => {
+      const game = toGame(m, hid, homeName);
+      if (!game) return null;
+      // В H2H соперник — другая текущая команда. Если исторический ответ не
+      // отдал logo, можно безопасно взять его из current fixture.
+      const currentOpponentLogo = game.home ? fx.teams?.away?.logo : fx.teams?.home?.logo;
+      return { ...game, oppLogo: game.oppLogo || currentOpponentLogo || null };
+    })
     .filter((g): g is import("./types").Game => g !== null)
     .slice(0, 20);
   return {

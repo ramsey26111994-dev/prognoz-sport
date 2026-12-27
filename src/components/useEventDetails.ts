@@ -6,11 +6,19 @@ import type { Detail, Ev } from "@/lib/types";
 export type EventDetails = { ev: Ev; detail: Detail; ready: boolean };
 
 const POLL_MS: Record<string, number> = { in: 45_000, pre: 180_000, post: 900_000 };
+const CACHE_VERSION = 2;
 
 function readCache(id: string): { etag: string | null; body: EventDetails | null } {
   try {
-    const raw = JSON.parse(localStorage.getItem(`prognoz:event:${id}`) ?? "null") as { etag: string; body: EventDetails } | null;
-    return { etag: raw?.etag ?? null, body: raw?.body ?? null };
+    const raw = JSON.parse(localStorage.getItem(`prognoz:event:${id}`) ?? "null") as {
+      v?: number;
+      etag: string | null;
+      body: EventDetails | null;
+    } | null;
+    // Старый кэш мог сохранить пустые аватарки и дубли формы. Не даём ему
+    // маскировать новый server-rendered payload после обновления карточки.
+    if (raw?.v !== CACHE_VERSION) return { etag: null, body: null };
+    return { etag: raw.etag ?? null, body: raw.body ?? null };
   } catch {
     return { etag: null, body: null };
   }
@@ -31,7 +39,7 @@ export function warmEventDetails(id: string) {
       if (r.status !== 200) return;
       const j = (await r.json()) as EventDetails;
       try {
-        localStorage.setItem(`prognoz:event:${id}`, JSON.stringify({ etag: r.headers.get("etag"), body: j }));
+        localStorage.setItem(`prognoz:event:${id}`, JSON.stringify({ v: CACHE_VERSION, etag: r.headers.get("etag"), body: j }));
       } catch {
         // хранилище переполнено — работаем без кэша
       }
@@ -49,11 +57,13 @@ export function useEventDetails(id: string, initial: EventDetails): EventDetails
   // а свежие данные догружает опрос ниже.
   const [m, setM] = useState<EventDetails>(() => {
     const cached = readCache(id).body;
-    return cached && cached.ev.key === id ? cached : initial;
+    if (!cached || cached.ev.key !== id) return initial;
+    // Если сервер уже отдал полный свежий payload, не маскируем его старым
+    // localStorage. Незавершённый initial можно сразу дополнить кэшем.
+    if (initial.ready && (cached.detail?.at ?? 0) < (initial.detail?.at ?? 0)) return initial;
+    return cached;
   });
   const etagRef = useRef<string | null>(null);
-  const stateRef = useRef(initial.ev.state);
-  stateRef.current = m.ev.state;
 
   useEffect(() => {
     let alive = true;
@@ -71,7 +81,7 @@ export function useEventDetails(id: string, initial: EventDetails): EventDetails
           etagRef.current = r.headers.get("etag");
           setM(j);
           try {
-            localStorage.setItem(`prognoz:event:${id}`, JSON.stringify({ etag: etagRef.current, body: j }));
+            localStorage.setItem(`prognoz:event:${id}`, JSON.stringify({ v: CACHE_VERSION, etag: etagRef.current, body: j }));
           } catch {
             // хранилище переполнено — работаем без кэша
           }
@@ -79,7 +89,7 @@ export function useEventDetails(id: string, initial: EventDetails): EventDetails
         .catch(() => {});
     };
     if (!initial.ready) load();
-    const t = setInterval(load, POLL_MS[stateRef.current] ?? 180_000);
+    const t = setInterval(load, POLL_MS[m.ev.state] ?? 180_000);
     const wake = () => {
       if (document.visibilityState === "visible") load();
     };
@@ -89,7 +99,6 @@ export function useEventDetails(id: string, initial: EventDetails): EventDetails
       clearInterval(t);
       document.removeEventListener("visibilitychange", wake);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, initial.ready, m.ev.state]);
 
   return m;

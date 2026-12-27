@@ -18,7 +18,10 @@ import type {
 } from "./types";
 import { clamp } from "./http";
 import { isJapaneseBLeague } from "./leagueRules";
-import { gameResult, normalizeGameResults } from "./game";
+import { gameResult, recentGames } from "./game";
+
+/** Модель всегда получает уникальную историю от новых матчей к старым. */
+const modelGames = (games: Game[] | undefined) => recentGames(games, Number.MAX_SAFE_INTEGER);
 
 /** Единственный источник базовых параметров модели: страница «Статистика» читает их напрямую. */
 export const CONFIG: Config = {
@@ -225,8 +228,8 @@ function evalRestSide(evTs: number, games: Game[]): { side: RestSide; index: num
 }
 
 export function computeRest(evTs: number, homeGames: Game[], awayGames: Game[], restWeight = CONFIG.restBaseWeight, homeName = "Хозяева", awayName = "Гости"): RestComparison {
-  const h = evalRestSide(evTs, homeGames);
-  const a = evalRestSide(evTs, awayGames);
+  const h = evalRestSide(evTs, modelGames(homeGames));
+  const a = evalRestSide(evTs, modelGames(awayGames));
   const hasBoth = h.side.days != null && a.side.days != null;
   const diffDays = hasBoth ? Math.round((h.side.days! - a.side.days!) * 10) / 10 : null;
   const rawShift = hasBoth ? clamp((h.index - a.index) * restWeight, -0.032, 0.032) : 0;
@@ -369,8 +372,8 @@ export interface StatModel {
 }
 
 export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: string | null, learned?: LearnedWeights, evTs?: number): StatModel | null {
-  const homeG = normalizeGameResults(e?.home);
-  const awayG = normalizeGameResults(e?.away);
+  const homeG = modelGames(e?.home);
+  const awayG = modelGames(e?.away);
   const n = Math.min(homeG.length, awayG.length);
   if (cat === "esports" ? homeG.length + awayG.length < 1 && !e?.rating : n < 1 && !e?.tennisRanks && !e?.rating) return null;
 
@@ -392,7 +395,7 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
     // Это напрямую меняет вероятности ТМ/ТБ (m.total), а не только текст
     // объяснения. Вес умеренный: старые очные встречи не должны полностью
     // отменять текущую форму и котировку.
-    const h2hT = normalizeGameResults(e?.h2h);
+    const h2hT = modelGames(e?.h2h);
     const h2hTotal = h2hAverageTotal(h2hT);
     const wH2h = h2hTotal == null ? 0 : clamp(h2hT.length / 36, 0.08, 0.3);
     const formTotal = formLh + formLa;
@@ -679,9 +682,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const o = e.odds;
   if (!m && !o) return null;
 
-  const homeG = normalizeGameResults(e.home);
-  const awayG = normalizeGameResults(e.away);
-  const h2hGames = normalizeGameResults(e.h2h);
+  const homeG = modelGames(e.home);
+  const awayG = modelGames(e.away);
+  const h2hGames = modelGames(e.h2h);
   // Защита рейтинга относится только к ещё не начавшимся прогнозам. Ретро-
   // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
   // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
@@ -874,6 +877,31 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     return hp != null && ap != null && Math.abs(hp - ap) >= 0.08 ? (hp > ap ? "h" : "a") : null;
   })();
 
+  // Футбол: отдельная защита от противоречивого 1X хозяев. Используем
+  // уже существующие пороги модели: 0.08 для фаворита/формы и 0.22 для H2H,
+  // а также существующий минимум 3 матча. Новых числовых порогов нет;
+  // вероятности, счёт и остальные рынки этим блоком не изменяются.
+  // Для H2H берём общий архив, а не только затухающие последние пять встреч:
+  // они могут скрыть доминирование гостя за весь архив.
+  const futureFootball = ev.cat === "football" && ev.state === "pre" && ev.ts > Date.now();
+  const statFavorite: "h" | "a" | null =
+    m && Math.abs(m.h - m.a) >= 0.08 ? (m.h > m.a ? "h" : "a") : null;
+  const recentWins = (games: Game[]) => games.slice(0, 5).filter((x) => gameResult(x) === "W").length;
+  const formAwayFavorite =
+    hasData &&
+    homeG.length > 0 &&
+    awayG.length > 0 &&
+    recentWins(awayG) > recentWins(homeG) &&
+    winRate(awayG.slice(0, 5)) - winRate(homeG.slice(0, 5)) >= 0.08;
+  const h2hHomeWins = h2h.filter((x) => gameResult(x) === "W").length;
+  const h2hDraws = h2h.filter((x) => gameResult(x) === "D").length;
+  const h2hAwayWins = h2h.filter((x) => gameResult(x) === "L").length;
+  const h2hAwayFavorite =
+    h2h.length >= 3 &&
+    h2hAwayWins > h2hDraws &&
+    (h2hAwayWins - h2hHomeWins) / h2h.length >= 0.22;
+  const footballHome1XGuard = futureFootball && statFavorite === "a" && formAwayFavorite && h2hAwayFavorite;
+
   // Временная защита хоккея: после серии промахов на ТМ не выдаём такие
   // рынки как уверенный главный прогноз. Правило действует только до старта;
   // завершённые матчи и их исторические расчеты не перезаписываются.
@@ -1050,6 +1078,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
         : "2"
       : null;
   const mainCands = cands.filter((c) => {
+    // Футбол: при согласованном гостевом фаворите 1X хозяев не может
+    // стать главным прогнозом или fallback. Рекомендации фильтруются
+    // отдельно ниже, чтобы защиту не обходила внутренняя сборка экспрессов.
+    if (footballHome1XGuard && c.market === "dc" && c.sel === "1X") return false;
     // Коэффициенты ниже 1.2 не берём ни в одном виде спорта — ни букмекерские,
     // ни модельные (fair = 1/p при отсутствии линии).
     if ((c.odds ?? c.fair) < CONFIG.oddsMin) return false;
@@ -1145,7 +1177,12 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
-  const recCands = futureHockey && hockeyFavorite ? cands.filter((c) => hockeySide(c) === hockeyFavorite) : cands;
+  const recCands =
+    futureHockey && hockeyFavorite
+      ? cands.filter((c) => hockeySide(c) === hockeyFavorite)
+      : footballHome1XGuard
+        ? cands.filter((c) => c.market !== "dc" || c.sel !== "1X")
+        : cands;
   const sortedForRecs = [...recCands]
     .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
     .sort((a, b) => {
@@ -1286,6 +1323,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       name: "Защита рейтинга",
       value: `${underdogName}: разрыв ${rankGuard.rankGap}, текущая серия ${rankGuard.underdogStreak} побед`,
       impact: "Прогнозы на аутсайдера исключены из будущих главных прогнозов, fallback и recs",
+    });
+  }
+
+  const footballHome1XPresent = cands.some((c) => c.market === "dc" && c.sel === "1X");
+  if (footballHome1XGuard && footballHome1XPresent) {
+    best.factors.push("Футбол · предупреждение: 1X хозяев исключён — гости фаворит по модели, форме и H2H");
+    details.push({
+      name: "Контроль фаворита, формы и H2H",
+      value: `${ev.away} — фаворит статистики; last-five ${wl(homeG.slice(0, 5))} / ${wl(awayG.slice(0, 5))}; H2H ${h2hHomeWins}/${h2hDraws}/${h2hAwayWins}`,
+      impact: "1X хозяев исключён из главного прогноза, fallback, рекомендаций и внутренней сборки экспрессов; предупреждение остаётся в факторах",
     });
   }
 

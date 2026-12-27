@@ -5,7 +5,8 @@ import { useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
-import { gameResult } from "@/lib/game";
+import { formWindow, gameResult, h2hView, recentGames } from "@/lib/game";
+import { fillLeaderPhotos, leaderNumber, lineupPhotoCandidates } from "@/lib/leaders";
 import { useData } from "./data";
 import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
@@ -18,22 +19,37 @@ const f1 = (n: number) => n.toFixed(1).replace(".", ",");
 const fmtDateShort = (ts: number) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "2-digit" }).format(ts);
 
-const Dots = ({ g }: { g: Game[] }) => (
-  <span className="flex gap-1" aria-label="Форма: последние пять матчей">
-    {g.slice(0, 5).reverse().map((x) => {
-      const result = gameResult(x);
-      const label = result === "W" ? "победа" : result === "L" ? "поражение" : "ничья";
-      return (
-        <span
-          key={x.id}
-          title={`${x.opp} ${x.gf}:${x.ga} · ${label}`}
-          aria-label={label}
-          className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-mut2"}`}
-        />
-      );
-    })}
-  </span>
-);
+const Dots = ({ g }: { g: Game[] }) => {
+  // Не показываем короткий список, если история пришла из двух источников
+  // с дублями. Пустые слоты подписаны: мы не выдумываем отсутствующие матчи.
+  const games = formWindow(g, 5);
+  const slots: (Game | null)[] = [...Array<null>(5 - games.length).fill(null), ...games];
+  return (
+    <span className="flex gap-1" aria-label={`Форма: последние пять матчей, доступно ${games.length}`}>
+      {slots.map((x, i) => {
+        if (!x)
+          return (
+            <span
+              key={`empty-${i}`}
+              title="Нет данных об этом матче"
+              aria-label="Нет данных"
+              className="h-2 w-2 rounded-full border border-dashed border-mut2/60 bg-mut2/10"
+            />
+          );
+        const result = gameResult(x);
+        const label = result === "W" ? "победа" : result === "L" ? "поражение" : "ничья";
+        return (
+          <span
+            key={x.id}
+            title={`${x.opp} ${x.gf}:${x.ga} · ${label}`}
+            aria-label={label}
+            className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-mut2"}`}
+          />
+        );
+      })}
+    </span>
+  );
+};
 
 const REST_TONE: Record<RestSide["tone"], { badge: string; bar: string; text: string }> = {
   danger: {
@@ -202,13 +218,13 @@ function LeadersGroup({ list, side, color, max }: { list: Leader[]; side: Side; 
       </div>
       {!list.length && <p className="rounded-lg bg-panel2 px-2.5 py-2 text-[11.5px] text-mut2">Протоколов последних матчей с фамилиями нет</p>}
       <div className="space-y-1.5">
-        {list.map((l, i) => (
+        {list.slice(0, 3).map((l, i) => (
           <div key={`${l.name}-${i}`} className="rounded-xl border border-line bg-panel2 p-2.5">
             <div className="flex items-center gap-2.5">
               <span className="tnum flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-raise text-[11px] font-bold text-mut">
                 {i + 1}
               </span>
-              <Photo src={l.photo} name={l.name} size={34} />
+              <Photo src={l.photo} name={l.name} number={leaderNumber(l)} size={34} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[13px] font-bold">
                   <Flag src={l.flag} />
@@ -362,7 +378,7 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
         <span className="truncate">{side.name}</span>
       </div>
       <div className="space-y-1">
-        {games.slice(0, 5).map((g) => (
+        {recentGames(games, 5).map((g) => (
           <div key={g.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2 py-1.5 text-[12px]">
             <FormPill r={gameResult(g)} />
             <span className="min-w-0 flex-1 truncate text-mut">
@@ -421,7 +437,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   const homeMeta: TeamSideMeta = { ...home, colors: safeColors.home };
   const awayMeta: TeamSideMeta = { ...away, colors: safeColors.away };
   const back = ev.kind === "esport" ? "/esports" : "/";
-  const [gh, ga] = [en?.home ?? [], en?.away ?? []];
+  // Дубли из Flashscore и второго источника не должны съедать места в форме
+  // или искажать статистику карточки. Это только представление данных.
+  const [gh, ga] = [recentGames(en?.home), recentGames(en?.away)];
   const both = gh.length >= 2 && ga.length >= 2;
   const unit =
     ev.cat === "basketball"
@@ -447,7 +465,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
       ).map(([label, hv, av, fn]) => ({ label, hv, av, h: fn(hv), a: fn(av) }))
     : [];
 
-  const h2 = en?.h2h ?? [];
+  const h2 = recentGames(en?.h2h, 20);
   const wH2 = [
     h2.filter((x) => gameResult(x) === "W").length,
     h2.filter((x) => gameResult(x) === "D").length,
@@ -466,7 +484,16 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
     ...(ev.cat === "football" ? (en?.formChecks ?? []) : []),
   ];
   const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
-  const lmax = d?.leaders ? Math.max(1, ...(d.leaders.home ?? []).map((x) => x.value), ...(d.leaders.away ?? []).map((x) => x.value)) : 1;
+  // Старый localStorage может содержать лидеров без foto, хотя текущий состав
+  // уже пришёл с фото. Добираем их здесь же, не ожидая пересчёта модели.
+  const leaders = d?.leaders
+    ? {
+        ...d.leaders,
+        home: fillLeaderPhotos(d.leaders.home ?? [], lineupPhotoCandidates(d.lineups?.home)),
+        away: fillLeaderPhotos(d.leaders.away ?? [], lineupPhotoCandidates(d.lineups?.away)),
+      }
+    : null;
+  const lmax = leaders ? Math.max(1, ...(leaders.home ?? []).map((x) => x.value), ...(leaders.away ?? []).map((x) => x.value)) : 1;
   const played = ev.state === "in" || ev.state === "post";
   const on = isSaved(ev.key);
   const odds = en?.odds;
@@ -1121,8 +1148,21 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
               <div className="mt-2.5 space-y-1">
                 {(showAllH2H ? h2 : h2.slice(0, 6)).map((x) => {
-                  const result = gameResult(x);
-                  const winSide = result === "W" ? home : result === "L" ? away : null;
+                  const view = h2hView(x, home.logo, away.logo);
+                  const [leftLogo, rightLogo] = view.logos;
+                  const [leftName, rightName] = x.home ? [home.name, away.name] : [away.name, home.name];
+                  const [leftAbbr, rightAbbr] = x.home ? [home.abbr, away.abbr] : [away.abbr, home.abbr];
+                  const result = view.result;
+                  const scoreTone =
+                    result === "D"
+                      ? "text-mut"
+                      : result === "W"
+                        ? x.home
+                          ? "text-home"
+                          : "text-away"
+                        : x.home
+                          ? "text-away"
+                          : "text-home";
                   return (
                     <div key={x.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
                       <span className="tnum w-14 shrink-0 text-[10.5px] text-mut2">{fmtDateShort(x.ts)}</span>
@@ -1130,9 +1170,14 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         {x.league || ev.league}
                         {x.surface ? ` · ${x.surface}` : ""}
                       </span>
-                      {winSide && <Logo src={winSide.logo} abbr={winSide.abbr} size={16} framed={false} />}
-                      <b className={`tnum w-11 text-right font-bold ${result === "W" ? "text-home" : result === "L" ? "text-away" : "text-mut"}`}>
-                        {x.gf}:{x.ga}
+                      {/* В H2H всегда показываем обе эмблемы: ничья — тоже строка,
+                          а не пропущенный ряд. Порядок совпадает со счётом. */}
+                      <span className="flex shrink-0 items-center gap-1" aria-label={`${leftName} — ${rightName}`}>
+                        <Logo src={leftLogo} abbr={leftAbbr} size={16} framed={false} />
+                        <Logo src={rightLogo} abbr={rightAbbr} size={16} framed={false} />
+                      </span>
+                      <b className={`tnum w-11 text-right font-bold ${scoreTone}`}>
+                        {view.score[0]}:{view.score[1]}
                       </b>
                     </div>
                   );
@@ -1248,12 +1293,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         )}
 
         {/* 8. ЛИДЕРЫ КОМАНД */}
-        <Block sub={ev.cat === "tennis" ? "Форма игроков" : "Лидеры команд"} title={ev.cat === "tennis" ? "Победы и баланс сетов" : "Топ-3 игрока каждой команды"} hint={d?.leaders?.label}>
-          {d?.leaders && ((d.leaders.home?.length ?? 0) > 0 || (d.leaders.away?.length ?? 0) > 0) ? (
+        <Block sub={ev.cat === "tennis" ? "Форма игроков" : "Лидеры команд"} title={ev.cat === "tennis" ? "Победы и баланс сетов" : "Топ-3 игрока каждой команды"} hint={leaders?.label}>
+          {leaders && ((leaders.home?.length ?? 0) > 0 || (leaders.away?.length ?? 0) > 0) ? (
             <div className="space-y-3">
-              {d.leaders.source.note && <p className="text-[11.5px] text-gold">{d.leaders.source.note}</p>}
-              <LeadersGroup list={d.leaders.home ?? []} side={home} color={HOME} max={lmax} />
-              <LeadersGroup list={d.leaders.away ?? []} side={away} color={AWAY} max={lmax} />
+              {leaders.source.note && <p className="text-[11.5px] text-gold">{leaders.source.note}</p>}
+              <LeadersGroup list={leaders.home ?? []} side={home} color={HOME} max={lmax} />
+              <LeadersGroup list={leaders.away ?? []} side={away} color={AWAY} max={lmax} />
               <Checks list={d.leaderChecks} />
             </div>
           ) : ev.cat === "tennis" && d?.tennis ? (

@@ -365,6 +365,9 @@ export interface Leader {
   sub: string;
   value: number;
   text: string;
+  /** Номер и позиция помогают сопоставить фото между источниками с разными языками имён. */
+  number?: string | null;
+  role?: string | null;
 }
 
 export interface TableRow {
