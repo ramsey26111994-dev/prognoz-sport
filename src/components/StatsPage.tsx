@@ -140,14 +140,14 @@ export function StatsPage() {
         </div>
 
         <div aria-live="polite" className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-xl bg-panel2 p-2.5 sm:gap-x-6">
-          <div className="min-w-0 space-y-3 px-2 sm:px-3">
+          <div className="min-w-0 space-y-3 px-4 sm:px-5">
             <Num k="Всего прогнозов" v={todayTotal} wrap />
             <Num k="Ждут расчёта" v={today.pending} wrap />
           </div>
           <div className="min-w-0 px-1 text-center">
             <Num k="Точность" v={todaySettled ? pct(today.won / todaySettled) : "—"} c="text-lime" wrap />
           </div>
-          <div className="min-w-0 space-y-3 px-2 text-right sm:px-3">
+          <div className="min-w-0 space-y-3 px-4 text-right sm:px-5">
             <Num k="Зашло" v={today.won} c="text-ok" wrap />
             <Num k="Промахов" v={today.lost} c="text-bad" wrap />
           </div>
