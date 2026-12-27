@@ -5,11 +5,15 @@
     {
       "path": "/api/cron",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/express-daily",
+      "schedule": "0 19 * * *"
     }
   ],
   "headers": [
     {
-      "source": "/api/(snapshot|match|cron|health)",
+      "source": "/api/(snapshot|match|cron|health|express-daily)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, max-age=0" }
       ]
