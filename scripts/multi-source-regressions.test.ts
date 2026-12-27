@@ -9,6 +9,7 @@ import {
   combinedTeamNameMatch,
   fetchCombinedSportScoreFallback,
   hasSportScoreFallbackContext,
+  shouldKeepSportScoreFallback,
   sportScoreEventSport,
 } from "../src/lib/multiSourceFallback";
 
@@ -189,6 +190,15 @@ assert.equal(ownCancelledWithoutAlignment?.state, "off", "an explicitly identifi
 const primaryCancelled = applyCombinedSportScoreMetadata(tennisEvent, cancelledTennisMatch, ownTennisAlignment, NOW);
 assert.equal(primaryCancelled?.state, "pre", "combined metadata must not change a primary event state");
 assert.equal(primaryCancelled?.status, tennisEvent.status);
+
+const emptyStateRefresh = { home: [], away: [], h2h: [], odds: null };
+assert.equal(
+  shouldKeepSportScoreFallback(emptyStateRefresh, true),
+  true,
+  "a state-only cancelled/finished response must survive the empty-data gate",
+);
+assert.equal(shouldKeepSportScoreFallback(emptyStateRefresh, false), false);
+assert.equal(shouldKeepSportScoreFallback(null, true), false);
 
 // Tennis providers use different display labels for the same tournament. The
 // relaxed label comparison still requires both players and a nearby start.

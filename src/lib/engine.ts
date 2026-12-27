@@ -65,6 +65,7 @@ import {
   archiveEventForm,
   fetchCombinedSportScoreFallback,
   hasSportScoreFallbackContext,
+  shouldKeepSportScoreFallback,
   sportScoreEventSport,
 } from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
@@ -1515,11 +1516,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
           // the fixture row; an odds lookup always asks for the detail.
           detail: Boolean(ev.sportScoreId || ev.sportScoreSlug) || sportScoreOddsRequested || sportScoreStateRequested,
         }),
-      (result) =>
-        Boolean(
-          result &&
-            (result.home.length || result.away.length || result.h2h.length || result.odds),
-        ),
+      (result) => shouldKeepSportScoreFallback(result, sportScoreStateRequested),
     );
     const requestStatus = sportScoreRequestChecks[0]?.status ?? "empty";
     const datasetStatus = (found: boolean): SourceCheck["status"] => (requestStatus === "ok" ? (found ? "ok" : "empty") : requestStatus);
@@ -1550,6 +1547,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
         // Never mutate a concurrently refreshed event in place.
         S.events.set(ev.key, metadata);
         S.dirty.add(ev.key);
+        touch();
       }
     }
   }
