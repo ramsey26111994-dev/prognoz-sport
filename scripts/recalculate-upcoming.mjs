@@ -370,6 +370,20 @@ export function diffSummary(report) {
   };
 }
 
+function compactChange({ key, before, after }) {
+  const compact = (row) => ({
+    market: row.market,
+    sel: row.pick.sel,
+    line: row.pick.line,
+    p: row.pick.p,
+    pStat: row.pick.pStat,
+    noVigP: row.pick.noVigP,
+    odds: row.pick.odds,
+    published: row.published,
+  });
+  return { key, before: compact(before), after: compact(after) };
+}
+
 async function loadInput(client) {
   const predictions = await client.query(`
     SELECT event_key, status, retro, commence, created_at, market,
@@ -567,6 +581,18 @@ async function main() {
     const summary = diffSummary(report);
     const annotation = Buffer.from(JSON.stringify(summary), "utf8").toString("base64");
     console.log(`::notice title=Scoped recalculation summary::${annotation}`);
+    // Compact, sanitized changes make review possible without downloading the
+    // artifact blob. At most eight chunks plus the summary stay below GitHub's
+    // ten-warning-annotation limit; no labels, why text, or team names are sent.
+    const compact = report.changes.map(compactChange);
+    const chunkSize = 6;
+    const chunks = Math.min(8, Math.ceil(compact.length / chunkSize));
+    for (let index = 0; index < chunks; index++) {
+      const part = compact.slice(index * chunkSize, (index + 1) * chunkSize);
+      const encoded = Buffer.from(JSON.stringify(part), "utf8").toString("base64");
+      console.log(`::notice title=Scoped recalculation changes ${index + 1}/${chunks}::${encoded}`);
+    }
+    if (compact.length > chunks * chunkSize) console.log("::notice title=Scoped recalculation changes truncated::true");
     console.log(`Scoped ${mode}: ${result.changes.length} changes; report ${out}`);
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => {});
