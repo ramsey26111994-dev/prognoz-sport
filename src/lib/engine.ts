@@ -91,6 +91,7 @@ import {
 } from "./leagues";
 import { LP_WIKIS, dotaRoster, dotaTeams, lolRosters, wikiRosters, fetchDotaSeries, fetchLeaguepedia, fetchLiquipedia } from "./esports";
 import { hasMovioddsApi, movioddsLookup } from "./moviodds";
+import { hasOddsPapiApi, oddspapiLookup } from "./oddspapi";
 import { eventDisplayOdds, hasOddsLines, mergeOdds } from "./odds";
 import {
   CAT_RU,
@@ -256,6 +257,7 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
     // single odds object was also the model input.
     modelOdds: raw.modelOdds === undefined ? undefined : sanitizeOdds(raw.modelOdds),
     sportScoreOdds: raw.sportScoreOdds === undefined ? undefined : sanitizeOdds(raw.sportScoreOdds),
+    oddspapiOdds: raw.oddspapiOdds === undefined ? undefined : sanitizeOdds(raw.oddspapiOdds),
     oddsChecks: Array.isArray(raw.oddsChecks) ? raw.oddsChecks : undefined,
     injuries: raw.injuries
       ? {
@@ -343,6 +345,10 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
     if (existing?.sportScoreId && !evForDetail.sportScoreId) evForDetail.sportScoreId = existing.sportScoreId;
     if (existing?.sportScoreSlug && !evForDetail.sportScoreSlug) evForDetail.sportScoreSlug = existing.sportScoreSlug;
     if (existing?.sportScoreUrl && !evForDetail.sportScoreUrl) evForDetail.sportScoreUrl = existing.sportScoreUrl;
+    if (existing?.oddspapiFixtureId) {
+      cleanEv.oddspapiFixtureId ??= existing.oddspapiFixtureId;
+      evForDetail.oddspapiFixtureId ??= existing.oddspapiFixtureId;
+    }
     if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
     if (cleanEn) S.enrich.set(r.key, cleanEn);
@@ -823,6 +829,7 @@ function merge(list: EvFull[]) {
       e.sportScoreId ??= old.sportScoreId;
       e.sportScoreSlug ??= old.sportScoreSlug;
       e.sportScoreUrl ??= old.sportScoreUrl;
+      e.oddspapiFixtureId ??= old.oddspapiFixtureId;
       e.homeLogo ??= old.homeLogo;
       e.awayLogo ??= old.awayLogo;
       e.homeFlag ??= old.homeFlag;
@@ -1203,6 +1210,13 @@ async function analyseEsports(teams: Map<string, { rating: number }>) {
       e.state === "pre" && e.kind === "esport" && hasMovioddsApi()
         ? await check(oddsChecks, "MoviOdds · bet365", () => movioddsLookup(e), (o) => Boolean(sanitizeOdds(o)))
         : null;
+    const oddspapi =
+      hasOddsPapiApi() && e.kind === "esport" && (e.state === "pre" || e.state === "post")
+        ? await check(oddsChecks, "OddsPapi", () => oddspapiLookup(e), (result) => Boolean(result?.odds))
+        : null;
+    if (oddspapi?.fixture.fixtureId && S.events.get(e.key) === e) e.oddspapiFixtureId = oddspapi.fixture.fixtureId;
+    const oddspapiModelOdds = oddspapi && !oddspapi.historical ? oddspapi.odds : null;
+    const modelOdds = sanitizeOdds(mergeOdds(moviOdds, oddspapiModelOdds));
     const homeGames = games(e, e.home);
     const awayGames = games(e, e.away);
     const h2hGames = games(e, e.home, e.away);
@@ -1212,7 +1226,9 @@ async function analyseEsports(teams: Map<string, { rating: number }>) {
       away: awayGames,
       h2h: h2hGames,
       formChecks: [{ name: "Архив событий сайта", status: homeGames.length || awayGames.length || h2hGames.length ? "ok" : "empty" }],
-      odds: sanitizeOdds(moviOdds),
+      odds: sanitizeOdds(mergeOdds(moviOdds, oddspapi?.odds)),
+      modelOdds,
+      oddspapiOdds: sanitizeOdds(oddspapi?.odds),
       oddsChecks: oddsChecks.length ? oddsChecks : undefined,
       injuries: null,
       injurySource: { name: e.source, status: "no_data" },
@@ -1417,7 +1433,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // в Flashscore, но отдельно пробуем реальную предматчевую линию MoviOdds.
   const hasFsRef = Boolean(ev.ref);
   const emptyGames = { home: [] as Game[], away: [] as Game[], h2h: [] as Game[] };
-  const [games, primaryOdds, fsOdds, moviOdds, inj, espnRanks] = await Promise.all([
+  const [games, primaryOdds, fsOdds, moviOdds, oddspapi, inj, espnRanks] = await Promise.all([
     hasFsRef
       ? check(formChecks, "Flashscore · форма и H2H", () => fetchH2H(ev), (r) => Boolean(r.home.length || r.away.length || r.h2h.length)).then((r) => r ?? emptyGames)
       : Promise.resolve(emptyGames),
@@ -1426,10 +1442,14 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     !post && ev.cat === "tennis" && hasMovioddsApi()
       ? check(oddsChecks, "MoviOdds · bet365", () => movioddsLookup(ev), hasLine)
       : Promise.resolve(null),
+    ev.kind === "esport" && hasOddsPapiApi() && (ev.state === "pre" || ev.state === "post")
+      ? check(oddsChecks, "OddsPapi", () => oddspapiLookup(ev), (result) => Boolean(result?.odds))
+      : Promise.resolve(null),
     team && hasFsRef && ev.prio >= 55 ? check(checks, "Flashscore", () => fetchInjuries(ev), filled) : Promise.resolve(null),
     ev.cat === "tennis" && hasFsRef ? fetchTennisRanks(ev).catch(() => null) : Promise.resolve(null),
     ev.cat === "tennis" && hasFsRef ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
   ]);
+  if (oddspapi?.fixture.fixtureId && S.events.get(ev.key) === ev) ev.oddspapiFixtureId = oddspapi.fixture.fixtureId;
 
   const archived = archiveEventForm([...S.events.values()], ev);
   if (archived.found) {
@@ -1533,7 +1553,13 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // Для тенниса не отбрасываем Flashscore, когда ответил другой агрегатор:
   // разные конторы нужны для сравнения no-vig и edge. Hockey и остальные виды
   // сохраняют прежний priority/fallback, чтобы не менять старые правила.
-  const baseOdds = ev.cat === "tennis" ? mergeOdds(primaryOdds, fsOdds, moviOdds) : (primaryOdds ?? fsOdds);
+  const oddspapiModelOdds = oddspapi && !oddspapi.historical ? oddspapi.odds : null;
+  const baseOdds =
+    ev.kind === "esport"
+      ? mergeOdds(moviOdds, oddspapiModelOdds)
+      : ev.cat === "tennis"
+        ? mergeOdds(primaryOdds, fsOdds, moviOdds)
+        : (primaryOdds ?? fsOdds);
   // Keep the SportScore-only rows for the next cache refresh. If this pass
   // actually retried the provider, do not resurrect a stale failed line.
   const sportScoreOdds = sanitizeOdds(
@@ -1554,7 +1580,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   }
   // The UI gets all real bookmaker rows, while modelOdds deliberately excludes
   // the SportScore supplement. mergeOdds deduplicates equal book/market rows.
-  const odds = sanitizeOdds(mergeOdds(modelOdds, sportScoreOdds));
+  const odds = sanitizeOdds(mergeOdds(modelOdds, sportScoreOdds, oddspapi?.odds));
 
   let injuries = inj;
   let name = "Flashscore";
@@ -1603,6 +1629,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     odds,
     modelOdds,
     sportScoreOdds,
+    oddspapiOdds: sanitizeOdds(oddspapi?.odds),
     oddsChecks,
     injuries,
     injurySource: { name, status: injuries && filled(injuries) ? "ok" : "no_data" },
@@ -3159,7 +3186,7 @@ const isSuppressedPick = (ev: EvFull) =>
   SUPPRESSED_PICKS.some((s) => s.home.some((h) => norm(ev.home).startsWith(norm(h))) && s.away.some((a) => norm(ev.away).startsWith(norm(a))));
 
 function view(e: EvFull, full = false): Ev {
-  const { ref: _r, reg: _g, ltaId: _ltaId, sportScoreId: _ssId, sportScoreSlug: _ssSlug, sportScoreUrl: _ssUrl, ...rest } = e as EvFull & { ja?: string; jb?: string };
+  const { ref: _r, reg: _g, ltaId: _ltaId, sportScoreId: _ssId, sportScoreSlug: _ssSlug, sportScoreUrl: _ssUrl, oddspapiFixtureId: _opId, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
   delete rest.jb;
   // Как в merge(): счёт уже есть и старт прошёл — это лайв, даже если
