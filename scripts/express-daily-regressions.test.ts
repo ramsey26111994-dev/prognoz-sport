@@ -116,7 +116,7 @@ assert.ok(insufficient.length < 4, "insufficient candidates must not be padded w
 assert.ok(insufficient.every((express) => express.legs.length === 3));
 
 // Дополнительные прогнозы события с p ≥ 80% учитываем даже без value-publish.
-// Это исключение не распространяется на главный прогноз или uncertain-событие.
+// Это исключение не распространяется на главный прогноз, uncertain или отсутствующий кф.
 const internalMain: Pick = {
   ...pick(),
   p: 0.7,
@@ -129,13 +129,13 @@ const internalMain: Pick = {
     line: 2.5,
     unit: null,
     p: 0.85,
-    pStat: 0.9,
-    noVigP: 0.82,
+    pStat: 0.5,
+    noVigP: 0.2,
     odds: 1.3,
     fair: 1.18,
     book: "test",
-    edge: -0.04,
-    ev: -0.04,
+    edge: null,
+    ev: null,
     safe: false,
   }],
 };
@@ -147,6 +147,7 @@ assert.equal(expressPickEligible(internal.pick, 0.8, 1, true, internalOptions, t
 assert.equal(expressPickEligible(internal.pick, 0.8, 1, true, { ...internalOptions, includeInternalHighConfidence: false }, true), false);
 assert.equal(expressPickEligible(expandedInternal[0].pick, 0.8, 1, false, internalOptions, false), false);
 assert.equal(expressPickEligible({ ...internal.pick, p: 0.79 }, 0.8, 1, true, internalOptions, true), false);
+assert.equal(expressPickEligible({ ...internal.pick, odds: null }, 0.8, 1, true, internalOptions, true), false);
 assert.equal(expressPickEligible({ ...internal.pick, uncertain: true }, 0.8, 1, true, internalOptions, true), false);
 
 // 22:00 МСК = 19:00 UTC; окно заканчивается в 23:00 МСК.

@@ -22,7 +22,7 @@ const EXPRESS_MIN_COMBINED_P_TODAY = 0.6;
 const EXPRESS_MAX_SOURCE_GAP = 0.15;
 const EXPRESS_MIN_EDGE = 0.02;
 
-/** Одна нога-кандидат. source нужен только для разовой сборки из recs:
+/** Одна нога-кандидат. source отличает главный прогноз от внутренней рекомендации:
  * старые рекомендации не хранили pStat, поэтому их недостаток не должен
  * превращаться в выдуманную статистическую оценку. */
 export interface ExpressEvent {
@@ -37,7 +37,7 @@ export interface ExpressSelectionOptions {
   includeAllMarkets?: boolean;
   minOdds?: number;
   /** Явно разрешённые пользователем внутренние прогнозы с p ≥ 0.8.
-   * Они могут быть не value-published, но независимые проверки качества сохраняются. */
+   * Для них confidence заменяет value/statistical gates; реальный кф и исключение uncertain сохраняются. */
   includeInternalHighConfidence?: boolean;
 }
 
@@ -175,11 +175,18 @@ export function expressPickEligible(
 ): boolean {
   const includeAllMarkets = options.includeAllMarkets ?? false;
   const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
-  // Пользователь явно разрешил брать дополнительные прогнозы события с p ≥ 80%.
-  // Это не снимает проверки pStat, noVigP, odds и uncertain: только флаг
-  // value-publish и обязательный edge/EV не должны скрывать такой исход.
+  // Пользователь явно разрешил всегда брать дополнительные прогнозы события
+  // с p ≥ 80%. Для них confidence — основной критерий: value-publish, edge/EV
+  // и дополнительные статистические пороги не должны скрывать такие исходы.
+  // Uncertain-событие и отсутствие реальной линии/bookmaker по-прежнему запрещены.
   const highConfidenceInternal = internal && options.includeInternalHighConfidence === true && pick.p >= 0.8;
-  if (pick.uncertain || (!highConfidenceInternal && (!pick.published || pick.lowConf))) return false;
+  if (pick.uncertain) return false;
+  if (highConfidenceInternal) {
+    return (includeAllMarkets || pick.market !== "hcp") &&
+      pick.odds != null && pick.odds >= minOdds &&
+      pick.p >= minP && pick.p * factor >= minP;
+  }
+  if (!pick.published || pick.lowConf) return false;
   // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
   // рекомендации pStat не сериализовался; для неё проверяем все доступные
   // источники, а недостающий pStat не подменяем noVigP.
@@ -194,9 +201,7 @@ export function expressPickEligible(
   if (pick.pStat != null && Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
   // Обычные прогнозы проходят value-отбор, но поля проверяем явно: старые
   // записи без edge/EV не должны попадать в новый консервативный пресс.
-  // Для разрешённой внутренней рекомендации с p ≥ 80% это единственное
-  // дополнительное исключение; остальные фильтры выше сохраняются.
-  if (!highConfidenceInternal && (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE)) return false;
+  if (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE) return false;
   return true;
 }
 
