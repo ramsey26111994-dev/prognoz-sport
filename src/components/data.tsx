@@ -17,8 +17,9 @@ interface Ctx {
 const C = createContext<Ctx | null>(null);
 export const useData = () => useContext(C)!;
 
-const SNAP = "prognoz:snapshot:v5";
-const SNAP_ETAG = "prognoz:snapshot:etag";
+// v6: старые записи могли содержать пустые эмблемы и дубли форм.
+const SNAP = "prognoz:snapshot:v6";
+const SNAP_ETAG = "prognoz:snapshot:etag:v6";
 const SAVED = "prognoz:saved";
 const read = <T,>(k: string): T | null => {
   try {

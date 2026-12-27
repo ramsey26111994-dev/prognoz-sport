@@ -280,7 +280,17 @@ async function espnRosterPhotoCandidates(slug: string, teamId: string): Promise<
   return (Array.isArray(d?.athletes) ? d.athletes : []).flatMap((athlete: any) => {
     const name = String(athlete?.displayName ?? athlete?.fullName ?? "").trim();
     const photo = espnHeadshot(athlete);
-    return name && photo ? [{ name, photo }] : [];
+    return name && photo
+      ? [
+          {
+            name,
+            photo,
+            number: athlete?.jersey != null ? String(athlete.jersey) : null,
+            role: athlete?.position?.abbreviation ?? null,
+            current: true,
+          },
+        ]
+      : [];
   });
 }
 
@@ -302,6 +312,8 @@ export function espnTeamLeaders(competitor: any): Leader[] {
           .join(" · "),
         value: Number.isFinite(value) ? value : 1,
         text: String(top?.displayValue ?? top?.value ?? ""),
+        number: athlete?.jersey != null ? String(athlete.jersey) : null,
+        role: athlete?.position?.abbreviation ?? null,
       });
     }
   }

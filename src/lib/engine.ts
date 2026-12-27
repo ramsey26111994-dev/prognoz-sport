@@ -43,8 +43,8 @@ import type {
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable, photoUrl } from "./flashscore";
 import { dayOf } from "./eventTiming";
 import { isJapaneseBLeague, limitUpcomingBLeague } from "./leagueRules";
-import { fillLeaderPhotos, uniqueLeaders } from "./leaders";
-import { gameResult, normalizeGameResults } from "./game";
+import { fillLeaderPhotos, lineupPhotoCandidates, uniqueLeaders } from "./leaders";
+import { gameResult, mergeGameSources, recentGames } from "./game";
 import { cornerTable, fetchBookOdds, fetchCornersOdds, findCornerRow, formAndH2H, hasFootballApi, parseBookOdds, type ApiMatch, type FormAndH2H } from "./footballapi";
 import {
   alignLiveTennisMatch,
@@ -239,9 +239,9 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
   if (!raw) return null;
   return {
     at: raw.at ?? 0,
-    home: normalizeGameResults(raw.home),
-    away: normalizeGameResults(raw.away),
-    h2h: normalizeGameResults(raw.h2h),
+    home: recentGames(raw.home, Number.MAX_SAFE_INTEGER),
+    away: recentGames(raw.away, Number.MAX_SAFE_INTEGER),
+    h2h: recentGames(raw.h2h, Number.MAX_SAFE_INTEGER),
     odds: sanitizeOdds(raw.odds),
     oddsChecks: Array.isArray(raw.oddsChecks) ? raw.oddsChecks : undefined,
     injuries: raw.injuries
@@ -1214,23 +1214,12 @@ async function tableRowsFor(ev: EvFull): Promise<{ rows: TableRow[]; source: str
 }
 
 /**
- * Объединяет матчи двух источников: свои (Flashscore) оставляем как есть, недостающие
- * добавляем из второго источника. Дубликаты узнаём по дню матча и сопернику.
+ * Объединяет матчи двух источников: свои (Flashscore) оставляем как есть,
+ * недостающие добавляем из второго источника. Deduplication выполняется до
+ * slice, поэтому дубли не вытесняют старые уникальные матчи из формы/H2H.
  */
 function mergeGames(primary: Game[], extra: Game[], limit = 10): Game[] {
-  const key = (g: Game) => `${mskDay(g.ts)}:${norm(g.opp) || g.id}`;
-  const primaryIds = new Set(primary.map((g) => g.id));
-  const seen = new Set(primary.map(key));
-  const add = extra.filter((g) => {
-    const k = key(g);
-    if (primaryIds.has(g.id) || seen.has(k)) return false;
-    seen.add(k);
-    primaryIds.add(g.id);
-    return true;
-  });
-  // Всегда пересчитываем результат из счёта: даже старый кэш не должен
-  // сохранять несовпадение между gf:ga и зелёным/красным индикатором.
-  return normalizeGameResults([...primary, ...add].sort((a, b) => b.ts - a.ts).slice(0, limit));
+  return mergeGameSources(primary, extra, limit);
 }
 
 function mergeApiMatches(base: Enrich["apiMatches"], extra: FormAndH2H): NonNullable<Enrich["apiMatches"]> {
@@ -2508,24 +2497,36 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
   // игрока. Не отдаём официальный список с пустыми аватарками, если фото
   // уже есть в одной из этих заявок; повторы одного игрока убираем везде.
   const recent = { home: recentLeaders(sq.home, cat), away: recentLeaders(sq.away, cat) };
-  const lineupCandidates = (side: "home" | "away") =>
-    [...(five[side]?.units ?? []).flatMap((unit) => unit.rows.flat()), ...(five[side]?.bench ?? [])].map((p) => ({
-      name: p.name,
-      photo: p.photo,
-      flag: p.flag,
-    }));
   const protocolCandidates = (side: "home" | "away") =>
     sq[side].games.flatMap((game) =>
-      game.side.players.map((p) => ({ name: p.n, photo: photoUrl(p.ph), flag: countryFlagUrl(p.nat) })),
+      game.side.players.map((p) => ({
+        name: p.n,
+        photo: photoUrl(p.ph),
+        flag: countryFlagUrl(p.nat),
+        number: p.num ?? null,
+        role: p.role ?? null,
+      })),
     );
   const cleanLeaders = (list: Leader[], side: "home" | "away") =>
-    fillLeaderPhotos(uniqueLeaders(list), [...recent[side].list, ...protocolCandidates(side), ...lineupCandidates(side)]);
+    fillLeaderPhotos(uniqueLeaders(list), [
+      ...recent[side].list,
+      ...protocolCandidates(side),
+      ...lineupPhotoCandidates(five[side]),
+    ]);
+  // Если сезонный источник вернул только одного игрока, не выбрасываем
+  // остальные два места: добираем их из протоколов, сохраняя сезонный порядок.
+  const completeLeaders = (official: Leader[], fallback: Leader[], side: "home" | "away") =>
+    cleanLeaders(uniqueLeaders([...official, ...fallback], 3, official.length > 0 && fallback.length > 0), side);
   d.leaderChecks = joinChecks(pc, protocol, off || recent.home.list.length || recent.away.list.length ? [] : shut);
   if (off) {
+    const supplemented = (off.home.length < 3 && recent.home.list.length > 0) || (off.away.length < 3 && recent.away.list.length > 0);
     d.leaders = {
       ...off,
-      home: cleanLeaders(off.home.length ? off.home : recent.home.list, "home"),
-      away: cleanLeaders(off.away.length ? off.away : recent.away.list, "away"),
+      home: completeLeaders(off.home, recent.home.list, "home"),
+      away: completeLeaders(off.away, recent.away.list, "away"),
+      source: supplemented
+        ? { ...off.source, note: [off.source.note, "Топ-3 дополнен протоколами последних матчей"].filter(Boolean).join(" · ") }
+        : off.source,
     };
   } else if (recent.home.list.length || recent.away.list.length) {
     const n = Math.max(recent.home.games, recent.away.games);

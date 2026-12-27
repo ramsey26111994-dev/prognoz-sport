@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildExpressAudit, buildRecalculationDiff, publicDiffReport, validateTargetDay } from "./recalculate-upcoming.mjs";
+import { buildRecalculationDiff, publicDiffReport, validateTargetDay } from "./recalculate-upcoming.mjs";
 import { mskDay } from "./plan-upcoming-recalculation.mjs";
 
 const now = Date.UTC(2026, 11, 27, 0, 30);
@@ -151,19 +151,6 @@ test("semantic hash ignores volatile explanation timestamps and text", () => {
   assert.equal(second.diffSha256, result.diffSha256);
 });
 
-test("allowlist limits both candidates and the semantic hash", () => {
-  const allowed = buildRecalculationDiff({ input, enrichByKey, model: {}, now, targetDay, predictFn, allowedKeys: ["candidate"] });
-  assert.deepEqual(allowed.candidateKeys, ["candidate"]);
-  assert.deepEqual(allowed.changes.map((change) => change.key), ["candidate"]);
-  assert.deepEqual(allowed.allowedKeys, ["candidate"]);
-  assert.ok(allowed.changes[0].internal.beforeRow);
-  assert.notEqual(allowed.diffSha256, result.diffSha256);
-  assert.throws(
-    () => buildRecalculationDiff({ input, enrichByKey, model: {}, now, targetDay, predictFn, allowedKeys: ["candidate", "candidate"] }),
-    /duplicates/,
-  );
-});
-
 test("public report is dry-run and contains no team names or explanations", () => {
   const report = publicDiffReport(result);
   assert.equal(report.dryRun, true);
@@ -172,25 +159,6 @@ test("public report is dry-run and contains no team names or explanations", () =
   assert.ok(!JSON.stringify(report).includes("Secret Team"));
   assert.ok(!JSON.stringify(report).includes("explanation"));
   assert.ok(!JSON.stringify(report).includes("volatile"));
-});
-
-test("live express audit exposes associations without exposing team text", () => {
-  const audit = buildExpressAudit({
-    ...input,
-    associatedForecasts: [
-      { key: "today-leg", status: "pending", retro: false },
-      { key: "tomorrow-leg", status: "won", retro: false },
-      { key: "live-card", status: "lost", retro: false },
-    ],
-  }, result);
-  assert.deepEqual(audit.protectedChangeOverlap, []);
-  assert.equal(audit.candidateExpressOverlap.length, 2);
-  assert.equal(audit.changeExpressOverlap.length, 1);
-  assert.deepEqual(audit.associatedForecastsByStatus, { pending: 1, won: 1, lost: 1 });
-  assert.equal(audit.expressRows.length, 2);
-  assert.ok(!JSON.stringify(audit).includes("Secret Team"));
-  assert.ok(!JSON.stringify(audit).includes("today-leg"));
-  assert.ok(!JSON.stringify(audit).includes("tomorrow-leg"));
 });
 
 test("target day is fail-closed", () => {

@@ -360,6 +360,8 @@ export function recentLeaders(sq: Squad, cat: Cat): { list: Leader[]; games: num
     sub: extra.filter(Boolean).join(" · "),
     value: Math.round(value * 10) / 10,
     text,
+    number: p.line.num ?? null,
+    role: p.line.role ?? null,
   });
   // Без полной заявки в протокол попадают только забивавшие, и число их выходов на поле неизвестно
   const full = games.every(fullSheet);
