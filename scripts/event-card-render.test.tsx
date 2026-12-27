@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataProvider } from "../src/components/data";
 import { EventAnalytics } from "../src/components/EventAnalytics";
+import { MatchRow } from "../src/components/MatchRow";
 import { Logo, Photo } from "../src/components/ui";
 import { FormBars } from "../src/components/charts";
 import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
@@ -164,5 +165,19 @@ const formBarsHtml = renderToStaticMarkup(
 );
 assert.ok(formBarsHtml.includes("bg-gold/20 text-gold"), "ничья в FormBars должна быть жёлтой");
 assert.ok(!formBarsHtml.includes("bg-raise text-mut"), "ничья в FormBars не должна быть серой");
+
+// Delayed pre-events are shown in a separate group, not as live matches.
+const delayedRow = renderToStaticMarkup(
+  <DataProvider initial={snapshot}>
+    <MatchRow ev={{ ...ev, cat: "tennis", state: "pre", status: "Not started" }} />
+  </DataProvider>,
+);
+assert.ok(!delayedRow.includes("LIVE"), "delayed pre-event must not get a LIVE badge");
+const liveRow = renderToStaticMarkup(
+  <DataProvider initial={snapshot}>
+    <MatchRow ev={{ ...ev, cat: "tennis", state: "pre", status: "1st set" }} live />
+  </DataProvider>,
+);
+assert.ok(liveRow.includes("LIVE"), "the explicit live tab still marks live rows");
 
 console.log("event-card SSR regressions: ok");

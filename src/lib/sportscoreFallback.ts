@@ -141,21 +141,103 @@ export function alignSportScoreMatch(match: SportScoreMatch, event: EvFull): Spo
 }
 
 /**
- * Fill provider metadata only. In particular this function never changes source,
- * ref, state, score, periods, line, prediction, or settled results.
+ * SportScore owns the state only for rows that it created itself. Primary
+ * Flashscore/LiveTennisAPI rows remain metadata-only here. The guards prevent a
+ * delayed list response from moving a live/post event backwards or replacing a
+ * newer score with an older one.
  */
-export function applySportScoreMetadata(current: EvFull, match: SportScoreMatch, alignment: SportScoreAlignment): EvFull | null {
+export function reconcileSportScoreOwnState(
+  current: EvFull,
+  candidate: EvFull,
+  flip: boolean,
+  now: number,
+): Partial<EvFull> | null {
+  if (current.state === "off") return null;
+  if (current.state === "post" && candidate.state !== "post") return null;
+  if (current.state === "in" && candidate.state === "pre") return null;
+
+  const sameState = current.state === candidate.state;
+  const candidateHs = flip ? candidate.as : candidate.hs;
+  const candidateAs = flip ? candidate.hs : candidate.as;
+  let hs = candidateHs;
+  let as = candidateAs;
+  let preserveScore = false;
+  if (candidate.state === "pre") {
+    // An upcoming row has no score; never erase a score already received from
+    // another response while the provider is still saying "Not started".
+    hs = current.hs;
+    as = current.as;
+  } else if (candidate.state === "off") {
+    hs = null;
+    as = null;
+  } else if (
+    current.hs != null &&
+    current.as != null &&
+    (candidateHs == null ||
+      candidateAs == null ||
+      (current.state !== "pre" && candidateHs + candidateAs < current.hs + current.as))
+  ) {
+    hs = current.hs;
+    as = current.as;
+    preserveScore = true;
+  }
+
+  const next: Partial<EvFull> = {
+    state: candidate.state,
+    status: candidate.status || current.status,
+    hs,
+    as,
+  };
+  if (preserveScore) {
+    next.periods = current.periods;
+  } else if (candidate.state === "in" || candidate.state === "post") {
+    next.periods = candidate.periods?.map(([home, away]): [number, number] => (flip ? [away, home] : [home, away])) ??
+      (sameState ? current.periods : undefined);
+  } else if (!sameState) {
+    next.periods = undefined;
+  }
+  if (candidate.state === "post") {
+    const reg = candidate.reg ? (flip ? ([candidate.reg[1], candidate.reg[0]] as [number, number]) : candidate.reg) : null;
+    next.reg = preserveScore ? current.reg ?? reg : reg ?? (sameState ? current.reg : null);
+    if (current.state !== "post") {
+      next.finishedAt = current.finishedAt ?? (now - current.ts < 5 * HOUR ? now : current.ts + 2 * HOUR);
+    }
+  } else if (!sameState) {
+    next.reg = null;
+  }
+  return next;
+}
+
+/**
+ * Fill provider metadata and, for SportScore-only rows, their own live/final
+ * state. It never changes source, ref, line, prediction, or a primary event's
+ * state/score. A data-URI placeholder is replaced when a real provider logo is
+ * available; valid existing photos are retained.
+ */
+export function applySportScoreMetadata(
+  current: EvFull,
+  match: SportScoreMatch,
+  alignment: SportScoreAlignment,
+  now = Date.now(),
+): EvFull | null {
   if (current.cat !== "tennis") return null;
-  const candidate = sportScoreMatchToEvent(match, Date.now(), "tennis");
+  const candidate = sportScoreMatchToEvent(match, now, "tennis");
   if (!candidate) return null;
   const next: EvFull = { ...current };
+  if (current.source === "SportScore") {
+    const ownState = reconcileSportScoreOwnState(current, candidate, alignment.flip, now);
+    if (!ownState) return null;
+    Object.assign(next, ownState);
+  }
   next.sportScoreId ??= candidate.sportScoreId;
   next.sportScoreSlug ??= candidate.sportScoreSlug;
   next.sportScoreUrl ??= candidate.sportScoreUrl;
   const homeLogo = alignment.flip ? candidate.awayLogo : candidate.homeLogo;
   const awayLogo = alignment.flip ? candidate.homeLogo : candidate.awayLogo;
-  next.homeLogo ??= homeLogo;
-  next.awayLogo ??= awayLogo;
+  const fillLogo = (existing: string | null | undefined, provider: string | null | undefined) =>
+    existing && !existing.startsWith("data:image/") ? existing : provider ?? existing ?? null;
+  next.homeLogo = fillLogo(next.homeLogo, homeLogo);
+  next.awayLogo = fillLogo(next.awayLogo, awayLogo);
   if (!next.surface && stringField(match.surface)) next.surface = stringField(match.surface);
   if (!next.bo && candidate.bo) next.bo = candidate.bo;
   if (JSON.stringify(next) === JSON.stringify(current)) return null;

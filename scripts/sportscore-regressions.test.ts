@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import type { EvFull, Odds } from "../src/lib/types";
 import { alignSportScoreMatch, applySportScoreMetadata, flipSportScoreIncidents, flipSportScoreOdds, flipSportScoreStats, usesSportScoreEnrich } from "../src/lib/sportscoreFallback";
+import { tennisFaces } from "../src/lib/eventPresentation";
+import { dayOf } from "../src/lib/eventTiming";
 import { eventDisplayOdds, hasOddsLines, mergeOdds } from "../src/lib/odds";
 import {
   SPORTSCORE_ATTRIBUTION_TEXT,
@@ -59,6 +61,37 @@ assert.equal(tennisEvent.line, undefined, "fallback must not create/overwrite a 
 assert.deepEqual(tennisEvent.reg, [2, 1]);
 assert.equal(tennisEvent.homeLogo, "https://img.thesports.com/v2/team/home.png");
 assert.equal(tennisEvent.awayLogo, null);
+
+// Sanitization must not throw away a real SportScore photo in favor of the
+// neutral tour badge. Flashscore retains its ranks/flag fallback policy.
+const sportScorePhotoEvent = {
+  ...tennisEvent!,
+  source: "SportScore",
+  ranks: null,
+  homeLogo: "https://img.thesports.com/v2/team/home.png",
+  homeFlag: null,
+  awayLogo: null,
+  awayFlag: "https://flagcdn.com/w40/fr.png",
+};
+tennisFaces(sportScorePhotoEvent);
+assert.equal(sportScorePhotoEvent.homeLogo, "https://img.thesports.com/v2/team/home.png");
+assert.equal(sportScorePhotoEvent.awayLogo, "https://flagcdn.com/w40/fr.png");
+const placeholderPhotoEvent = {
+  ...sportScorePhotoEvent,
+  homeLogo: "data:image/svg+xml;utf8,placeholder",
+  homeFlag: "https://flagcdn.com/w40/de.png",
+};
+tennisFaces(placeholderPhotoEvent);
+assert.equal(placeholderPhotoEvent.homeLogo, "https://flagcdn.com/w40/de.png");
+const flashscorePhotoEvent = {
+  ...sportScorePhotoEvent,
+  source: "Flashscore",
+  homeLogo: "https://static.flashscore.com/res/image/data/transparent.png",
+  homeFlag: "https://flagcdn.com/w40/de.png",
+};
+tennisFaces(flashscorePhotoEvent);
+assert.equal(flashscorePhotoEvent.homeLogo, "https://flagcdn.com/w40/de.png");
+
 const urlOnlyTennis = { ...finishedTennis, id: undefined, slug: undefined };
 assert.equal(sportScoreMatchId(urlOnlyTennis), "pxwrxjf0e5zomyk");
 assert.equal(sportScoreMatchSlug(urlOnlyTennis), "thiago-agustin-tirante-vs-taylor-fritz");
@@ -347,9 +380,52 @@ assert.equal(
 const liveSportScore = {
   ...upcomingSportScore,
   status: "live",
+  status_text: "1st set",
   home_score: "2",
   away_score: "1",
 };
+
+// A SportScore-only row is its own primary source: unlike a Flashscore row, it
+// must advance from upcoming to live/final/cancelled instead of staying frozen
+// at the first "Not started" response.
+const ownUpcoming = sportScoreMatchToEvent(upcomingSportScore, NOW);
+assert.ok(ownUpcoming);
+const ownLiveAlignment = alignSportScoreMatch(liveSportScore, ownUpcoming);
+assert.ok(ownLiveAlignment);
+const ownLive = applySportScoreMetadata(ownUpcoming, liveSportScore, ownLiveAlignment!, NOW);
+assert.ok(ownLive);
+assert.equal(ownLive.state, "in");
+assert.equal(ownLive.status, "1st set");
+assert.deepEqual([ownLive.hs, ownLive.as], [2, 1]);
+const ownCancelledMatch = { ...upcomingSportScore, status: "cancelled", status_text: "Canceled" };
+const ownCancelledAlignment = alignSportScoreMatch(ownCancelledMatch, ownUpcoming);
+assert.ok(ownCancelledAlignment);
+const ownCancelled = applySportScoreMetadata(ownUpcoming, ownCancelledMatch, ownCancelledAlignment!, NOW);
+assert.ok(ownCancelled);
+assert.equal(ownCancelled.state, "off");
+assert.equal(ownCancelled.status, "Canceled");
+assert.deepEqual([ownCancelled.hs, ownCancelled.as], [null, null]);
+assert.equal(dayOf(ownCancelled, NOW), null, "cancelled events are hidden from Live/Today");
+assert.equal(
+  applySportScoreMetadata(ownLive, { ...liveSportScore, status: "upcoming", status_text: "Not started", home_score: null, away_score: null }, alignSportScoreMatch(liveSportScore, ownLive)!, NOW),
+  null,
+  "a delayed upcoming response cannot move a live event backwards",
+);
+const reversedLiveMatch = {
+  ...liveSportScore,
+  home: finishedTennis.away,
+  away: finishedTennis.home,
+  home_slug: finishedTennis.away_slug,
+  away_slug: finishedTennis.home_slug,
+  home_score: "1",
+  away_score: "2",
+};
+const reversedLiveAlignment = alignSportScoreMatch(reversedLiveMatch, ownUpcoming);
+assert.ok(reversedLiveAlignment);
+const reversedLive = applySportScoreMetadata(ownUpcoming, reversedLiveMatch, reversedLiveAlignment!, NOW);
+assert.ok(reversedLive);
+assert.deepEqual([reversedLive.hs, reversedLive.as], [2, 1], "provider home/away reversal also flips the score");
+
 const currentWithPrimaryData: EvFull = {
   ...appTennisEvent,
   state: "in",
