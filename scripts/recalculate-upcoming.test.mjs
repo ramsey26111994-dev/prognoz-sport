@@ -171,11 +171,13 @@ test("live express audit exposes associations without exposing team text", () =>
     ],
   }, result);
   assert.deepEqual(audit.protectedChangeOverlap, []);
-  assert.deepEqual(audit.candidateExpressOverlap, ["today-card", "tomorrow-leg"]);
-  assert.deepEqual(audit.changeExpressOverlap, ["tomorrow-leg"]);
+  assert.equal(audit.candidateExpressOverlap.length, 2);
+  assert.equal(audit.changeExpressOverlap.length, 1);
   assert.deepEqual(audit.associatedForecastsByStatus, { pending: 1, won: 1, lost: 1 });
   assert.equal(audit.expressRows.length, 2);
   assert.ok(!JSON.stringify(audit).includes("Secret Team"));
+  assert.ok(!JSON.stringify(audit).includes("today-leg"));
+  assert.ok(!JSON.stringify(audit).includes("tomorrow-leg"));
 });
 
 test("target day is fail-closed", () => {

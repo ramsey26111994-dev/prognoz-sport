@@ -329,8 +329,10 @@ export function buildRecalculationDiff({
   };
 }
 
-/** Sanitized live express/forecast audit; no labels, teams, or explanations. */
+/** Sanitized live express/forecast audit; keys are hashed, never team text. */
 export function buildExpressAudit(input, result) {
+  const hashKey = (value) => createHash("sha256").update(String(value)).digest("hex");
+  const hashSorted = (values) => [...values].map(hashKey).sort();
   const expressRows = Array.isArray(input.expresses) ? input.expresses : [];
   const associated = Array.isArray(input.associatedForecasts) ? input.associatedForecasts : [];
   const allExpressKeys = new Set();
@@ -344,7 +346,13 @@ export function buildExpressAudit(input, result) {
     for (const key of keys) allExpressKeys.add(key);
     const status = String(row.status ?? "unknown");
     expressByStatus[status] = (expressByStatus[status] ?? 0) + 1;
-    return { id, day: asNumber(row.day), status: row.status ?? null, legs: keys };
+    return {
+      idSha256: id ? hashKey(id) : null,
+      day: asNumber(row.day),
+      status: row.status ?? null,
+      legCount: keys.length,
+      legsSha256: hashKey(JSON.stringify([...keys].sort())),
+    };
   });
   const associatedByStatus = {};
   for (const row of associated) {
@@ -354,28 +362,25 @@ export function buildExpressAudit(input, result) {
   const protectedKeys = new Set([...(result.protectedKeys ?? []), ...(result.protectedExpressCardIds ?? [])]);
   const protectedChangeOverlap = result.changes
     .filter((change) => protectedKeys.has(change.key))
-    .map((change) => change.key)
-    .sort();
+    .map((change) => change.key);
   const candidateExpressOverlap = result.plan.candidates
     .filter((candidate) => allExpressKeys.has(candidate.eventKey))
-    .map((candidate) => candidate.eventKey)
-    .sort();
+    .map((candidate) => candidate.eventKey);
   const changeExpressOverlap = result.changes
     .filter((change) => allExpressKeys.has(change.key))
-    .map((change) => change.key)
-    .sort();
+    .map((change) => change.key);
   return {
     expressRows: normalizedExpressRows,
     expressByStatus,
-    todayExpressCardIds: [...(result.protectedExpressCardIds ?? [])].sort(),
-    todayExpressKeys: result.plan.todayExpressKeys,
-    unscopedExpressKeys: result.plan.unscopedExpressKeys,
+    todayExpressCardIdHashes: hashSorted(result.protectedExpressCardIds ?? []),
+    todayExpressKeyHashes: hashSorted(result.plan.todayExpressKeys),
+    unscopedExpressKeyHashes: hashSorted(result.plan.unscopedExpressKeys),
     associatedForecastCount: associated.length,
     associatedForecastsByStatus: associatedByStatus,
-    associatedForecasts: associated.map((row) => ({ key: keyOf(row), status: row.status ?? null, retro: asBool(row.retro) })),
-    protectedChangeOverlap,
-    candidateExpressOverlap,
-    changeExpressOverlap,
+    associatedForecasts: associated.map((row) => ({ keySha256: hashKey(keyOf(row)), status: row.status ?? null, retro: asBool(row.retro) })),
+    protectedChangeOverlap: hashSorted(protectedChangeOverlap),
+    candidateExpressOverlap: hashSorted(candidateExpressOverlap),
+    changeExpressOverlap: hashSorted(changeExpressOverlap),
   };
 }
 
@@ -659,24 +664,28 @@ async function main() {
     const summary = diffSummary(report);
     const annotation = Buffer.from(JSON.stringify(summary), "utf8").toString("base64");
     console.log(`::notice title=Scoped recalculation summary::${annotation}`);
-    const expressAnnotation = Buffer.from(JSON.stringify(expressAudit), "utf8").toString("base64");
-    const expressAnnotationChunks = Math.max(1, Math.ceil(expressAnnotation.length / 3000));
-    for (let index = 0; index < expressAnnotationChunks; index++) {
-      const part = expressAnnotation.slice(index * 3000, (index + 1) * 3000);
-      console.log(`::notice title=Scoped express audit ${index + 1}/${expressAnnotationChunks}::${part}`);
+    if (process.env.RECALC_AUDIT === "1") {
+      // Audit mode reserves the annotation quota for the complete sanitized
+      // audit. Keys are hashed; labels, teams, and explanations are omitted.
+      const expressAnnotation = Buffer.from(JSON.stringify(expressAudit), "utf8").toString("base64");
+      const expressAnnotationChunks = Math.max(1, Math.ceil(expressAnnotation.length / 3000));
+      for (let index = 0; index < expressAnnotationChunks; index++) {
+        const part = expressAnnotation.slice(index * 3000, (index + 1) * 3000);
+        console.log(`::notice title=Scoped express audit ${index + 1}/${expressAnnotationChunks}::${part}`);
+      }
+    } else {
+      // Compact, sanitized changes make review possible without downloading the
+      // artifact blob. No labels, why text, or team names are sent here.
+      const compact = report.changes.map(compactChange);
+      const chunkSize = 6;
+      const chunks = Math.min(8, Math.ceil(compact.length / chunkSize));
+      for (let index = 0; index < chunks; index++) {
+        const part = compact.slice(index * chunkSize, (index + 1) * chunkSize);
+        const encoded = Buffer.from(JSON.stringify(part), "utf8").toString("base64");
+        console.log(`::notice title=Scoped recalculation changes ${index + 1}/${chunks}::${encoded}`);
+      }
+      if (compact.length > chunks * chunkSize) console.log("::notice title=Scoped recalculation changes truncated::true");
     }
-    // Compact, sanitized changes make review possible without downloading the
-    // artifact blob. At most eight chunks plus the summary stay below GitHub's
-    // ten-warning-annotation limit; no labels, why text, or team names are sent.
-    const compact = report.changes.map(compactChange);
-    const chunkSize = 6;
-    const chunks = Math.min(8, Math.ceil(compact.length / chunkSize));
-    for (let index = 0; index < chunks; index++) {
-      const part = compact.slice(index * chunkSize, (index + 1) * chunkSize);
-      const encoded = Buffer.from(JSON.stringify(part), "utf8").toString("base64");
-      console.log(`::notice title=Scoped recalculation changes ${index + 1}/${chunks}::${encoded}`);
-    }
-    if (compact.length > chunks * chunkSize) console.log("::notice title=Scoped recalculation changes truncated::true");
     console.log(`Scoped ${mode}: ${result.changes.length} changes; report ${out}`);
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => {});

@@ -71,6 +71,11 @@ on:
         required: false
         default: ""
         type: string
+      audit:
+        description: "Для scoped diff: вывести санитизированный live express audit"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -198,6 +203,7 @@ jobs:
       RECALC_TARGET_DAY: ${{ inputs.target_day }}
       RECALC_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
       RECALC_NOW: ${{ inputs.now }}
+      RECALC_AUDIT: ${{ inputs.audit && '1' || '' }}
       RECALC_OUT: readonly/recalculation.json
     steps:
       - uses: actions/checkout@v4
