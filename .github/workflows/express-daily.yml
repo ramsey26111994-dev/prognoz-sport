@@ -79,6 +79,11 @@ jobs:
                    "legs": [leg.get("key") for leg in x.get("legs", [])]}
                   for x in cards
               ]
+          if "candidateDetails" in data:
+              safe["candidateDetails"] = [
+                  {key: item.get(key) for key in ("key", "source", "cat", "p", "market", "sel", "line", "odds")}
+                  for item in data.get("candidateDetails", [])
+              ]
           safe["generated"] = compact(data.get("generated", []))
           safe["targetCards"] = compact(data.get("targetCards", []))
           print("::notice title=Daily expresses::" + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
