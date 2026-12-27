@@ -102,6 +102,7 @@ const current = parseOddsPapiCurrent(
   }),
   [market],
   false,
+  NOW,
 );
 assert.equal(current?.books.length, 1);
 assert.equal(current?.books[0].book, "pinnacle+30");
@@ -129,6 +130,7 @@ const flipped = parseOddsPapiCurrent(
   }),
   [market],
   true,
+  NOW,
 );
 assert.equal(flipped?.books[0].h, 2.1);
 assert.equal(flipped?.books[0].a, 1.85);
@@ -159,6 +161,7 @@ const participantLabels = parseOddsPapiCurrent(
   }),
   [participantLabelMarket],
   false,
+  NOW,
 );
 assert.equal(participantLabels?.books[0].h, 1.85);
 assert.equal(participantLabels?.books[0].a, 2.1);
@@ -209,6 +212,7 @@ const rejected = parseOddsPapiCurrent(
   }),
   [market],
   false,
+  NOW,
 );
 assert.equal(rejected, null);
 
@@ -231,8 +235,33 @@ const inactive = parseOddsPapiCurrent(
   }),
   [market],
   false,
+  NOW,
 );
 assert.equal(inactive, null);
+
+// A stale upcoming fixture cannot turn an in-play price into a pre-match line.
+const pastCurrent = parseOddsPapiCurrent(
+  fixture({ startTime: new Date(NOW - 1000).toISOString() }),
+  currentPayload({
+    bet365: {
+      bookmakerIsActive: true,
+      suspended: false,
+      markets: {
+        "900": {
+          marketActive: true,
+          outcomes: {
+            "901": { players: { "0": price(1.85) } },
+            "902": { players: { "0": price(2.1) } },
+          },
+        },
+      },
+    },
+  }),
+  [market],
+  false,
+  NOW,
+);
+assert.equal(pastCurrent, null, "current odds require a scheduled start in the future");
 
 // Historical snapshots are sorted by createdAt, restricted to pre-start active
 // entries, and never confused with the latest/live entry.
@@ -343,8 +372,8 @@ globalThis.fetch = async (input) => {
   if (url.pathname === "/v4/sports") return json([{ sportId: 42, slug: "esport-counter-strike", sportName: "ESport Counter-Strike" }]);
   if (url.pathname === "/v4/fixtures") {
     assert.equal(url.searchParams.get("sportId"), "42");
-    assert.equal(url.searchParams.get("hasOdds"), "true");
-    assert.equal(url.searchParams.get("bookmakers"), "bet365");
+    assert.equal(url.searchParams.get("hasOdds"), null, "discovery must not hide fixtures priced by another bookmaker");
+    assert.equal(url.searchParams.get("bookmakers"), null);
     return json([fixture({ fixtureId: "id-full-fixture" })]);
   }
   if (url.pathname === "/v4/markets") return json([market]);
@@ -416,7 +445,7 @@ globalThis.fetch = async (input) => {
   throw new Error(`Unexpected mocked path: ${url.pathname}`);
 };
 const fullEvent = event({ oddspapiFixtureId: undefined });
-const fullResult = await oddspapiLookup(fullEvent);
+const fullResult = await oddspapiLookup(fullEvent, NOW);
 assert.equal(fullResult?.fixture.fixtureId, "id-full-fixture");
 assert.equal(fullResult?.historical, false);
 assert.equal(fullResult?.odds?.books[0].h, 1.85);
@@ -424,7 +453,7 @@ assert.equal(fullResult?.odds?.books[0].a, 2.1);
 assert.ok(calls.some((call) => call.startsWith("/v4/odds?")));
 assert.ok(calls.every((call) => call.includes(`apiKey=${fullKey}`)));
 const callCount = calls.length;
-assert.equal((await oddspapiLookup(fullEvent))?.odds?.books[0].h, 1.85);
+assert.equal((await oddspapiLookup(fullEvent, NOW))?.odds?.books[0].h, 1.85);
 assert.equal(calls.length, callCount, "reference, fixture and current odds responses are cached");
 
 const postEvent = event({
@@ -435,7 +464,7 @@ const postEvent = event({
   oddspapiFixtureId: "id-full-fixture",
 });
 const historyStart = calls.length;
-const historyResult = await oddspapiLookup(postEvent);
+const historyResult = await oddspapiLookup(postEvent, NOW);
 assert.equal(historyResult?.historical, true);
 assert.equal(historyResult?.odds?.books[0].openH, 1.7);
 assert.equal(historyResult?.odds?.books[0].h, 1.85);

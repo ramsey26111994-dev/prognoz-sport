@@ -420,7 +420,6 @@ async function findFixture(
   ev: EvFull,
   game: OddsPapiGame,
   sportId: number,
-  bookmakers: string[],
 ): Promise<OddsPapiFixture | null> {
   if (ev.state !== "pre" && ev.state !== "post") return null;
   if (ev.oddspapiFixtureId) {
@@ -438,7 +437,9 @@ async function findFixture(
   const from = bucket * DISCOVERY_WINDOW - DISCOVERY_WINDOW;
   const to = from + DAY;
   const value = await cached<unknown>(
-    `fixtures:${game}:${statusId}:${bucket}`,
+    // v2 changes the discovery parameters; do not reuse the old selected-book
+    // filtered response after deployment.
+    `fixtures:v2:${game}:${statusId}:${bucket}`,
     ev.state === "post" ? 7 * DAY : 15 * MINUTE,
     "/fixtures",
     {
@@ -447,7 +448,11 @@ async function findFixture(
       to: new Date(to).toISOString(),
       statusId,
       language: "en",
-      ...(statusId === 0 ? { hasOdds: true, bookmakers: bookmakers.join(",") } : {}),
+      // Do not use the selected bookmaker list as a discovery filter. A
+      // fixture priced only by another bookmaker would otherwise be invisible
+      // before we ever get a chance to read its aligned winner line. The
+      // bounded sport/status/time window keeps this lookup small; bookmaker
+      // filtering is applied only to the subsequent odds request.
     },
     ev.state === "post" ? 2 * HOUR : 2 * MINUTE,
   );
@@ -554,8 +559,13 @@ export function parseOddsPapiCurrent(
   payload: unknown,
   catalogue: OddsPapiMarket[],
   flip: boolean,
+  now = Date.now(),
 ): Odds | null {
   if (Number(fixture.statusId) !== 0) return null;
+  const start = scheduledStart(fixture);
+  // statusId=0 is not enough by itself: a stale upcoming row must never turn
+  // an in-play price into a pre-match bookmaker line.
+  if (start == null || start <= now) return null;
   const metas = new Map(catalogue.map((market) => [String(market.marketId), market]));
   const out = emptyOdds(false);
   for (const [slug, book] of bookEntries(asRecord(payload)?.bookmakerOdds)) {
@@ -681,7 +691,7 @@ export function parseOddsPapiHistorical(
  * Optional server-side lookup. Without ODDSPAPI_KEY no request is made.
  * Current pre-match lines and settled-fixture history use separate endpoints.
  */
-export async function oddspapiLookup(ev: EvFull): Promise<OddsPapiLookupResult | null> {
+export async function oddspapiLookup(ev: EvFull, now = Date.now()): Promise<OddsPapiLookupResult | null> {
   if (!hasOddsPapiApi()) return null;
   const game = gameForEvent(ev);
   if (!game || (ev.state !== "pre" && ev.state !== "post")) return null;
@@ -690,13 +700,17 @@ export async function oddspapiLookup(ev: EvFull): Promise<OddsPapiLookupResult |
   const sportId = await sportIdFor(game);
   assertAccountAccess(account, sportId);
   const bookmakers = selectBookmakers(account);
-  const fixture = await findFixture(ev, game, sportId, bookmakers);
+  const fixture = await findFixture(ev, game, sportId);
   if (!fixture) return null;
   const alignment = alignOddsPapiFixture(ev, fixture, sportId);
   if (!alignment) return null;
   const statusId = Number(fixture.statusId);
   if (statusId !== 0 && statusId !== 2) return { fixture, odds: null, historical: ev.state === "post" };
   if (ev.state === "post" && statusId !== 2) return { fixture, odds: null, historical: true };
+  const start = scheduledStart(fixture);
+  if (statusId === 0 && (start == null || start <= now)) {
+    return { fixture, odds: null, historical: false };
+  }
   const catalogue = await marketCatalogue();
   const bookmakerParam = bookmakers.join(",");
   if (statusId === 2) {
@@ -715,5 +729,5 @@ export async function oddspapiLookup(ev: EvFull): Promise<OddsPapiLookupResult |
     "/odds",
     { fixtureId: fixture.fixtureId, language: "en", bookmakers: bookmakerParam },
   );
-  return { fixture, odds: parseOddsPapiCurrent(fixture, current, catalogue, alignment.flip), historical: false };
+  return { fixture, odds: parseOddsPapiCurrent(fixture, current, catalogue, alignment.flip, now), historical: false };
 }
