@@ -4,10 +4,11 @@
  *
  * diff:  REPEATABLE READ READ ONLY; writes only a local sanitized report.
  * apply: requires the exact semantic diff hash from a previous diff run,
- *        an explicit confirmation and the target MSK day. It locks the few
- *        tables involved, updates pending predictions only, and rolls back on
- *        any scope/audit mismatch. It never runs boot(), cron, settlement,
- *        express generation, or bank code.
+ *        an explicit confirmation and the target MSK day. An optional key
+ *        allowlist limits the reviewed rows. It locks the few tables involved,
+ *        updates pending predictions only with before-image guards, and rolls
+ *        back on any scope/audit mismatch. It never runs boot(), cron,
+ *        settlement, express generation, or bank code.
  *
  * Run through tsx because the existing model is TypeScript:
  *   npx tsx scripts/recalculate-upcoming.mjs
@@ -16,6 +17,7 @@
  *   DATABASE_URL (Aiven only), RECALC_MODE=diff|apply,
  *   RECALC_CONFIRM=readonly-diff|scoped-apply-upcoming-pre,
  *   RECALC_TARGET_DAY=YYYY-MM-DD, RECALC_EXPECTED_SHA256=...,
+ *   RECALC_KEYS=optional comma-separated reviewed event-key allowlist,
  *   RECALC_NOW=optional ISO timestamp, RECALC_OUT=output JSON path.
  */
 import { createHash } from "node:crypto";
@@ -199,10 +201,17 @@ export function buildRecalculationDiff({
   targetDay = DEFAULT_TARGET_DAY,
   predictFn,
   eventAllowed = () => true,
+  allowedKeys = null,
 }) {
   if (typeof predictFn !== "function") throw new Error("predictFn is required");
+  if (allowedKeys != null && (!Array.isArray(allowedKeys) || allowedKeys.some((key) => typeof key !== "string" || !key))) {
+    throw new Error("allowedKeys must be an array of nonempty event keys");
+  }
+  const allowedKeySet = allowedKeys == null ? null : new Set(allowedKeys);
+  if (allowedKeySet && allowedKeySet.size !== allowedKeys.length) throw new Error("allowedKeys contains duplicates");
   const nowDate = validateTargetDay(now, targetDay);
   const plan = selectUpcomingRecalculation(input, { now: nowDate });
+  const candidates = allowedKeySet ? plan.candidates.filter((candidate) => allowedKeySet.has(candidate.eventKey)) : plan.candidates;
   const currentDay = mskDay(nowDate);
   const todayCards = new Set(
     (input.expresses ?? [])
@@ -216,7 +225,7 @@ export function buildRecalculationDiff({
   const skipped = [];
   const unchanged = [];
 
-  for (const candidate of plan.candidates) {
+  for (const candidate of candidates) {
     const key = candidate.eventKey;
     const row = predictionByKey.get(key);
     const event = eventByKey.get(key);
@@ -311,13 +320,19 @@ export function buildRecalculationDiff({
       key,
       before: { ...technicalRow(row), pick: technicalPick(oldPick) },
       after: { ...technicalRow(nextRow), pick: technicalPick(nextPick) },
-      internal: { nextRow, hash: { before: beforeHash, after: afterHash } },
+      internal: { beforeRow: row, nextRow, hash: { before: beforeHash, after: afterHash } },
     });
   }
 
-  const diffSha256 = sha256({ targetDay, changes: changes.map((change) => change.internal.hash) });
+  const diffSha256 = sha256({
+    targetDay,
+    ...(allowedKeySet ? { allowedKeys: [...allowedKeySet].sort() } : {}),
+    changes: changes.map((change) => change.internal.hash),
+  });
   return {
     plan,
+    candidateKeys: candidates.map((candidate) => candidate.eventKey),
+    allowedKeys: allowedKeySet ? [...allowedKeySet].sort() : null,
     changes,
     skipped,
     unchanged,
@@ -363,9 +378,8 @@ export function buildExpressAudit(input, result) {
   const protectedChangeOverlap = result.changes
     .filter((change) => protectedKeys.has(change.key))
     .map((change) => change.key);
-  const candidateExpressOverlap = result.plan.candidates
-    .filter((candidate) => allExpressKeys.has(candidate.eventKey))
-    .map((candidate) => candidate.eventKey);
+  const candidateKeys = result.candidateKeys ?? result.plan.candidates.map((candidate) => candidate.eventKey);
+  const candidateExpressOverlap = candidateKeys.filter((key) => allExpressKeys.has(key));
   const changeExpressOverlap = result.changes
     .filter((change) => allExpressKeys.has(change.key))
     .map((change) => change.key);
@@ -394,7 +408,8 @@ export function publicDiffReport(result, { mode = "diff", applied = 0, audit = n
     now: result.now.toISOString(),
     generatedAt: new Date().toISOString(),
     scope: result.plan.scope,
-    candidates: result.plan.candidates.length,
+    candidates: result.candidateKeys?.length ?? result.plan.candidates.length,
+    allowedKeys: result.allowedKeys ?? null,
     changes: result.changes.map(({ key, before, after }) => ({ key, before, after })),
     changeCount: result.changes.length,
     unchanged: result.unchanged.length,
@@ -418,6 +433,7 @@ export function diffSummary(report) {
     targetDay: report.targetDay,
     now: report.now,
     candidates: report.candidates,
+    allowedKeyCount: report.allowedKeys?.length ?? null,
     changes: report.changeCount,
     unchanged: report.unchanged,
     applied: report.applied,
@@ -524,7 +540,9 @@ function assertAuditUnchanged(before, after) {
 
 async function applyChanges(client, changes, currentDay, protectedKeys, now) {
   for (const change of changes) {
+    const before = change.internal.beforeRow;
     const next = change.internal.nextRow;
+    if (!before) throw new Error(`missing before-image for ${change.key}; rolling back`);
     const result = await client.query(
       `UPDATE public.predictions AS p
           SET pick = $2::jsonb,
@@ -538,6 +556,12 @@ async function applyChanges(client, changes, currentDay, protectedKeys, now) {
           AND p.retro = false
           AND p.commence > $10::timestamptz
           AND p.commence > now()
+          AND p.pick IS NOT DISTINCT FROM $11::jsonb
+          AND p.market IS NOT DISTINCT FROM $12
+          AND p.probability::float8 IS NOT DISTINCT FROM $13::float8
+          AND p.odds::float8 IS NOT DISTINCT FROM $14::float8
+          AND p.close_odds::float8 IS NOT DISTINCT FROM $15::float8
+          AND p.published IS NOT DISTINCT FROM $16
           AND EXISTS (
             SELECT 1 FROM public.events_cache AS ec
              WHERE ec.key = p.event_key AND ec.payload->>'state' = 'pre'
@@ -566,21 +590,28 @@ async function applyChanges(client, changes, currentDay, protectedKeys, now) {
         currentDay,
         protectedKeys,
         now.toISOString(),
+        JSON.stringify(before.pick ?? null),
+        before.market ?? null,
+        before.probability ?? null,
+        before.odds ?? null,
+        before.close_odds ?? null,
+        before.published ?? null,
       ],
     );
-    if (result.rowCount !== 1) throw new Error(`scope guard rejected ${change.key}; rolling back`);
+    if (result.rowCount !== 1) throw new Error(`scope/before-image guard rejected ${change.key}; rolling back`);
   }
 }
 
 function parseArgs(argv) {
-  const args = { mode: "diff", targetDay: DEFAULT_TARGET_DAY, now: null, expected: null, out: "readonly/recalculation.json" };
+  const args = { mode: "diff", targetDay: DEFAULT_TARGET_DAY, now: null, expected: null, keys: null, out: "readonly/recalculation.json" };
   for (const arg of argv) {
-    const match = /^--(mode|target-day|now|expected-sha256|out)=(.*)$/.exec(arg);
+    const match = /^--(mode|target-day|now|expected-sha256|keys|out)=(.*)$/.exec(arg);
     if (!match) throw new Error(`unknown argument: ${arg}`);
     if (match[1] === "mode") args.mode = match[2];
     else if (match[1] === "target-day") args.targetDay = match[2];
     else if (match[1] === "now") args.now = match[2];
     else if (match[1] === "expected-sha256") args.expected = match[2];
+    else if (match[1] === "keys") args.keys = match[2];
     else args.out = match[2];
   }
   if (!["diff", "apply"].includes(args.mode)) throw new Error("mode must be diff or apply");
@@ -595,6 +626,11 @@ async function main() {
   const now = validateTargetDay(process.env.RECALC_NOW || args.now || new Date(), targetDay);
   const confirmation = process.env.RECALC_CONFIRM;
   const expected = process.env.RECALC_EXPECTED_SHA256 || args.expected;
+  const rawAllowedKeys = process.env.RECALC_KEYS || args.keys;
+  const allowedKeys = rawAllowedKeys?.trim()
+    ? rawAllowedKeys.split(",").map((key) => key.trim()).filter(Boolean)
+    : null;
+  if (rawAllowedKeys?.trim() && !allowedKeys?.length) throw new Error("RECALC_KEYS does not contain any event keys");
   const out = process.env.RECALC_OUT || args.out;
   if (mode === "apply" && confirmation !== APPLY_CONFIRM) throw new Error("apply confirmation does not match");
   if (mode === "diff" && confirmation !== DIFF_CONFIRM) throw new Error("diff confirmation does not match");
@@ -634,6 +670,7 @@ async function main() {
       now,
       targetDay,
       predictFn: predict,
+      allowedKeys,
       // Be conservative: do not alter Japanese B.League rows without running
       // the application's own limitUpcomingBLeague queue.
       eventAllowed: (event) => !isJapaneseBLeague(event),
@@ -641,6 +678,9 @@ async function main() {
     const expressAudit = buildExpressAudit(input, result);
     if (mode === "apply" && expressAudit.protectedChangeOverlap.length) {
       throw new Error(`protected express overlap: ${expressAudit.protectedChangeOverlap.join(",")}; rolling back`);
+    }
+    if (mode === "apply" && expressAudit.changeExpressOverlap.length) {
+      throw new Error(`express-associated forecast overlap: ${expressAudit.changeExpressOverlap.join(",")}; rolling back`);
     }
     if (mode === "apply" && result.diffSha256 !== expected) {
       throw new Error(`semantic diff hash mismatch (expected ${expected}, got ${result.diffSha256}); rolling back`);

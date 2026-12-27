@@ -37,7 +37,7 @@ on:
           - coef
           - scoped
       keys:
-        description: "Ключи матчей через запятую — только для режима archive"
+        description: "Ключи матчей через запятую — для archive или явного allowlist scoped diff/apply"
         required: false
         default: ""
         type: string
@@ -202,6 +202,7 @@ jobs:
       RECALC_CONFIRM: ${{ inputs.confirm }}
       RECALC_TARGET_DAY: ${{ inputs.target_day }}
       RECALC_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      RECALC_KEYS: ${{ inputs.keys }}
       RECALC_NOW: ${{ inputs.now }}
       RECALC_AUDIT: ${{ inputs.audit && '1' || '' }}
       RECALC_OUT: readonly/recalculation.json

@@ -151,6 +151,19 @@ test("semantic hash ignores volatile explanation timestamps and text", () => {
   assert.equal(second.diffSha256, result.diffSha256);
 });
 
+test("allowlist limits both candidates and the semantic hash", () => {
+  const allowed = buildRecalculationDiff({ input, enrichByKey, model: {}, now, targetDay, predictFn, allowedKeys: ["candidate"] });
+  assert.deepEqual(allowed.candidateKeys, ["candidate"]);
+  assert.deepEqual(allowed.changes.map((change) => change.key), ["candidate"]);
+  assert.deepEqual(allowed.allowedKeys, ["candidate"]);
+  assert.ok(allowed.changes[0].internal.beforeRow);
+  assert.notEqual(allowed.diffSha256, result.diffSha256);
+  assert.throws(
+    () => buildRecalculationDiff({ input, enrichByKey, model: {}, now, targetDay, predictFn, allowedKeys: ["candidate", "candidate"] }),
+    /duplicates/,
+  );
+});
+
 test("public report is dry-run and contains no team names or explanations", () => {
   const report = publicDiffReport(result);
   assert.equal(report.dryRun, true);
