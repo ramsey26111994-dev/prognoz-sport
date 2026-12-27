@@ -1,0 +1,217 @@
+name: Миграция Supabase → Aiven
+# Перенос БД одной кнопкой: данные копируются из Supabase в пустую базу Aiven
+# скриптом scripts/db-migrate.mjs (обычный Node, без pg_dump/psql).
+# Прод не трогает: DATABASE_URL в Vercel меняется отдельно, после проверки.
+#
+# Секреты (Settings → Secrets and variables → Actions → New repository secret):
+#   SUPABASE_DIRECT_URL — строка подключения Supabase Dashboard → Connect → Session pooler, порт 5432
+#   AIVEN_DATABASE_URL  — Service → Overview → Connection information → PostgreSQL service URI (sslmode=require)
+# Оба секрета добавляет владелец репозитория. Пароли не печатаются нигде: в журнале,
+# сводке и пометках запуска только длина строки, схема, хост, порт и имя базы.
+# Журнал запуска GitHub не всегда отдаёт на скачивание, поэтому каждая строка отчёта
+# дополнительно становится пометкой запуска (аннотацией).
+#
+# Режимы (поле mode при запуске):
+#   transfer — обычный перенос в ПУСТУЮ базу Aiven (по умолчанию);
+#   counts   — только чтение: сколько строк в Supabase и в Aiven сейчас;
+#   sync     — дописать в Aiven свежие строки Supabase (ничего не удаляет) — нужно
+#              прямо перед переключением сайта, чтобы в Aiven были самые свежие данные;
+#   archive  — убрать перечисленные матчи в архив (событию ставится состояние «off»).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "migrate-aiven для миграции; readonly-diff или scoped-apply-upcoming-pre для scoped"
+        required: true
+        type: string
+      mode:
+        description: "transfer | counts | sync | archive | coef | scoped (upcoming pre diff/apply)"
+        required: false
+        default: "transfer"
+        type: choice
+        options:
+          - transfer
+          - counts
+          - sync
+          - archive
+          - coef
+          - scoped
+      keys:
+        description: "Ключи матчей через запятую — только для режима archive"
+        required: false
+        default: ""
+        type: string
+      apply:
+        description: "Для coef: записать изменения; для scoped: apply вместо read-only diff"
+        required: false
+        default: false
+        type: boolean
+      dump:
+        description: "Для режима coef: показать также те прогнозы, где всё в порядке"
+        required: false
+        default: false
+        type: boolean
+      setpick:
+        description: "Назначить главный прогноз: ключ:рынок:исход, например fs-2wDlsjFt:dc:X2"
+        required: false
+        default: ""
+        type: string
+      target_day:
+        description: "Для scoped: целевой МСК-день (YYYY-MM-DD)"
+        required: false
+        default: "2026-12-27"
+        type: string
+      expected_sha256:
+        description: "Для scoped apply: semantic diff hash предыдущего diff run"
+        required: false
+        default: ""
+        type: string
+      now:
+        description: "Для scoped: необязательный ISO now для reproducible diff"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-aiven
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: inputs.mode != 'scoped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+      TARGET_URL: ${{ secrets.AIVEN_DATABASE_URL }}
+      CONFIRM: "yes"
+    steps:
+      - name: Проверка подтверждения и секретов (строки подключения не печатаются)
+        env:
+          CONFIRM_INPUT: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM_INPUT" = "migrate-aiven" ] || { echo "Подтверждение не совпало: в поле confirm введите migrate-aiven"; exit 1; }
+          [ -n "$SOURCE_URL" ] || { echo "Нет секрета SUPABASE_DIRECT_URL"; exit 1; }
+          [ -n "$TARGET_URL" ] || { echo "Нет секрета AIVEN_DATABASE_URL"; exit 1; }
+          node --version
+          printf '%s' "$SOURCE_URL" | grep -q . && echo "SUPABASE_DIRECT_URL: задан, ${#SOURCE_URL} символов"
+          printf '%s' "$TARGET_URL" | grep -q . && echo "AIVEN_DATABASE_URL: задан, ${#TARGET_URL} символов"
+          # Сами строки не печатаем; ниже только сверяем их начало и порт.
+          case "$SOURCE_URL" in
+            postgres://*|postgresql://*) echo "SUPABASE_DIRECT_URL: схема правильная";;
+            *) echo "SUPABASE_DIRECT_URL: строка должна начинаться с postgres:// или postgresql://"; exit 1;;
+          esac
+          case "$TARGET_URL" in
+            postgres://*|postgresql://*) echo "AIVEN_DATABASE_URL: схема правильная";;
+            *) echo "AIVEN_DATABASE_URL: строка должна начинаться с postgres:// или postgresql://"; exit 1;;
+          esac
+          case "$SOURCE_URL" in
+            *":6543/"*|*":6543?"*) echo "SUPABASE_DIRECT_URL: порт 6543 — Transaction pooler, скрипт откажется с ним работать, нужен Session pooler (порт 5432)"; exit 1;;
+          esac
+          case "$TARGET_URL" in
+            *":6543/"*|*":6543?"*) echo "AIVEN_DATABASE_URL: порт 6543 (pooler) — нужна обычная строка Aiven"; exit 1;;
+            *[Ss][Uu][Pp][Aa][Bb][Aa][Ss][Ee].*) echo "AIVEN_DATABASE_URL указывает на Supabase — перенос в живую базу отменён"; exit 1;;
+          esac
+          echo "Секреты на месте, стражи пройдены."
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Установить только драйвер Postgres
+        id: install
+        run: |
+          set +e
+          npm install --no-save --no-audit --no-fund --ignore-scripts pg@8.20.0
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then echo "::error title=Установка pg::npm install pg@8.20.0 не удался, код выхода $code"; fi
+          exit $code
+
+      # Строка подключения без пароля — что именно скрипт понял из каждого секрета.
+      - name: Что понято из секретов (без пароля, никуда не подключаемся)
+        env:
+          MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
+        run: node scripts/db-migrate.mjs --check
+
+      # Журнал запуска GitHub не всегда отдаёт на скачивание, а пометки запуска (аннотации)
+      # видны через API и на странице запуска. Каждая строка отчёта становится пометкой.
+      - name: Перенос данных (источник только читается, цель должна быть пустой)
+        env:
+          MIGRATE_SUMMARY_FILE: ${{ runner.temp }}/migrate-summary.md
+          MIGRATE_REPORT_FILE: ${{ runner.temp }}/migrate-report.txt
+          MODE: ${{ inputs.mode }}
+          KEYS: ${{ inputs.keys }}
+          APPLY: ${{ inputs.apply }}
+          DUMP_ALL: ${{ inputs.dump }}
+          COEF_KEYS: ${{ inputs.keys }}
+          SETPICK: ${{ inputs.setpick }}
+        run: |
+          annotate() { echo "::error title=$1::$2"; }
+          finish() {
+            if [ -f "$MIGRATE_REPORT_FILE" ]; then
+              echo "----- отчёт -----"; cat "$MIGRATE_REPORT_FILE"
+              while IFS= read -r line; do
+                [ -n "$line" ] && annotate "Перенос Supabase → Aiven" "$line"
+              done < "$MIGRATE_REPORT_FILE"
+            else
+              echo "Скрипт не успел записать отчёт (код выхода $1)"
+              annotate "Перенос Supabase → Aiven" "Скрипт не успел записать отчёт (код выхода $1)"
+            fi
+            if [ -f "$MIGRATE_SUMMARY_FILE" ]; then cat "$MIGRATE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
+          }
+          case "${MODE:-transfer}" in
+            counts) step="что в базах сейчас (только чтение)" ;;
+            sync) step="досинхронизация (источник только читается, ничего не удаляется)" ;;
+            archive) step="убрать матчи в архив: $KEYS" ;;
+            coef) if [ -n "$SETPICK" ]; then step="назначить главный прогноз: $SETPICK"; else step="убрать коэффициенты ниже 1.20 в прогнозах${APPLY:+ (с записью)}"; fi ;;
+            transfer|"") step="перенос данных (источник только читается, цель должна быть пустой)" ;;
+            *) annotate "Перенос Supabase → Aiven" "Неизвестный режим: $MODE (нужно transfer, counts, sync, archive или coef)"; exit 1 ;;
+          esac
+          echo "Режим: ${MODE:-transfer} — $step"
+          set +e
+          case "${MODE:-transfer}" in
+            counts) node scripts/db-migrate.mjs --counts ;;
+            sync) node scripts/db-migrate.mjs --sync ;;
+            archive) node scripts/db-migrate.mjs "--archive=$KEYS" ;;
+            coef) if [ -n "$SETPICK" ]; then node scripts/db-migrate.mjs "--setpick=$SETPICK"; elif [ -n "$COEF_KEYS" ]; then node scripts/db-migrate.mjs "--coef-keys=$COEF_KEYS" $([ "$APPLY" = "true" ] && echo --coef-apply); else node scripts/db-migrate.mjs $([ "$APPLY" = "true" ] && echo --coef-apply || echo --coef); fi ;;
+            *) node scripts/db-migrate.mjs ;;
+          esac
+          code=$?
+          set -e
+          finish "$code"
+          exit $code
+
+  scoped_recalculation:
+    if: inputs.mode == 'scoped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.AIVEN_DATABASE_URL }}
+      RECALC_MODE: ${{ inputs.apply && 'apply' || 'diff' }}
+      RECALC_CONFIRM: ${{ inputs.confirm }}
+      RECALC_TARGET_DAY: ${{ inputs.target_day }}
+      RECALC_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      RECALC_NOW: ${{ inputs.now }}
+      RECALC_OUT: readonly/recalculation.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Postgres driver and TypeScript runtime
+        run: npm install --no-save --no-audit --no-fund pg@8.20.0 tsx@4.23.16
+      - name: Build or apply the scoped diff
+        run: node_modules/.bin/tsx scripts/recalculate-upcoming.mjs
+      - name: Upload sanitized technical report
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoped-recalculation-${{ github.run_id }}
+          path: readonly/recalculation.json
+          if-no-files-found: error
+          retention-days: 7

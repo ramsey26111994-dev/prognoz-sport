@@ -1,4 +1,4 @@
-export type Day = "today" | "tomorrow" | "live" | "past";
+export type Day = "today" | "tomorrow" | "live" | "past" | "delayed";
 export type Cat = "football" | "hockey" | "basketball" | "tennis" | "volleyball" | "esports";
 export type Market = "ml" | "dc" | "total" | "hcp" | "btts";
 export type PickStatus = "pending" | "won" | "lost" | "void";
@@ -77,6 +77,8 @@ export interface Pick {
   ev: number | null;
   /** Основной валуйный прогноз для банка */
   published: boolean;
+  /** Fallback по слабым данным (1–2 игры / только рейтинги): только для показа, вне банка и экспрессов */
+  lowConf?: boolean;
   score: [number, number] | null;
   factors: string[];
   factorDetails?: FactorItem[];
@@ -87,6 +89,8 @@ export interface Pick {
   verdict?: string;
   modelName?: string;
   modelVer?: string;
+  /** Ревизия правил отбора, с которыми посчитан прогноз */
+  rulesRev?: number;
   fixedAt?: number;
   /** Рекомендации и оценка рынков по матчу */
   recs?: {
@@ -94,7 +98,11 @@ export interface Pick {
     sel: string;
     label: string;
     line: number | null;
+    /** Единица линии нужна для точного расчёта результата после матча. */
+    unit?: LineUnit | null;
     p: number;
+    /** Статистическая оценка сохраняется для строгого отбора экспрессов. */
+    pStat?: number | null;
     noVigP: number | null;
     odds: number | null;
     fair: number;
@@ -109,13 +117,23 @@ export interface Pick {
   /** Отпечаток кадровых новостей, с которыми посчитан прогноз */
   newsSig?: string;
   /** Прогнозы, снятые из-за новостей о составе: показываются как архивные */
-  superseded?: { label: string; p: number; odds: number | null; at: number; reason: string }[];
+  superseded?: { label: string; p: number; odds: number | null; at: number; reason: string; changes?: PlayerChange[] }[];
+}
+
+/** Важное изменение по ключевому игроку (tier 1): не играет / под вопросом / вернулся в строй */
+export interface PlayerChange {
+  name: string;
+  side: "h" | "a" | null;
+  status: "out" | "unsure" | "back";
+  photo: string | null;
 }
 
 export interface PredView extends Pick {
   status: PickStatus;
   retro: boolean;
   clv?: number | null;
+  /** Прогноз был пересчитан сегодня (травма/линия) — для бейджа в списке матчей */
+  updatedToday?: boolean;
 }
 
 export interface TeamColors {
@@ -159,12 +177,22 @@ export interface Ev {
   ranks?: { tour: string; h: (number | null)[]; a: (number | null)[]; at: number; img?: (string | null)[] } | null;
   rest?: { h: number | null; a: number | null } | null;
   pred?: PredView | null;
+  /** Данные дотянуты, но прогноза построить нельзя (нет формы, рейтингов и линии) */
+  noCalc?: boolean;
+  /** Explanation when no prediction can be calculated despite available odds. */
+  noCalcNote?: string;
   source: string;
   fallbackNote?: string;
 }
 
 /** Служебные ссылки источника — на клиент не уходят. */
 export interface EvFull extends Ev {
+  /** LiveTennisAPI match id for server-side result reconciliation; stripped by view(). */
+  ltaId?: number;
+  /** SportScore provider identifiers. Never put these ids in `ref`: ref is Flashscore-specific. */
+  sportScoreId?: string;
+  sportScoreSlug?: string;
+  sportScoreUrl?: string;
   ref?: {
     id: string;
     h: string;
@@ -287,13 +315,26 @@ export interface Enrich {
   home: Game[];
   away: Game[];
   h2h: Game[];
+  /** Все реальные bookmaker rows для отображения, включая дополнительные источники. */
   odds: Odds | null;
+  /** Линия, которую модель и расчёт impact используют как входные данные.
+   * Optional только для старых кэшированных записей: там odds ещё был единственной линией. */
+  modelOdds?: Odds | null;
+  /** Последние реальные bookmaker rows SportScore, сохранённые отдельно для обновления кэша. */
+  sportScoreOdds?: Odds | null;
   oddsChecks?: SourceCheck[];
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;
   injuryChecks?: SourceCheck[];
+  /** Отдельные проверки формы и личных встреч; не смешиваем их с травмами. */
+  formChecks?: SourceCheck[];
   impact?: Impact | null;
   rating?: { h: number; a: number } | null;
+  /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
+   *  влиять на фаворита, а не только на последние 10 игр и линию. */
+  standing?: { hPos: number; aPos: number; hWinPct: number; aWinPct: number; hStreak: number; aStreak: number } | null;
+  /** Матчи команд из второго источника: в них есть угловые и карточки каждого матча */
+  apiMatches?: { home: unknown[]; away: unknown[] } | null;
   tennisRanks?: {
     hRank: number | null;
     hPts: number | null;
@@ -334,6 +375,9 @@ export interface Leader {
   sub: string;
   value: number;
   text: string;
+  /** Номер и позиция помогают сопоставить фото между источниками с разными языками имён. */
+  number?: string | null;
+  role?: string | null;
 }
 
 export interface TableRow {
@@ -366,7 +410,9 @@ export interface RecView {
   sel: string;
   label: string;
   line: number | null;
+  unit?: LineUnit | null;
   p: number;
+  pStat?: number | null;
   noVigP: number | null;
   odds: number | null;
   fair: number;
@@ -377,6 +423,52 @@ export interface RecView {
   status: PickStatus;
 }
 
+/** Одна линия специального рынка: наша вероятность, цена букмекера и перевес над ней. */
+export interface SpecialLine {
+  /** total — тотал; handicap — фора; home-total / away-total — индивидуальные тоталы */
+  kind: "total" | "handicap" | "home-total" | "away-total";
+  /** Название рынка: «Тотал угловых», «Фора угловых», «Угловые хозяев», «Угловые гостей» */
+  label: string;
+  /** Исход: over / under для тоталов, 1 / 2 для фор, yes / no для «обе забьют» */
+  sel: string;
+  /** Линия: 9.5, -1.5, 4.5 */
+  line: number;
+  /** Наша вероятность исхода по статистике угловых */
+  p: number | null;
+  /** Вероятность букмекера без маржи */
+  noVigP: number | null;
+  /** Коэффициент букмекера */
+  odds: number | null;
+  book: string | null;
+  /** Перевес нашей оценки над линией: p − noVigP */
+  edge: number | null;
+  /** Математическое ожидание: p × кф − 1 */
+  ev: number | null;
+  /** На скольких матчах посчитана наша оценка */
+  n: number;
+}
+
+/** Рынки угловых в карточке события. */
+export interface SpecialsView {
+  at: number;
+  source: SourceTag | null;
+  /** id матча в источнике, по которому взяты линии */
+  fixtureId: number | null;
+  /** Угловые, карточки, фолы, обе забьют — одной лентой */
+  lines: SpecialLine[];
+  /** Средние угловые команд по нашим данным: сколько подаёт каждая */
+  avg: { home: number | null; away: number | null; n: number };
+  /** Средние карточки команд по нашим данным */
+  cards: { home: number | null; away: number | null; n: number };
+  /** Рынки, по которым линии нет: «рынок угловых недоступен: …» и тому подобное */
+  missing: string[];
+  /** Пояснение для пользователя */
+  note: string;
+}
+/** Прежние названия — оставлены, чтобы не ломать уже написанный код */
+export type CornersLine = SpecialLine;
+export type CornersView = SpecialsView;
+
 export interface Detail {
   at: number;
   enrich: Enrich | null;
@@ -384,6 +476,8 @@ export interface Detail {
   recommendations: RecView[];
   liveProb: { h: number; d: number | null; a: number; note: string } | null;
   stats: { label: string; h: string; a: string; hv: number; av: number }[];
+  /** Отдельный источник протокола, чтобы не подписывать SportScore как Flashscore. */
+  statsSource?: SourceTag;
   incidents: { side: 1 | 2; min: string; type: string; name: string }[];
   table: { rows: TableRow[]; homeId: string; awayId: string; source: SourceTag } | null;
   tennis: { surface: string; tour: string; home: TennisProfile; away: TennisProfile; source: SourceTag } | null;
@@ -397,6 +491,8 @@ export interface Detail {
   probs: { h: number; d: number | null; a: number } | null;
   noVigProbs: { h: number; d: number | null; a: number; book: string } | null;
   colors: { home: TeamColors; away: TeamColors };
+  /** Специальные рынки: угловые, карточки, фолы, обе забьют */
+  corners?: SpecialsView | null;
 }
 
 export interface PlattParams {
@@ -412,12 +508,24 @@ export interface LearnedWeights {
   restWeight: number;
   sosGuard: number;
   trainedCount: number;
+  /** Доп. требуемый edge (доля) по ключу «вид спорта:рынок»: растёт, когда модель
+   *  систематически завышает шансы именно этого вида ставок (промахи завышали обещание). */
+  edgeBumpByKey: Record<string, number>;
+  /** Доп. требуемый edge (доля) по ключу «вид спорта:leagueKey»: лига систематически
+   *  завышала шансы (Иран, женский баскетбол Китая и т.п.) — планку для неё поднимаем. */
+  edgeBumpByLeague: Record<string, number>;
+  /** Подпись и время последнего изменения лиговой надбавки (для отображения чипов). */
+  edgeBumpLeagueMeta: Record<string, { label: string; at: number }>;
 }
 
 export interface ModelState {
   thr: Record<Market, number>;
   statWeight: number;
   recent: Record<Market, number[]>;
+  /** Скользящая история исходов по ключу «вид спорта:рынок» для правила edgeBump. */
+  keyRecent: Record<string, { p: number; won: boolean }[]>;
+  /** Скользящая история исходов по ключу «вид спорта:leagueKey» для лигового edgeBump. */
+  keyRecentLeague: Record<string, { p: number; won: boolean }[]>;
   streak: number;
   platt: Record<string, PlattParams>;
   learned: LearnedWeights;
@@ -552,6 +660,16 @@ export interface QuotaReport {
   missingNotes: string[];
 }
 
+export interface CalibrationBucket {
+  range: string;
+  n: number;
+  won: number;
+  acc: number | null;
+  promised: number | null;
+  /** honest — заходит как обещано; over — модель завышает шанс; under — занижает; few — мало данных */
+  verdict: "honest" | "over" | "under" | "few";
+}
+
 export interface StatsView {
   at: number;
   total: number;
@@ -567,9 +685,11 @@ export interface StatsView {
     brier: number | null;
     logLoss: number | null;
     avgClv: number | null;
+    clvToday: number | null;
     avgEdge: number | null;
     avgEv: number | null;
   };
+  calibration: CalibrationBucket[];
   oddsBuckets: OddsBucketStat[];
   restStats: {
     weightPp: number;
@@ -594,6 +714,7 @@ export interface Config {
   pFallback: number;
   quoteSpread: number;
   modelVersion: string;
+  rulesRev: number;
   statWeight: number;
   statWeightMin: number;
   statWeightMax: number;
@@ -612,6 +733,8 @@ export interface Config {
   /** Второй путь отбора: уверенный исход с меньшим перевесом */
   pStrong: number;
   evStrong: number;
+  /** Но и здесь модель обязана быть выше рынка хотя бы на 2 п.п. */
+  edgeStrong: number;
   /** Пороги при массовых потерях в составе */
   edgeUncertain: number;
   evUncertain: number;
@@ -626,6 +749,8 @@ export interface Config {
 export type Counts = Record<Day, Record<string, number>>;
 
 export interface Snapshot {
+  /** Сборка сервера (VERCEL_GIT_COMMIT_SHA): клиент перезагружается при смене, чтобы не жить на старом бандле */
+  buildId?: string;
   now: number;
   syncedAt: number;
   esportsAt: number;
@@ -635,4 +760,6 @@ export interface Snapshot {
   partial?: boolean;
   express: Express[];
   stats: StatsView;
+  /** «Сенсация дня»: один прогноз, где модель сильнее всего расходится с коэффициентом */
+  sensational: Ev | null;
 }

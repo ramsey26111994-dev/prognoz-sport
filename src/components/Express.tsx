@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
+import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesForDisplay, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -32,6 +33,15 @@ function Leg({ l }: { l: ExpressLeg }) {
           {fmtDay(l.ts)} {fmtTime(l.ts)} · {l.home} — {l.away}
           {l.score ? ` · ${l.score}` : ""}
         </span>
+        {l.status === "won" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-ok/18 px-1.5 py-px text-[10px] font-extrabold text-ok">✓ зашло</span>
+        )}
+        {l.status === "lost" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-bad/18 px-1.5 py-px text-[10px] font-extrabold text-bad">✗ не зашло</span>
+        )}
+        {l.status === "void" && (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-raise px-1.5 py-px text-[10px] font-extrabold text-mut">↺ возврат</span>
+        )}
       </span>
       <span className="tnum shrink-0 text-right">
         <b className="block text-[12px]">{l.odds.toFixed(2)}</b>
@@ -43,6 +53,7 @@ function Leg({ l }: { l: ExpressLeg }) {
 
 export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number }) {
   const started = x.legs.some((l) => l.ts <= now);
+  const legs = sortExpressLegsByLostLeg(x.legs);
   const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : "border-line";
   return (
     <div className={`overflow-hidden rounded-xl border bg-panel2 ${tone}`}>
@@ -55,11 +66,15 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
         ) : x.status === "void" ? (
           <span className="rounded-full bg-raise px-2 py-0.5 text-[11px] font-bold text-mut">возврат</span>
         ) : (
-          <span className="text-[11px] text-mut">{started ? "в игре" : `старт в ${fmtTime(x.legs[0].ts)}`}</span>
+          <span className="text-[11px] text-mut">
+            {started
+              ? `в игре${x.legs.some((l) => l.status !== "pending") ? ` · зашло ${x.legs.filter((l) => l.status === "won").length} из ${x.legs.filter((l) => l.status !== "pending").length}` : ""}`
+              : `старт в ${fmtTime(x.legs[0].ts)}`}
+          </span>
         )}
       </div>
       <div className="p-1">
-        {x.legs.map((l) => (
+        {legs.map((l) => (
           <Leg key={l.key} l={l} />
         ))}
       </div>
@@ -84,13 +99,31 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
 export function ExpressBlock() {
   const { snap } = useData();
   const [open, setOpen] = useState(false);
-  const list = snap.express ?? [];
+  const openRef = useRef(false);
+  const ref = useRef<HTMLElement>(null);
+  // Подпись «(нажми)» над плашкой — тот же переключатель, что и клик по плашке
+  const flip = () => {
+    const next = !openRef.current;
+    openRef.current = next;
+    setOpen(next);
+    if (next) ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  useEffect(() => {
+    const toggle = () => flip();
+    window.addEventListener("prognoz:toggle-expresses", toggle);
+    return () => window.removeEventListener("prognoz:toggle-expresses", toggle);
+  }, []);
+  // Показываем текущий и завтрашний МСК-день; старый pending не должен скрыть новые карточки.
+  const list = sortExpressesForDisplay(
+    (snap.express ?? []).filter((x) => isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now)),
+    snap.now,
+  );
   const going = list.filter((x) => x.status === "pending");
   const done = list.filter((x) => x.status !== "pending");
   const won = done.filter((x) => x.status === "won").length;
   return (
-    <Card className="mb-4 overflow-hidden">
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
+    <section ref={ref} className="mb-4 overflow-hidden rounded-[14px] border border-gold/60 bg-panel shadow-[0_0_14px_rgba(251,191,36,0.16)]">
+      <button onClick={flip} aria-expanded={open} className="flex h-11 w-full items-center gap-2 px-3 text-left">
         <IconZap size={16} className="shrink-0 text-gold" />
         <span className="text-[13px] font-semibold">Экспрессы дня</span>
         <span className="truncate text-[11px] text-mut2">по 3 события</span>
@@ -119,10 +152,10 @@ export function ExpressBlock() {
             </>
           )}
           <p className="mt-3 text-[11px] leading-relaxed text-mut2">
-            Состав и коэффициенты фиксируются при создании. Экспресс заходит, только если сошлись все события, поэтому его шанс заметно ниже шанса каждого по отдельности.
+            Состав и коэффициенты фиксируются при создании. Если подходящих трёх матчей нет, новый экспресс не публикуем.
           </p>
         </div>
       )}
-    </Card>
+    </section>
   );
 }

@@ -1,0 +1,3077 @@
+{
+  "totals": {
+    "label": "all eligible settled predictions",
+    "n": 717,
+    "won": 528,
+    "lost": 189,
+    "accuracyPct": 73.6,
+    "wilson95Pct": [
+      70.3,
+      76.7
+    ],
+    "meanProbabilityPct": 79.3,
+    "internalRoiPct": -6,
+    "publishedN": 259,
+    "enoughData": true
+  },
+  "exclusions": {
+    "notSettled": 0,
+    "retro": 895,
+    "lowConfidence": 18,
+    "invalidProbability": 0,
+    "invalidOdds": 173,
+    "noPreMatchTime": 0,
+    "outsideDateRange": 0,
+    "unpublished": 0
+  },
+  "timeCoverage": {
+    "fixedAt": 717,
+    "createdAtFallback": 0,
+    "firstPredictionAt": "2026-12-23T22:39:54.201Z",
+    "lastPredictionAt": "2026-12-26T20:25:53.380Z"
+  },
+  "bySport": [
+    {
+      "label": "Футбол",
+      "n": 333,
+      "won": 252,
+      "lost": 81,
+      "accuracyPct": 75.7,
+      "wilson95Pct": [
+        70.8,
+        80
+      ],
+      "meanProbabilityPct": 80.6,
+      "internalRoiPct": -4.5,
+      "publishedN": 132,
+      "enoughData": true
+    },
+    {
+      "label": "Баскетбол",
+      "n": 157,
+      "won": 108,
+      "lost": 49,
+      "accuracyPct": 68.8,
+      "wilson95Pct": [
+        61.2,
+        75.5
+      ],
+      "meanProbabilityPct": 77.5,
+      "internalRoiPct": -10.9,
+      "publishedN": 46,
+      "enoughData": true
+    },
+    {
+      "label": "Хоккей",
+      "n": 107,
+      "won": 71,
+      "lost": 36,
+      "accuracyPct": 66.4,
+      "wilson95Pct": [
+        57,
+        74.6
+      ],
+      "meanProbabilityPct": 81,
+      "internalRoiPct": -15.3,
+      "publishedN": 60,
+      "enoughData": true
+    },
+    {
+      "label": "Теннис",
+      "n": 74,
+      "won": 62,
+      "lost": 12,
+      "accuracyPct": 83.8,
+      "wilson95Pct": [
+        73.8,
+        90.5
+      ],
+      "meanProbabilityPct": 74.7,
+      "internalRoiPct": 7.4,
+      "publishedN": 0,
+      "enoughData": true
+    },
+    {
+      "label": "Волейбол",
+      "n": 46,
+      "won": 35,
+      "lost": 11,
+      "accuracyPct": 76.1,
+      "wilson95Pct": [
+        62.1,
+        86.1
+      ],
+      "meanProbabilityPct": 80.1,
+      "internalRoiPct": -0.3,
+      "publishedN": 21,
+      "enoughData": true
+    }
+  ],
+  "byMarket": [
+    {
+      "label": "hcp",
+      "n": 282,
+      "won": 212,
+      "lost": 70,
+      "accuracyPct": 75.2,
+      "wilson95Pct": [
+        69.8,
+        79.9
+      ],
+      "meanProbabilityPct": 78.9,
+      "internalRoiPct": -3.9,
+      "publishedN": 111,
+      "enoughData": true
+    },
+    {
+      "label": "total",
+      "n": 169,
+      "won": 125,
+      "lost": 44,
+      "accuracyPct": 74,
+      "wilson95Pct": [
+        66.9,
+        80
+      ],
+      "meanProbabilityPct": 78.5,
+      "internalRoiPct": -7.4,
+      "publishedN": 5,
+      "enoughData": true
+    },
+    {
+      "label": "ml",
+      "n": 155,
+      "won": 116,
+      "lost": 39,
+      "accuracyPct": 74.8,
+      "wilson95Pct": [
+        67.5,
+        81
+      ],
+      "meanProbabilityPct": 80.1,
+      "internalRoiPct": -2.3,
+      "publishedN": 81,
+      "enoughData": true
+    },
+    {
+      "label": "dc",
+      "n": 110,
+      "won": 75,
+      "lost": 35,
+      "accuracyPct": 68.2,
+      "wilson95Pct": [
+        59,
+        76.1
+      ],
+      "meanProbabilityPct": 80.7,
+      "internalRoiPct": -13.6,
+      "publishedN": 62,
+      "enoughData": true
+    },
+    {
+      "label": "btts",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 69.7,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    }
+  ],
+  "bySportMarket": [
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "label": "Футбол|total",
+      "n": 132,
+      "won": 102,
+      "lost": 30,
+      "accuracyPct": 77.3,
+      "wilson95Pct": [
+        69.4,
+        83.6
+      ],
+      "meanProbabilityPct": 79.2,
+      "internalRoiPct": -3.9,
+      "publishedN": 1,
+      "enoughData": true
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "label": "Баскетбол|hcp",
+      "n": 97,
+      "won": 68,
+      "lost": 29,
+      "accuracyPct": 70.1,
+      "wilson95Pct": [
+        60.4,
+        78.3
+      ],
+      "meanProbabilityPct": 77.6,
+      "internalRoiPct": -9.7,
+      "publishedN": 32,
+      "enoughData": true
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "label": "Футбол|dc",
+      "n": 78,
+      "won": 56,
+      "lost": 22,
+      "accuracyPct": 71.8,
+      "wilson95Pct": [
+        61,
+        80.6
+      ],
+      "meanProbabilityPct": 81.1,
+      "internalRoiPct": -8.9,
+      "publishedN": 50,
+      "enoughData": true
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "label": "Футбол|hcp",
+      "n": 75,
+      "won": 59,
+      "lost": 16,
+      "accuracyPct": 78.7,
+      "wilson95Pct": [
+        68.1,
+        86.4
+      ],
+      "meanProbabilityPct": 81.9,
+      "internalRoiPct": -1,
+      "publishedN": 41,
+      "enoughData": true
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "label": "Теннис|hcp",
+      "n": 49,
+      "won": 39,
+      "lost": 10,
+      "accuracyPct": 79.6,
+      "wilson95Pct": [
+        66.4,
+        88.5
+      ],
+      "meanProbabilityPct": 74.5,
+      "internalRoiPct": 2.4,
+      "publishedN": 0,
+      "enoughData": true
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "label": "Футбол|ml",
+      "n": 47,
+      "won": 35,
+      "lost": 12,
+      "accuracyPct": 74.5,
+      "wilson95Pct": [
+        60.5,
+        84.7
+      ],
+      "meanProbabilityPct": 81.8,
+      "internalRoiPct": -2.3,
+      "publishedN": 40,
+      "enoughData": true
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "label": "Баскетбол|ml",
+      "n": 41,
+      "won": 29,
+      "lost": 12,
+      "accuracyPct": 70.7,
+      "wilson95Pct": [
+        55.5,
+        82.4
+      ],
+      "meanProbabilityPct": 78.3,
+      "internalRoiPct": -7.4,
+      "publishedN": 13,
+      "enoughData": true
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "label": "Хоккей|hcp",
+      "n": 39,
+      "won": 29,
+      "lost": 10,
+      "accuracyPct": 74.4,
+      "wilson95Pct": [
+        58.9,
+        85.4
+      ],
+      "meanProbabilityPct": 82.1,
+      "internalRoiPct": -5.6,
+      "publishedN": 26,
+      "enoughData": true
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "label": "Хоккей|dc",
+      "n": 32,
+      "won": 19,
+      "lost": 13,
+      "accuracyPct": 59.4,
+      "wilson95Pct": [
+        42.3,
+        74.5
+      ],
+      "meanProbabilityPct": 79.8,
+      "internalRoiPct": -25.1,
+      "publishedN": 12,
+      "enoughData": true
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "label": "Хоккей|ml",
+      "n": 25,
+      "won": 17,
+      "lost": 8,
+      "accuracyPct": 68,
+      "wilson95Pct": [
+        48.4,
+        82.8
+      ],
+      "meanProbabilityPct": 82.1,
+      "internalRoiPct": -11.7,
+      "publishedN": 19,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "label": "Волейбол|hcp",
+      "n": 22,
+      "won": 17,
+      "lost": 5,
+      "accuracyPct": 77.3,
+      "wilson95Pct": [
+        56.6,
+        89.9
+      ],
+      "meanProbabilityPct": 79.1,
+      "internalRoiPct": 1.1,
+      "publishedN": 12,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "label": "Волейбол|ml",
+      "n": 22,
+      "won": 17,
+      "lost": 5,
+      "accuracyPct": 77.3,
+      "wilson95Pct": [
+        56.6,
+        89.9
+      ],
+      "meanProbabilityPct": 81.7,
+      "internalRoiPct": 1.4,
+      "publishedN": 9,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "label": "Теннис|ml",
+      "n": 20,
+      "won": 18,
+      "lost": 2,
+      "accuracyPct": 90,
+      "wilson95Pct": [
+        69.9,
+        97.2
+      ],
+      "meanProbabilityPct": 75.3,
+      "internalRoiPct": 15.6,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "label": "Баскетбол|total",
+      "n": 19,
+      "won": 11,
+      "lost": 8,
+      "accuracyPct": 57.9,
+      "wilson95Pct": [
+        36.3,
+        76.9
+      ],
+      "meanProbabilityPct": 74.9,
+      "internalRoiPct": -24.3,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "label": "Хоккей|total",
+      "n": 11,
+      "won": 6,
+      "lost": 5,
+      "accuracyPct": 54.5,
+      "wilson95Pct": [
+        28,
+        78.7
+      ],
+      "meanProbabilityPct": 78.4,
+      "internalRoiPct": -29.5,
+      "publishedN": 3,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "total",
+      "label": "Теннис|total",
+      "n": 5,
+      "won": 5,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        56.6,
+        100
+      ],
+      "meanProbabilityPct": 73.4,
+      "internalRoiPct": 23.6,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "total",
+      "label": "Волейбол|total",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 74.1,
+      "internalRoiPct": -33,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "btts",
+      "label": "Футбол|btts",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 69.7,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    }
+  ],
+  "calibration": [
+    {
+      "label": "65–70%",
+      "n": 34,
+      "won": 22,
+      "lost": 12,
+      "accuracyPct": 64.7,
+      "wilson95Pct": [
+        47.9,
+        78.5
+      ],
+      "meanProbabilityPct": 67.9,
+      "internalRoiPct": -7.9,
+      "publishedN": 1,
+      "enoughData": true
+    },
+    {
+      "label": "70–75%",
+      "n": 116,
+      "won": 85,
+      "lost": 31,
+      "accuracyPct": 73.3,
+      "wilson95Pct": [
+        64.6,
+        80.5
+      ],
+      "meanProbabilityPct": 72.8,
+      "internalRoiPct": -2.5,
+      "publishedN": 14,
+      "enoughData": true
+    },
+    {
+      "label": "75–80%",
+      "n": 231,
+      "won": 164,
+      "lost": 67,
+      "accuracyPct": 71,
+      "wilson95Pct": [
+        64.8,
+        76.5
+      ],
+      "meanProbabilityPct": 77.7,
+      "internalRoiPct": -9.3,
+      "publishedN": 48,
+      "enoughData": true
+    },
+    {
+      "label": "80–85%",
+      "n": 235,
+      "won": 178,
+      "lost": 57,
+      "accuracyPct": 75.7,
+      "wilson95Pct": [
+        69.9,
+        80.8
+      ],
+      "meanProbabilityPct": 82.4,
+      "internalRoiPct": -5.2,
+      "publishedN": 108,
+      "enoughData": true
+    },
+    {
+      "label": "85%+",
+      "n": 101,
+      "won": 79,
+      "lost": 22,
+      "accuracyPct": 78.2,
+      "wilson95Pct": [
+        69.2,
+        85.2
+      ],
+      "meanProbabilityPct": 87.2,
+      "internalRoiPct": -3.9,
+      "publishedN": 88,
+      "enoughData": true
+    }
+  ],
+  "odds": [
+    {
+      "label": "<1.20",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 83.1,
+      "internalRoiPct": 18,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "label": "1.20–1.30",
+      "n": 521,
+      "won": 395,
+      "lost": 126,
+      "accuracyPct": 75.8,
+      "wilson95Pct": [
+        72,
+        79.3
+      ],
+      "meanProbabilityPct": 81,
+      "internalRoiPct": -5.6,
+      "publishedN": 176,
+      "enoughData": true
+    },
+    {
+      "label": "1.30–1.45",
+      "n": 173,
+      "won": 117,
+      "lost": 56,
+      "accuracyPct": 67.6,
+      "wilson95Pct": [
+        60.3,
+        74.2
+      ],
+      "meanProbabilityPct": 75.6,
+      "internalRoiPct": -8.3,
+      "publishedN": 76,
+      "enoughData": true
+    },
+    {
+      "label": "1.45–1.60",
+      "n": 18,
+      "won": 14,
+      "lost": 4,
+      "accuracyPct": 77.8,
+      "wilson95Pct": [
+        54.8,
+        91
+      ],
+      "meanProbabilityPct": 69.3,
+      "internalRoiPct": 15,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "label": "1.60–1.80",
+      "n": 4,
+      "won": 1,
+      "lost": 3,
+      "accuracyPct": 25,
+      "wilson95Pct": [
+        4.6,
+        69.9
+      ],
+      "meanProbabilityPct": 68.4,
+      "internalRoiPct": -59.3,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "label": ">=1.80",
+      "n": 0,
+      "won": 0,
+      "lost": 0,
+      "accuracyPct": null,
+      "wilson95Pct": null,
+      "meanProbabilityPct": null,
+      "internalRoiPct": null,
+      "publishedN": 0,
+      "enoughData": false
+    }
+  ],
+  "segments": [
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|total|1.20–1.30|75–80%",
+      "n": 58,
+      "won": 41,
+      "lost": 17,
+      "accuracyPct": 70.7,
+      "wilson95Pct": [
+        58,
+        80.8
+      ],
+      "meanProbabilityPct": 78.2,
+      "internalRoiPct": -11.9,
+      "publishedN": 0,
+      "enoughData": true
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|total|1.20–1.30|80–85%",
+      "n": 56,
+      "won": 47,
+      "lost": 9,
+      "accuracyPct": 83.9,
+      "wilson95Pct": [
+        72.2,
+        91.3
+      ],
+      "meanProbabilityPct": 82,
+      "internalRoiPct": 2.1,
+      "publishedN": 1,
+      "enoughData": true
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Баскетбол|hcp|1.20–1.30|80–85%",
+      "n": 26,
+      "won": 21,
+      "lost": 5,
+      "accuracyPct": 80.8,
+      "wilson95Pct": [
+        62.1,
+        91.5
+      ],
+      "meanProbabilityPct": 82.4,
+      "internalRoiPct": 0.8,
+      "publishedN": 12,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Футбол|hcp|1.20–1.30|85%+",
+      "n": 26,
+      "won": 21,
+      "lost": 5,
+      "accuracyPct": 80.8,
+      "wilson95Pct": [
+        62.1,
+        91.5
+      ],
+      "meanProbabilityPct": 87.2,
+      "internalRoiPct": -1.4,
+      "publishedN": 21,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|dc|1.20–1.30|80–85%",
+      "n": 25,
+      "won": 16,
+      "lost": 9,
+      "accuracyPct": 64,
+      "wilson95Pct": [
+        44.5,
+        79.8
+      ],
+      "meanProbabilityPct": 82.7,
+      "internalRoiPct": -19,
+      "publishedN": 18,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Футбол|dc|1.20–1.30|85%+",
+      "n": 24,
+      "won": 21,
+      "lost": 3,
+      "accuracyPct": 87.5,
+      "wilson95Pct": [
+        69,
+        95.7
+      ],
+      "meanProbabilityPct": 87.1,
+      "internalRoiPct": 6.7,
+      "publishedN": 22,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|hcp|1.20–1.30|75–80%",
+      "n": 23,
+      "won": 16,
+      "lost": 7,
+      "accuracyPct": 69.6,
+      "wilson95Pct": [
+        49.1,
+        84.4
+      ],
+      "meanProbabilityPct": 77,
+      "internalRoiPct": -11.7,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Теннис|hcp|1.20–1.30|75–80%",
+      "n": 23,
+      "won": 19,
+      "lost": 4,
+      "accuracyPct": 82.6,
+      "wilson95Pct": [
+        62.9,
+        93
+      ],
+      "meanProbabilityPct": 77.1,
+      "internalRoiPct": 2.1,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|hcp|1.20–1.30|80–85%",
+      "n": 18,
+      "won": 14,
+      "lost": 4,
+      "accuracyPct": 77.8,
+      "wilson95Pct": [
+        54.8,
+        91
+      ],
+      "meanProbabilityPct": 82.7,
+      "internalRoiPct": -2.4,
+      "publishedN": 10,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|hcp|1.20–1.30|75–80%",
+      "n": 16,
+      "won": 14,
+      "lost": 2,
+      "accuracyPct": 87.5,
+      "wilson95Pct": [
+        64,
+        96.5
+      ],
+      "meanProbabilityPct": 77.6,
+      "internalRoiPct": 10.3,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|hcp|1.20–1.30|70–75%",
+      "n": 15,
+      "won": 10,
+      "lost": 5,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        41.7,
+        84.8
+      ],
+      "meanProbabilityPct": 72.6,
+      "internalRoiPct": -14.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|ml|1.20–1.30|80–85%",
+      "n": 15,
+      "won": 12,
+      "lost": 3,
+      "accuracyPct": 80,
+      "wilson95Pct": [
+        54.8,
+        93
+      ],
+      "meanProbabilityPct": 83.4,
+      "internalRoiPct": 0.7,
+      "publishedN": 12,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Баскетбол|ml|1.20–1.30|80–85%",
+      "n": 13,
+      "won": 7,
+      "lost": 6,
+      "accuracyPct": 53.8,
+      "wilson95Pct": [
+        29.1,
+        76.8
+      ],
+      "meanProbabilityPct": 82.6,
+      "internalRoiPct": -33.7,
+      "publishedN": 4,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|hcp|1.20–1.30|80–85%",
+      "n": 13,
+      "won": 10,
+      "lost": 3,
+      "accuracyPct": 76.9,
+      "wilson95Pct": [
+        49.7,
+        91.8
+      ],
+      "meanProbabilityPct": 82.7,
+      "internalRoiPct": -5,
+      "publishedN": 7,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|hcp|1.30–1.45|75–80%",
+      "n": 12,
+      "won": 7,
+      "lost": 5,
+      "accuracyPct": 58.3,
+      "wilson95Pct": [
+        32,
+        80.7
+      ],
+      "meanProbabilityPct": 77.3,
+      "internalRoiPct": -20.6,
+      "publishedN": 9,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|dc|1.20–1.30|75–80%",
+      "n": 11,
+      "won": 7,
+      "lost": 4,
+      "accuracyPct": 63.6,
+      "wilson95Pct": [
+        35.4,
+        84.8
+      ],
+      "meanProbabilityPct": 78.2,
+      "internalRoiPct": -20.6,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|dc|1.20–1.30|80–85%",
+      "n": 11,
+      "won": 7,
+      "lost": 4,
+      "accuracyPct": 63.6,
+      "wilson95Pct": [
+        35.4,
+        84.8
+      ],
+      "meanProbabilityPct": 82.5,
+      "internalRoiPct": -21,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Футбол|ml|1.20–1.30|85%+",
+      "n": 10,
+      "won": 8,
+      "lost": 2,
+      "accuracyPct": 80,
+      "wilson95Pct": [
+        49,
+        94.3
+      ],
+      "meanProbabilityPct": 87.9,
+      "internalRoiPct": -1.4,
+      "publishedN": 10,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|ml|1.30–1.45|80–85%",
+      "n": 10,
+      "won": 8,
+      "lost": 2,
+      "accuracyPct": 80,
+      "wilson95Pct": [
+        49,
+        94.3
+      ],
+      "meanProbabilityPct": 82.3,
+      "internalRoiPct": 6.7,
+      "publishedN": 9,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|total|1.30–1.45|70–75%",
+      "n": 10,
+      "won": 7,
+      "lost": 3,
+      "accuracyPct": 70,
+      "wilson95Pct": [
+        39.7,
+        89.2
+      ],
+      "meanProbabilityPct": 71.5,
+      "internalRoiPct": -5.6,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Хоккей|hcp|1.20–1.30|85%+",
+      "n": 10,
+      "won": 8,
+      "lost": 2,
+      "accuracyPct": 80,
+      "wilson95Pct": [
+        49,
+        94.3
+      ],
+      "meanProbabilityPct": 88.1,
+      "internalRoiPct": -0.7,
+      "publishedN": 10,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|ml|1.30–1.45|75–80%",
+      "n": 9,
+      "won": 6,
+      "lost": 3,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        35.4,
+        87.9
+      ],
+      "meanProbabilityPct": 77.9,
+      "internalRoiPct": -10.6,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Теннис|hcp|1.20–1.30|70–75%",
+      "n": 9,
+      "won": 7,
+      "lost": 2,
+      "accuracyPct": 77.8,
+      "wilson95Pct": [
+        45.3,
+        93.7
+      ],
+      "meanProbabilityPct": 73.6,
+      "internalRoiPct": -0.2,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Теннис|hcp|1.30–1.45|70–75%",
+      "n": 9,
+      "won": 7,
+      "lost": 2,
+      "accuracyPct": 77.8,
+      "wilson95Pct": [
+        45.3,
+        93.7
+      ],
+      "meanProbabilityPct": 71.7,
+      "internalRoiPct": 3.9,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|dc|1.30–1.45|70–75%",
+      "n": 9,
+      "won": 6,
+      "lost": 3,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        35.4,
+        87.9
+      ],
+      "meanProbabilityPct": 73.4,
+      "internalRoiPct": -9.1,
+      "publishedN": 4,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|ml|1.20–1.30|80–85%",
+      "n": 9,
+      "won": 7,
+      "lost": 2,
+      "accuracyPct": 77.8,
+      "wilson95Pct": [
+        45.3,
+        93.7
+      ],
+      "meanProbabilityPct": 82.6,
+      "internalRoiPct": -0.4,
+      "publishedN": 7,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|hcp|1.30–1.45|70–75%",
+      "n": 8,
+      "won": 7,
+      "lost": 1,
+      "accuracyPct": 87.5,
+      "wilson95Pct": [
+        52.9,
+        97.8
+      ],
+      "meanProbabilityPct": 72.2,
+      "internalRoiPct": 22.2,
+      "publishedN": 3,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Волейбол|hcp|1.20–1.30|80–85%",
+      "n": 8,
+      "won": 7,
+      "lost": 1,
+      "accuracyPct": 87.5,
+      "wilson95Pct": [
+        52.9,
+        97.8
+      ],
+      "meanProbabilityPct": 82.8,
+      "internalRoiPct": 10,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|total|1.30–1.45|70–75%",
+      "n": 7,
+      "won": 4,
+      "lost": 3,
+      "accuracyPct": 57.1,
+      "wilson95Pct": [
+        25,
+        84.2
+      ],
+      "meanProbabilityPct": 73.9,
+      "internalRoiPct": -24.3,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Волейбол|ml|1.20–1.30|85%+",
+      "n": 7,
+      "won": 4,
+      "lost": 3,
+      "accuracyPct": 57.1,
+      "wilson95Pct": [
+        25,
+        84.2
+      ],
+      "meanProbabilityPct": 87.5,
+      "internalRoiPct": -28.9,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|hcp|1.30–1.45|75–80%",
+      "n": 7,
+      "won": 4,
+      "lost": 3,
+      "accuracyPct": 57.1,
+      "wilson95Pct": [
+        25,
+        84.2
+      ],
+      "meanProbabilityPct": 78,
+      "internalRoiPct": -21.6,
+      "publishedN": 6,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|ml|1.30–1.45|75–80%",
+      "n": 7,
+      "won": 3,
+      "lost": 4,
+      "accuracyPct": 42.9,
+      "wilson95Pct": [
+        15.8,
+        75
+      ],
+      "meanProbabilityPct": 78.3,
+      "internalRoiPct": -42.4,
+      "publishedN": 5,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Баскетбол|hcp|1.20–1.30|85%+",
+      "n": 6,
+      "won": 4,
+      "lost": 2,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        30,
+        90.3
+      ],
+      "meanProbabilityPct": 87.3,
+      "internalRoiPct": -18.7,
+      "publishedN": 5,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|ml|1.30–1.45|70–75%",
+      "n": 6,
+      "won": 4,
+      "lost": 2,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        30,
+        90.3
+      ],
+      "meanProbabilityPct": 72.9,
+      "internalRoiPct": -7,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|total|1.20–1.30|75–80%",
+      "n": 6,
+      "won": 4,
+      "lost": 2,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        30,
+        90.3
+      ],
+      "meanProbabilityPct": 77.2,
+      "internalRoiPct": -16,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|dc|1.20–1.30|75–80%",
+      "n": 6,
+      "won": 5,
+      "lost": 1,
+      "accuracyPct": 83.3,
+      "wilson95Pct": [
+        43.6,
+        97
+      ],
+      "meanProbabilityPct": 77,
+      "internalRoiPct": 3.3,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|dc|1.30–1.45|75–80%",
+      "n": 6,
+      "won": 3,
+      "lost": 3,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        18.8,
+        81.2
+      ],
+      "meanProbabilityPct": 77.4,
+      "internalRoiPct": -33.5,
+      "publishedN": 3,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Волейбол|ml|1.30–1.45|75–80%",
+      "n": 5,
+      "won": 5,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        56.6,
+        100
+      ],
+      "meanProbabilityPct": 78,
+      "internalRoiPct": 34.6,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Теннис|ml|1.20–1.30|70–75%",
+      "n": 5,
+      "won": 5,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        56.6,
+        100
+      ],
+      "meanProbabilityPct": 73.7,
+      "internalRoiPct": 29.2,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|hcp|1.30–1.45|75–80%",
+      "n": 5,
+      "won": 4,
+      "lost": 1,
+      "accuracyPct": 80,
+      "wilson95Pct": [
+        37.6,
+        96.4
+      ],
+      "meanProbabilityPct": 78.1,
+      "internalRoiPct": 11,
+      "publishedN": 5,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Хоккей|ml|1.20–1.30|85%+",
+      "n": 5,
+      "won": 3,
+      "lost": 2,
+      "accuracyPct": 60,
+      "wilson95Pct": [
+        23.1,
+        88.2
+      ],
+      "meanProbabilityPct": 87.5,
+      "internalRoiPct": -24.6,
+      "publishedN": 5,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|ml|1.20–1.30|70–75%",
+      "n": 4,
+      "won": 4,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        51,
+        100
+      ],
+      "meanProbabilityPct": 73.9,
+      "internalRoiPct": 28.7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|ml|1.20–1.30|75–80%",
+      "n": 4,
+      "won": 3,
+      "lost": 1,
+      "accuracyPct": 75,
+      "wilson95Pct": [
+        30.1,
+        95.4
+      ],
+      "meanProbabilityPct": 78.6,
+      "internalRoiPct": -3.5,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Волейбол|hcp|1.20–1.30|75–80%",
+      "n": 4,
+      "won": 3,
+      "lost": 1,
+      "accuracyPct": 75,
+      "wilson95Pct": [
+        30.1,
+        95.4
+      ],
+      "meanProbabilityPct": 77.8,
+      "internalRoiPct": -4.3,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Теннис|hcp|1.30–1.45|65–70%",
+      "n": 4,
+      "won": 3,
+      "lost": 1,
+      "accuracyPct": 75,
+      "wilson95Pct": [
+        30.1,
+        95.4
+      ],
+      "meanProbabilityPct": 68.7,
+      "internalRoiPct": 4.2,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Теннис|ml|1.20–1.30|75–80%",
+      "n": 4,
+      "won": 3,
+      "lost": 1,
+      "accuracyPct": 75,
+      "wilson95Pct": [
+        30.1,
+        95.4
+      ],
+      "meanProbabilityPct": 77.9,
+      "internalRoiPct": -7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Теннис|ml|1.20–1.30|80–85%",
+      "n": 4,
+      "won": 4,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        51,
+        100
+      ],
+      "meanProbabilityPct": 81.2,
+      "internalRoiPct": 20.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Теннис|total|1.20–1.30|70–75%",
+      "n": 4,
+      "won": 4,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        51,
+        100
+      ],
+      "meanProbabilityPct": 72.2,
+      "internalRoiPct": 24.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|hcp|1.30–1.45|80–85%",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 82.2,
+      "internalRoiPct": -33.2,
+      "publishedN": 4,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|ml|1.30–1.45|75–80%",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 77,
+      "internalRoiPct": -29,
+      "publishedN": 4,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Хоккей|dc|1.20–1.30|85%+",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 86,
+      "internalRoiPct": -38,
+      "publishedN": 4,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Хоккей|dc|1.30–1.45|70–75%",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 72.4,
+      "internalRoiPct": -33,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|total|1.20–1.30|75–80%",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 78.5,
+      "internalRoiPct": -37.3,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Баскетбол|hcp|1.30–1.45|65–70%",
+      "n": 3,
+      "won": 2,
+      "lost": 1,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        20.8,
+        93.9
+      ],
+      "meanProbabilityPct": 69.2,
+      "internalRoiPct": -8.7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Волейбол|ml|1.20–1.30|75–80%",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 78.6,
+      "internalRoiPct": 29,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Волейбол|ml|1.30–1.45|80–85%",
+      "n": 3,
+      "won": 2,
+      "lost": 1,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        20.8,
+        93.9
+      ],
+      "meanProbabilityPct": 83.5,
+      "internalRoiPct": -11,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Теннис|ml|1.30–1.45|70–75%",
+      "n": 3,
+      "won": 2,
+      "lost": 1,
+      "accuracyPct": 66.7,
+      "wilson95Pct": [
+        20.8,
+        93.9
+      ],
+      "meanProbabilityPct": 73,
+      "internalRoiPct": -11.7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|dc|1.30–1.45|65–70%",
+      "n": 3,
+      "won": 1,
+      "lost": 2,
+      "accuracyPct": 33.3,
+      "wilson95Pct": [
+        6.1,
+        79.2
+      ],
+      "meanProbabilityPct": 68.2,
+      "internalRoiPct": -53,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|hcp|1.20–1.30|70–75%",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 73.1,
+      "internalRoiPct": 26.7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Футбол|total|1.20–1.30|85%+",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 86.2,
+      "internalRoiPct": 20,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|total|1.30–1.45|65–70%",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 68.8,
+      "internalRoiPct": 38.7,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|hcp|1.20–1.30|75–80%",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 78.6,
+      "internalRoiPct": 22.3,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|ml|1.30–1.45|80–85%",
+      "n": 3,
+      "won": 3,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        43.9,
+        100
+      ],
+      "meanProbabilityPct": 81.9,
+      "internalRoiPct": 34,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|total|1.20–1.30|80–85%",
+      "n": 3,
+      "won": 1,
+      "lost": 2,
+      "accuracyPct": 33.3,
+      "wilson95Pct": [
+        6.1,
+        79.2
+      ],
+      "meanProbabilityPct": 84,
+      "internalRoiPct": -60,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Баскетбол|ml|1.20–1.30|85%+",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 85.7,
+      "internalRoiPct": 22,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Баскетбол|ml|1.45–1.60|65–70%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 68.2,
+      "internalRoiPct": 47,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|total|1.20–1.30|70–75%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 73.9,
+      "internalRoiPct": -35.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Баскетбол|total|1.45–1.60|65–70%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 66.1,
+      "internalRoiPct": -25.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Волейбол|hcp|1.20–1.30|85%+",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 86.7,
+      "internalRoiPct": -40,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Волейбол|hcp|1.30–1.45|65–70%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 68.3,
+      "internalRoiPct": 37.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Волейбол|hcp|1.30–1.45|75–80%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 79.4,
+      "internalRoiPct": 35,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Волейбол|hcp|1.30–1.45|80–85%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 80.3,
+      "internalRoiPct": -33.5,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "hcp",
+      "oddsBucket": "1.60–1.80",
+      "calibrationBucket": "65–70%",
+      "label": "Волейбол|hcp|1.60–1.80|65–70%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 68.6,
+      "internalRoiPct": -18.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Волейбол|ml|1.20–1.30|80–85%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 80.3,
+      "internalRoiPct": -37,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Теннис|hcp|1.20–1.30|80–85%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 82.2,
+      "internalRoiPct": -39,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "hcp",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Теннис|hcp|1.45–1.60|65–70%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 65.5,
+      "internalRoiPct": 47.5,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Теннис|ml|1.45–1.60|65–70%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 65.8,
+      "internalRoiPct": 45,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|dc|1.30–1.45|80–85%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 82.2,
+      "internalRoiPct": 33,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|hcp|1.30–1.45|65–70%",
+      "n": 2,
+      "won": 0,
+      "lost": 2,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        65.8
+      ],
+      "meanProbabilityPct": 67.9,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|ml|1.30–1.45|70–75%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 72.7,
+      "internalRoiPct": -30,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|ml|1.45–1.60|70–75%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 72.5,
+      "internalRoiPct": 51.5,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Хоккей|hcp|1.30–1.45|70–75%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 73.9,
+      "internalRoiPct": -34,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|hcp|1.30–1.45|80–85%",
+      "n": 2,
+      "won": 2,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        34.2,
+        100
+      ],
+      "meanProbabilityPct": 81.6,
+      "internalRoiPct": 34,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|total|1.30–1.45|75–80%",
+      "n": 2,
+      "won": 1,
+      "lost": 1,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        9.5,
+        90.5
+      ],
+      "meanProbabilityPct": 75.2,
+      "internalRoiPct": -33,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "65–70%",
+      "label": "Баскетбол|hcp|1.20–1.30|65–70%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 67.6,
+      "internalRoiPct": 27,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Баскетбол|hcp|1.30–1.45|80–85%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 81.2,
+      "internalRoiPct": -100,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Баскетбол|hcp|1.45–1.60|65–70%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 68.6,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "hcp",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "70–75%",
+      "label": "Баскетбол|hcp|1.45–1.60|70–75%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 74.6,
+      "internalRoiPct": -100,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Баскетбол|ml|1.30–1.45|80–85%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 82.7,
+      "internalRoiPct": 31,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "85%+",
+      "label": "Баскетбол|total|1.20–1.30|85%+",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 86.9,
+      "internalRoiPct": 27,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Баскетбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Баскетбол|total|1.30–1.45|75–80%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 75.2,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Волейбол|ml|1.30–1.45|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 74.9,
+      "internalRoiPct": 33,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "70–75%",
+      "label": "Волейбол|ml|1.45–1.60|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 72.7,
+      "internalRoiPct": 46,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Волейбол|total|1.20–1.30|75–80%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 75.1,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Волейбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Волейбол|total|1.30–1.45|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 73.2,
+      "internalRoiPct": 34,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "<1.20",
+      "calibrationBucket": "80–85%",
+      "label": "Теннис|ml|<1.20|80–85%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 83.1,
+      "internalRoiPct": 18,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "ml",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Теннис|ml|1.30–1.45|65–70%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 67.5,
+      "internalRoiPct": 40,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Теннис",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Теннис|total|1.20–1.30|75–80%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 78.3,
+      "internalRoiPct": 20,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "btts",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|btts|1.30–1.45|65–70%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 69.7,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|dc|1.20–1.30|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 73.1,
+      "internalRoiPct": 26,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|dc|1.45–1.60|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 70.6,
+      "internalRoiPct": 46,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "dc",
+      "oddsBucket": "1.60–1.80",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|dc|1.60–1.80|65–70%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 65.7,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|hcp|1.30–1.45|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 70.1,
+      "internalRoiPct": 35,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|ml|1.20–1.30|75–80%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 77,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Футбол|ml|1.45–1.60|65–70%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 69.2,
+      "internalRoiPct": 52,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|ml|1.45–1.60|75–80%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 76.1,
+      "internalRoiPct": 50,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "ml",
+      "oddsBucket": "1.60–1.80",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|ml|1.60–1.80|70–75%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 70.8,
+      "internalRoiPct": -100,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Футбол|total|1.20–1.30|70–75%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 74.3,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|total|1.30–1.45|75–80%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 75.6,
+      "internalRoiPct": 31,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Хоккей|dc|1.20–1.30|70–75%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 73.7,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "dc",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "80–85%",
+      "label": "Хоккей|dc|1.30–1.45|80–85%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 80.4,
+      "internalRoiPct": 40,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.30–1.45",
+      "calibrationBucket": "85%+",
+      "label": "Хоккей|hcp|1.30–1.45|85%+",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 85.1,
+      "internalRoiPct": 36,
+      "publishedN": 1,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "hcp",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "65–70%",
+      "label": "Хоккей|hcp|1.45–1.60|65–70%",
+      "n": 1,
+      "won": 0,
+      "lost": 1,
+      "accuracyPct": 0,
+      "wilson95Pct": [
+        0,
+        79.3
+      ],
+      "meanProbabilityPct": 67.5,
+      "internalRoiPct": -100,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "ml",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Хоккей|ml|1.20–1.30|75–80%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 78.7,
+      "internalRoiPct": 29,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "70–75%",
+      "label": "Хоккей|total|1.20–1.30|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 74.1,
+      "internalRoiPct": 26,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "sport": "Хоккей",
+      "market": "total",
+      "oddsBucket": "1.45–1.60",
+      "calibrationBucket": "70–75%",
+      "label": "Хоккей|total|1.45–1.60|70–75%",
+      "n": 1,
+      "won": 1,
+      "lost": 0,
+      "accuracyPct": 100,
+      "wilson95Pct": [
+        20.7,
+        100
+      ],
+      "meanProbabilityPct": 72,
+      "internalRoiPct": 45,
+      "publishedN": 1,
+      "enoughData": false
+    }
+  ],
+  "signals": [
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "75–80%",
+      "label": "Футбол|total|1.20–1.30|75–80%",
+      "n": 58,
+      "won": 41,
+      "lost": 17,
+      "accuracyPct": 70.7,
+      "wilson95Pct": [
+        58,
+        80.8
+      ],
+      "meanProbabilityPct": 78.2,
+      "internalRoiPct": -11.9,
+      "publishedN": 0,
+      "enoughData": true
+    },
+    {
+      "sport": "Футбол",
+      "market": "total",
+      "oddsBucket": "1.20–1.30",
+      "calibrationBucket": "80–85%",
+      "label": "Футбол|total|1.20–1.30|80–85%",
+      "n": 56,
+      "won": 47,
+      "lost": 9,
+      "accuracyPct": 83.9,
+      "wilson95Pct": [
+        72.2,
+        91.3
+      ],
+      "meanProbabilityPct": 82,
+      "internalRoiPct": 2.1,
+      "publishedN": 1,
+      "enoughData": true
+    }
+  ],
+  "byModelVersion": [
+    {
+      "label": "v4.7-selflearn|rules:16",
+      "n": 362,
+      "won": 255,
+      "lost": 107,
+      "accuracyPct": 70.4,
+      "wilson95Pct": [
+        65.5,
+        74.9
+      ],
+      "meanProbabilityPct": 80.3,
+      "internalRoiPct": -10.5,
+      "publishedN": 151,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:11",
+      "n": 78,
+      "won": 60,
+      "lost": 18,
+      "accuracyPct": 76.9,
+      "wilson95Pct": [
+        66.4,
+        84.9
+      ],
+      "meanProbabilityPct": 80.3,
+      "internalRoiPct": -2.3,
+      "publishedN": 29,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:5",
+      "n": 77,
+      "won": 58,
+      "lost": 19,
+      "accuracyPct": 75.3,
+      "wilson95Pct": [
+        64.6,
+        83.6
+      ],
+      "meanProbabilityPct": 77.3,
+      "internalRoiPct": -2.9,
+      "publishedN": 28,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:15",
+      "n": 70,
+      "won": 54,
+      "lost": 16,
+      "accuracyPct": 77.1,
+      "wilson95Pct": [
+        66,
+        85.4
+      ],
+      "meanProbabilityPct": 78,
+      "internalRoiPct": 0.5,
+      "publishedN": 20,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:unknown",
+      "n": 47,
+      "won": 37,
+      "lost": 10,
+      "accuracyPct": 78.7,
+      "wilson95Pct": [
+        65.1,
+        88
+      ],
+      "meanProbabilityPct": 77.9,
+      "internalRoiPct": -0.1,
+      "publishedN": 10,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:6",
+      "n": 43,
+      "won": 32,
+      "lost": 11,
+      "accuracyPct": 74.4,
+      "wilson95Pct": [
+        59.8,
+        85.1
+      ],
+      "meanProbabilityPct": 78.2,
+      "internalRoiPct": -4.7,
+      "publishedN": 13,
+      "enoughData": true
+    },
+    {
+      "label": "v4.7-selflearn|rules:12",
+      "n": 17,
+      "won": 14,
+      "lost": 3,
+      "accuracyPct": 82.4,
+      "wilson95Pct": [
+        59,
+        93.8
+      ],
+      "meanProbabilityPct": 79.9,
+      "internalRoiPct": 3.1,
+      "publishedN": 3,
+      "enoughData": false
+    },
+    {
+      "label": "v4.7-selflearn|rules:10",
+      "n": 11,
+      "won": 9,
+      "lost": 2,
+      "accuracyPct": 81.8,
+      "wilson95Pct": [
+        52.3,
+        94.9
+      ],
+      "meanProbabilityPct": 76,
+      "internalRoiPct": 5.5,
+      "publishedN": 2,
+      "enoughData": false
+    },
+    {
+      "label": "v4.7-selflearn|rules:2",
+      "n": 8,
+      "won": 7,
+      "lost": 1,
+      "accuracyPct": 87.5,
+      "wilson95Pct": [
+        52.9,
+        97.8
+      ],
+      "meanProbabilityPct": 73.7,
+      "internalRoiPct": 10.6,
+      "publishedN": 0,
+      "enoughData": false
+    },
+    {
+      "label": "v4.7-selflearn|rules:8",
+      "n": 4,
+      "won": 2,
+      "lost": 2,
+      "accuracyPct": 50,
+      "wilson95Pct": [
+        15,
+        85
+      ],
+      "meanProbabilityPct": 79.1,
+      "internalRoiPct": -32,
+      "publishedN": 3,
+      "enoughData": false
+    }
+  ],
+  "definitions": {
+    "pool": "settled won/lost, non-retro, non-lowConf, valid stored probability and odds > 1, prediction before match start",
+    "probability": "stored probability, not a newly fitted calibration",
+    "oddsAndRoi": "current stored predictions.odds; internal app arithmetic, not opening odds or verified bookmaker ROI",
+    "dateFilter": "pick.fixedAt, with explicitly counted created_at fallback; not match commence date",
+    "validation": "descriptive in-sample only; no out-of-sample model validation or causal conclusion"
+  },
+  "source": {
+    "type": "json extract",
+    "file": "/home/runner/work/prognoz-sport/prognoz-sport/readonly/quality-extract.json"
+  },
+  "filters": {
+    "since": null,
+    "until": null,
+    "publishedOnly": false,
+    "minSettled": 30
+  },
+  "generatedAt": "2026-12-27T00:17:17.171Z"
+}

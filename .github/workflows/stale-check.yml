@@ -1,0 +1,326 @@
+name: Зависшие матчи
+# Только чтение: смотрим, какие матчи висят в «Задержке» и есть ли у источника результат.
+# Ничего не меняет ни на сайте, ни в базе. Отчёт кладётся в diag/stale.txt.
+# Вход markets: разбирает, какие рынки (угловые, карточки, фолы, ОЗ) и статистика доступны
+# у источника — отчёт кладётся в diag/markets.txt.
+on:
+  workflow_dispatch:
+    inputs:
+      find:
+        description: "Образец для поиска матча по названию в снимке сайта (например: Тагути|Богард)"
+        required: false
+        default: ""
+        type: string
+      feed:
+        description: "Спросить сам источник (Flashscore) про матч по названию (например: Вебер|Приходько)"
+        required: false
+        default: ""
+        type: string
+      markets:
+        description: "Разобрать доступные рынки и статистику (угловые, карточки, фолы, ОЗ)"
+        required: false
+        default: false
+        type: boolean
+      odds:
+        description: "Поиск котировок на угловые, карточки и фолы в других источниках"
+        required: false
+        default: false
+        type: boolean
+      raw:
+        description: "Показать сырую структуру ответа с котировками"
+        required: false
+        default: false
+        type: boolean
+      web:
+        description: "Поиск скрытых запросов котировок в скриптах сайта Flashscore"
+        required: false
+        default: false
+        type: boolean
+      web2:
+        description: "Поиск запроса котировок на спецрынки на странице матча Flashscore"
+        required: false
+        default: false
+        type: boolean
+      enum:
+        description: "Достать перечисление видов ставок и запрос котировок из скрипта сайта"
+        required: false
+        default: false
+        type: boolean
+      pick:
+        description: "Разобрать главный прогноз матча: что модель знала и почему выбрала его"
+        required: false
+        default: false
+        type: boolean
+      key:
+        description: "Ключ события для разбора прогноза (например: fs-6eToDkm4)"
+        required: false
+        default: ""
+        type: string
+      corners:
+        description: "Проверить котировки на угловые (5DollarFootballAPI): нужен секрет FOOTBALL_API_KEY"
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: write
+jobs:
+  check:
+    if: ${{ !inputs.markets && !inputs.odds && !inputs.raw && !inputs.web && !inputs.web2 && !inputs.enum && !inputs.corners && !inputs.pick }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Что висит в задержке
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+          FIND: ${{ inputs.find }}
+          FEED: ${{ inputs.feed }}
+        run: |
+          set +e
+          node scripts/check-stale.mjs > /tmp/stale.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/stale.txt
+          # Одна пометка на весь отчёт: пометок на шаг GitHub даёт всего десять.
+          msg=$(python3 -c 'import sys;print(open("/tmp/stale.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Зависшие матчи::$msg"
+          mkdir -p diag
+          cp /tmp/stale.txt diag/stale.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/stale.txt
+          git commit -q -m "Зависшие матчи: отчёт проверки" || true
+          git push -q || true
+          exit $code
+  pick:
+    if: ${{ inputs.pick }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Разбор главного прогноза
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+          FIND: ${{ inputs.find }}
+          KEY: ${{ inputs.key }}
+        run: |
+          set +e
+          if [ -n "$KEY" ]; then node scripts/probe-pick.mjs "--key=$KEY" > /tmp/pick.txt 2>&1; else node scripts/probe-pick.mjs "$FIND" > /tmp/pick.txt 2>&1; fi
+          code=$?
+          set -e
+          cat /tmp/pick.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/pick.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Разбор прогноза::$msg"
+          mkdir -p diag
+          cp /tmp/pick.txt diag/pick.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/pick.txt
+          git commit -q -m "Разбор главного прогноза: отчёт" || true
+          git push -q || true
+          exit $code
+  corners:
+    if: ${{ inputs.corners }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Котировки на угловые (5DollarFootballAPI)
+        env:
+          FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          FIND: ${{ inputs.find }}
+        run: |
+          set +e
+          node scripts/probe-corners.mjs "$FIND" 4 > /tmp/corners.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/corners.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/corners.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Угловые::$msg"
+          mkdir -p diag
+          cp /tmp/corners.txt diag/corners.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/corners.txt
+          git commit -q -m "Угловые: отчёт проверки источника" || true
+          git push -q || true
+          exit $code
+  enum:
+    if: ${{ inputs.enum }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Виды ставок в скрипте сайта
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-enum.mjs > /tmp/enum.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/enum.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/enum.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Виды ставок::$msg"
+          mkdir -p diag
+          cp /tmp/enum.txt diag/enum.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/enum.txt
+          git commit -q -m "Виды ставок в скрипте сайта: отчёт" || true
+          git push -q || true
+          exit $code
+  web2:
+    if: ${{ inputs.web2 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Поиск запроса котировок на спецрынки
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-web2.mjs > /tmp/web2.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/web2.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/web2.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Поиск запроса::$msg"
+          mkdir -p diag
+          cp /tmp/web2.txt diag/web2.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/web2.txt
+          git commit -q -m "Поиск запроса котировок на спецрынки: отчёт" || true
+          git push -q || true
+          exit $code
+  web:
+    if: ${{ inputs.web }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Поиск скрытых запросов котировок
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-web.mjs > /tmp/web.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/web.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/web.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Поиск в скриптах::$msg"
+          mkdir -p diag
+          cp /tmp/web.txt diag/web.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/web.txt
+          git commit -q -m "Поиск скрытых запросов котировок: отчёт" || true
+          git push -q || true
+          exit $code
+  raw:
+    if: ${{ inputs.raw }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Сырая структура котировок
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-raw.mjs > /tmp/raw.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/raw.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/raw.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Сырая структура::$msg"
+          mkdir -p diag
+          cp /tmp/raw.txt diag/raw.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/raw.txt
+          git commit -q -m "Сырая структура котировок: отчёт" || true
+          git push -q || true
+          exit $code
+  odds:
+    if: ${{ inputs.odds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Поиск котировок на специальные рынки
+        env:
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-odds.mjs > /tmp/odds.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/odds.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/odds.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Поиск котировок::$msg"
+          mkdir -p diag
+          cp /tmp/odds.txt diag/odds.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/odds.txt
+          git commit -q -m "Поиск котировок на специальные рынки: отчёт" || true
+          git push -q || true
+          exit $code
+  markets:
+    if: ${{ inputs.markets }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Какие рынки и статистика доступны
+        env:
+          SITE_URL: https://prognoz-sport.vercel.app
+          WRITE: "1"
+        run: |
+          set +e
+          node scripts/probe-markets.mjs > /tmp/markets.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/markets.txt
+          msg=$(python3 -c 'import sys;print(open("/tmp/markets.txt").read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+          echo "::notice title=Разбор рынков::$msg"
+          mkdir -p diag
+          cp /tmp/markets.txt diag/markets.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add diag/markets.txt
+          git commit -q -m "Разбор рынков: отчёт проверки" || true
+          git push -q || true
+          exit $code
