@@ -36,6 +36,9 @@ export interface ExpressEvent {
 export interface ExpressSelectionOptions {
   includeAllMarkets?: boolean;
   minOdds?: number;
+  /** Явно разрешённые пользователем внутренние прогнозы с p ≥ 0.8.
+   * Они могут быть не value-published, но независимые проверки качества сохраняются. */
+  includeInternalHighConfidence?: boolean;
 }
 
 /** Параметры сборки, которые не влияют на eligibility отдельных ног. */
@@ -162,10 +165,21 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
  * из-за небольшого кф, а одна разница в счёте ломает весь пресс. includeAllMarkets
  * и minOdds в options нужны только явно запрошенной разовой сборке replacements.
  */
-export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1, allowMissingStat = false, options: ExpressSelectionOptions = {}): boolean {
+export function expressPickEligible(
+  pick: Pick,
+  minP = EXPRESS_MIN_P,
+  factor = 1,
+  allowMissingStat = false,
+  options: ExpressSelectionOptions = {},
+  internal = false,
+): boolean {
   const includeAllMarkets = options.includeAllMarkets ?? false;
   const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
-  if (!pick.published || pick.lowConf || pick.uncertain) return false;
+  // Пользователь явно разрешил брать дополнительные прогнозы события с p ≥ 80%.
+  // Это не снимает проверки pStat, noVigP, odds и uncertain: только флаг
+  // value-publish и обязательный edge/EV не должны скрывать такой исход.
+  const highConfidenceInternal = internal && options.includeInternalHighConfidence === true && pick.p >= 0.8;
+  if (pick.uncertain || (!highConfidenceInternal && (!pick.published || pick.lowConf))) return false;
   // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
   // рекомендации pStat не сериализовался; для неё проверяем все доступные
   // источники, а недостающий pStat не подменяем noVigP.
@@ -178,9 +192,11 @@ export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1
   if (pick.pStat != null && pick.pStat < EXPRESS_MIN_STAT_P) return false;
   if (pick.noVigP < EXPRESS_MIN_MARKET_P) return false;
   if (pick.pStat != null && Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
-  // published уже проходит через value-отбор, но проверяем поля явно: старые
+  // Обычные прогнозы проходят value-отбор, но поля проверяем явно: старые
   // записи без edge/EV не должны попадать в новый консервативный пресс.
-  if (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE) return false;
+  // Для разрешённой внутренней рекомендации с p ≥ 80% это единственное
+  // дополнительное исключение; остальные фильтры выше сохраняются.
+  if (!highConfidenceInternal && (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE)) return false;
   return true;
 }
 
@@ -201,7 +217,7 @@ function candidates(events: ExpressEvent[], now: number, horizon: number, factor
       // Разовая all-markets сборка явно отменяет только это market-ограничение.
       if (!includeAllMarkets && ev.cat === "hockey" && ev.state === "pre" && pick.market === "total" && pick.sel === "under") return false;
       const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
-      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", options);
+      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", options, source === "internal");
     })
     .map(({ ev, pick, source = "main" }) => {
       // Историческая поправка может только понизить оценку, но не завышать её:

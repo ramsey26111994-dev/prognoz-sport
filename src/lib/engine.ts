@@ -2282,6 +2282,7 @@ const DAILY_EXPRESS_TARGET = 5;
 const DAILY_EXPRESS_MIN_LEG_P = 0.8;
 const DAILY_EXPRESS_OPTIONS = {
   includeAllMarkets: true,
+  includeInternalHighConfidence: true,
   minOdds: 1.2,
   targetTotal: DAILY_EXPRESS_TARGET,
 } as const;
