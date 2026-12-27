@@ -86,6 +86,8 @@ main().catch((error) => {
   } catch {
     // Logging must never hide the original failure or expose a connection string.
   }
+  const annotation = message.replace(/%/g, "%25").replace(/[\r\n]+/g, " ");
+  console.error(`::error title=Read-only extract::${annotation}`);
   console.error(maskSecrets(`Read-only extract failed: ${message}`));
   process.exitCode = 1;
 });
