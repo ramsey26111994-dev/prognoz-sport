@@ -427,6 +427,16 @@ export function publicDiffReport(result, { mode = "diff", applied = 0, audit = n
 }
 
 export function diffSummary(report) {
+  const recIdentity = (rec) => JSON.stringify([rec.market, rec.sel, rec.line ?? null, rec.unit ?? null]);
+  const recCount = (row) => row?.pick?.recs?.length ?? 0;
+  let recsAdded = 0;
+  let recsRemoved = 0;
+  for (const change of report.changes) {
+    const before = new Set((change.before?.pick?.recs ?? []).map(recIdentity));
+    const after = new Set((change.after?.pick?.recs ?? []).map(recIdentity));
+    recsAdded += [...after].filter((key) => !before.has(key)).length;
+    recsRemoved += [...before].filter((key) => !after.has(key)).length;
+  }
   return {
     mode: report.mode,
     recsOnly: report.recsOnly,
@@ -438,7 +448,16 @@ export function diffSummary(report) {
     applied: report.applied,
     skippedByReason: report.skippedByReason,
     diffSha256: report.diffSha256,
-    sample: report.changes.slice(0, 3).map(({ key, before, after }) => ({ key, before, after })),
+    changeKeys: report.changes.map((change) => change.key),
+    recsAdded,
+    recsRemoved,
+    highConfidenceRecsAfterInChanges: report.changes.reduce((sum, change) =>
+      sum + (change.after?.pick?.recs ?? []).filter((rec) => rec.p >= 0.8 && rec.odds != null && rec.odds >= 1.2).length, 0),
+    sample: report.changes.slice(0, 3).map(({ key, before, after }) => ({
+      key,
+      recsBefore: recCount(before),
+      recsAfter: recCount(after),
+    })),
   };
 }
 
