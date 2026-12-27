@@ -70,7 +70,7 @@ import {
 } from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
-import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, LEGS, pickFactors, settleExpress } from "./express";
+import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressEvent } from "./express";
 import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -2133,7 +2133,7 @@ async function saveExpress(x: Express, create: boolean) {
 
 const canonicalExpressKey = (key: string): string => S.esportsAliases.get(key) ?? key;
 
-function expressEvents(now: number, includeInternal = false) {
+function expressEvents(now: number, includeInternal = false): ExpressEvent[] {
   reconcileEsportsEvents();
   const visibleEvents = [...S.events.values()].filter((event) => event.kind !== "esport" || !S.esportsAliases.has(event.key));
   const visible = new Set(limitUpcomingBLeague(visibleEvents, now).map((e) => e.key));
@@ -2379,6 +2379,21 @@ async function generateDailyExpresses(
   const factors = expressFactors();
   const candidateList = expressCandidateSummary(events, now, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS);
   const candidateEventKeys = [...new Set(candidateList.map((candidate) => canonicalExpressKey(candidate.key)))];
+  const candidateKeySet = new Set(candidateEventKeys);
+  const highConfidence = events.filter(({ ev, pick, status }) =>
+    status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < dayEnd &&
+    pick.p >= 0.8 && pick.odds != null && pick.odds >= DAILY_EXPRESS_OPTIONS.minOdds,
+  );
+  const highConfidenceEventKeys = [...new Set(highConfidence.map(({ ev }) => canonicalExpressKey(ev.key)))];
+  const highConfidenceExcluded = highConfidence
+    .filter(({ ev }) => !candidateKeySet.has(canonicalExpressKey(ev.key)))
+    .slice(0, 40)
+    .map(({ ev, pick, source }) => ({
+      key: canonicalExpressKey(ev.key), source: source ?? "main", p: pick.p, odds: pick.odds,
+      market: pick.market, sel: pick.sel, line: pick.line, uncertain: Boolean(pick.uncertain),
+      pStat: pick.pStat ?? null, noVigP: pick.noVigP, edge: pick.edge ?? null, ev: pick.ev ?? null,
+      published: pick.published, lowConf: Boolean(pick.lowConf),
+    }));
   const build = (have: Express[]) => {
     const existing = have.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
     const used = new Set(
@@ -2429,6 +2444,9 @@ async function generateDailyExpresses(
       candidateCount: candidateEventKeys.length,
       candidatePickCount: candidateList.length,
       candidateEventKeys,
+      highConfidenceEventCount: highConfidenceEventKeys.length,
+      highConfidencePickCount: highConfidence.length,
+      highConfidenceExcluded,
       availableCandidateCount: batch.availableCandidateEventKeys.length,
       availableCandidateEventKeys: batch.availableCandidateEventKeys,
       existingTarget: batch.existing.map((x) => ({ id: x.id, status: x.status })),
