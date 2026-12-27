@@ -1,0 +1,4452 @@
+{
+  "now": "2026-12-27T00:17:54.430Z",
+  "scope": {
+    "status": "pending",
+    "eventState": "pre",
+    "retro": false,
+    "day": "current MSK day",
+    "expressLegs": "current MSK day only; unknown days fail closed",
+    "bank": "untouched"
+  },
+  "candidates": [
+    {
+      "eventKey": "fs-E3VvSUfC",
+      "commence": "2026-12-27T01:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8245887160301208,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lhxm6j5F",
+      "commence": "2026-12-27T01:05:00.000Z",
+      "market": "dc",
+      "probability": 0.6938630938529968,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-U1WuZDal",
+      "commence": "2026-12-27T01:05:00.000Z",
+      "market": "ml",
+      "probability": 0.7344745993614197,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jJPEHAk5",
+      "commence": "2026-12-27T01:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7637336850166321,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235040",
+      "commence": "2026-12-27T01:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235047",
+      "commence": "2026-12-27T01:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dIue4UZR",
+      "commence": "2026-12-27T02:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7472628355026245,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EyZTw3Na",
+      "commence": "2026-12-27T02:00:00.000Z",
+      "market": "ml",
+      "probability": 0.693943977355957,
+      "odds": 1.3899999856948853,
+      "published": false
+    },
+    {
+      "eventKey": "fs-IJd7o9xe",
+      "commence": "2026-12-27T02:00:00.000Z",
+      "market": "total",
+      "probability": 0.8216370344161987,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SrXR6pTs",
+      "commence": "2026-12-27T02:00:00.000Z",
+      "market": "dc",
+      "probability": 0.6862064599990845,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-S0WQb8ck",
+      "commence": "2026-12-27T02:05:00.000Z",
+      "market": "dc",
+      "probability": 0.7329434156417847,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-xCwqNecK",
+      "commence": "2026-12-27T02:11:00.000Z",
+      "market": "ml",
+      "probability": 0.7893432974815369,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-bLpfuftQ",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6967014074325562,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-bqBdSLHb",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7790026068687439,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CEiB2bWF",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7908368110656738,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-IBfJ0x1S",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8091537952423096,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235041",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235044",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235048",
+      "commence": "2026-12-27T03:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-K2cC9Mvo",
+      "commence": "2026-12-27T03:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8560279607772827,
+      "odds": 1.2100000381469727,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235052",
+      "commence": "2026-12-27T03:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-27lqMQcl",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8546645641326904,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-b90VMKlK",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "total",
+      "probability": 0.7743590474128723,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-M1xxxshC",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7377108931541443,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972400-yangongalactic-ryvexesports",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7966781854629517,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235059",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235063",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235067",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235071",
+      "commence": "2026-12-27T04:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6HMKsG23",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "ml",
+      "probability": 0.8152029514312744,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8CJUK067",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "ml",
+      "probability": 0.8234477043151855,
+      "odds": 1.2799999713897705,
+      "published": true
+    },
+    {
+      "eventKey": "fs-C8CqU4qL",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.652664065361023,
+      "odds": 1.649999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CWEtD6N8",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.8303109407424927,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dIZiOEe2",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "total",
+      "probability": 0.7308216691017151,
+      "odds": 1.340000033378601,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Ea3K5OFr",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "ml",
+      "probability": 0.8118533492088318,
+      "odds": 1.3200000524520874,
+      "published": true
+    },
+    {
+      "eventKey": "fs-hYKSufXF",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.7420969009399414,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ITHlBphL",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "total",
+      "probability": 0.7315953969955444,
+      "odds": 1.340000033378601,
+      "published": false
+    },
+    {
+      "eventKey": "fs-MP6S32pe",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.8224653601646423,
+      "odds": 1.2799999713897705,
+      "published": true
+    },
+    {
+      "eventKey": "fs-pQMfk3V1",
+      "commence": "2026-12-27T04:05:00.000Z",
+      "market": "ml",
+      "probability": 0.7949821949005127,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-nTm9aJkC",
+      "commence": "2026-12-27T04:10:00.000Z",
+      "market": "total",
+      "probability": 0.7752342820167542,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-l4hF43Ti",
+      "commence": "2026-12-27T04:15:00.000Z",
+      "market": "total",
+      "probability": 0.8181203603744507,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-KAa0JCJ6",
+      "commence": "2026-12-27T04:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7474198937416077,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235042",
+      "commence": "2026-12-27T04:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235045",
+      "commence": "2026-12-27T04:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235049",
+      "commence": "2026-12-27T04:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-G41NMMye",
+      "commence": "2026-12-27T04:35:00.000Z",
+      "market": "ml",
+      "probability": 0.8526725769042969,
+      "odds": 1.25,
+      "published": true
+    },
+    {
+      "eventKey": "fs-bumGOfL0",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "total",
+      "probability": 0.7705228328704834,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CMBuKFs4",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7900814414024353,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Kt2xc8a6",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7020142078399658,
+      "odds": 1.409999966621399,
+      "published": false
+    },
+    {
+      "eventKey": "fs-QRl8QGjl",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.731120765209198,
+      "odds": 1.3899999856948853,
+      "published": false
+    },
+    {
+      "eventKey": "fs-WWoNKQKM",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8370961546897888,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235053",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235060",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235064",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235068",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235072",
+      "commence": "2026-12-27T05:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4r9yWQE8",
+      "commence": "2026-12-27T05:05:00.000Z",
+      "market": "total",
+      "probability": 0.8187492489814758,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-8vbFOr7r",
+      "commence": "2026-12-27T05:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.8115972280502319,
+      "odds": 1.3300000429153442,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SKGWb2fJ",
+      "commence": "2026-12-27T05:30:00.000Z",
+      "market": "dc",
+      "probability": 0.8037421703338623,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dUeN2sb4",
+      "commence": "2026-12-27T05:50:00.000Z",
+      "market": "total",
+      "probability": 0.7580873966217041,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8nhTTJrL",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7966280579566956,
+      "odds": 1.309999942779541,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EXYviCOa",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8002068400382996,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-tKzXhYgm",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7493990659713745,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235043",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235046",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235050",
+      "commence": "2026-12-27T06:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SKCTBmet",
+      "commence": "2026-12-27T06:05:00.000Z",
+      "market": "total",
+      "probability": 0.8197713494300842,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Yc5V59Zq",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7198858261108398,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235054",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235061",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235065",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235069",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235073",
+      "commence": "2026-12-27T06:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2cLEv6rn",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7151675224304199,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-h0Bgi9pQ",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "ml",
+      "probability": 0.800463855266571,
+      "odds": 1.2999999523162842,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jPnbXXlD",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "total",
+      "probability": 0.6799533367156982,
+      "odds": 1.3899999856948853,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KQcBcG0m",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7675453424453735,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SjR5K2cU",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8059227466583252,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235058",
+      "commence": "2026-12-27T07:00:00.000Z",
+      "market": "ml",
+      "probability": 0.6562302112579346,
+      "odds": 1.4444444179534912,
+      "published": false
+    },
+    {
+      "eventKey": "fs-65jOMYkD",
+      "commence": "2026-12-27T07:30:00.000Z",
+      "market": "total",
+      "probability": 0.7792637348175049,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-buRETYG7",
+      "commence": "2026-12-27T07:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7922131419181824,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235051",
+      "commence": "2026-12-27T07:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2uh5au8r",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7592585682868958,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4OfP2OsH",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8153716921806335,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-dv1Nr3jo",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7371389269828796,
+      "odds": 1.3300000429153442,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fRIupSWi",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7138090133666992,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972640-legendsgaming-yellowsubmarin",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8308714628219604,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972640-monaspa-4pirates",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7629574537277222,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-lol-29972640-zenesport-nevergiveup",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7169225215911865,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235055",
+      "commence": "2026-12-27T08:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-bNkcqFso",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8004030585289001,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235062",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235066",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235070",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235074",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235087",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235095",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235099",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235102",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235105",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235108",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235111",
+      "commence": "2026-12-27T08:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hl5fdV9l",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7227439880371094,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hvdJefVa",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7203346490859985,
+      "odds": 1.5499999523162842,
+      "published": true
+    },
+    {
+      "eventKey": "fs-j1QxZ1CN",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6655423045158386,
+      "odds": 1.409999966621399,
+      "published": false
+    },
+    {
+      "eventKey": "fs-tO8w4m4d",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.740854799747467,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972700-xtremegaming-teamtidebound",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "total",
+      "probability": 0.7191045880317688,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235076",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7223981618881226,
+      "odds": 1.3333333730697632,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235114",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235119",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235125",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235131",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235136",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235141",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235144",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235145",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235146",
+      "commence": "2026-12-27T09:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7223981618881226,
+      "odds": 1.3333333730697632,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235088",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235096",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235100",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235103",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235106",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235109",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235112",
+      "commence": "2026-12-27T09:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-29BYh7dE",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6533151268959045,
+      "odds": 1.3799999952316284,
+      "published": false
+    },
+    {
+      "eventKey": "fs-AkFUzrfC",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8021031022071838,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-E5ffmUNO",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7898734211921692,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fmACcJxe",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7102408409118652,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-hWkc1RlQ",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.72308748960495,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-McxmkjgC",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8039648532867432,
+      "odds": 1.2799999713897705,
+      "published": true
+    },
+    {
+      "eventKey": "fs-n5FilPSN",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "total",
+      "probability": 0.810139000415802,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972760-daxakclub-nsclub",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "ml",
+      "probability": 0.72584068775177,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-lol-29972760-teamphantasma-teamaquaasd",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7878038287162781,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235090",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235092",
+      "commence": "2026-12-27T10:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235089",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235097",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235101",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235104",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235107",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "publish": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235110",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235113",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235115",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235120",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235126",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235132",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235137",
+      "commence": "2026-12-27T10:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0AUv2rlC",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "total",
+      "probability": 0.7255842089653015,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2wV9XGAc",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8181480765342712,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-4tEqKAcR",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8359867334365845,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6LKsVCNj",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7735003232955933,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-84iuOrRo",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8326814770698547,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CxdzJzCi",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7289864420890808,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EFaFElLl",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8360174894332886,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fXJX1MdD",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6645417213439941,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "fs-GdBMhT6m",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7032011151313782,
+      "odds": 1.4500000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-GUfmMMeb",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8080306053161621,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jZg9YeqL",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "total",
+      "probability": 0.8336999416351318,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Mu3NCSk1",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "total",
+      "probability": 0.8344190716743469,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-MuT9G0it",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8065202236175537,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-nJfvTZ6r",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.782446563243866,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OMEUj7y0",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8649094700813293,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Q7tAC9U1",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.739009439945221,
+      "odds": 1.3600000143051147,
+      "published": false
+    },
+    {
+      "eventKey": "fs-S8f2ks95",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7572188973426819,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Sj1Wvjge",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7859448790550232,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-U5WHEvMh",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7828214764595032,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-UHU37X8t",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "total",
+      "probability": 0.8226128220558167,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-vu81GFDl",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7351316809654236,
+      "odds": 1.4500000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-vyGj27SQ",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8131626844406128,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-xvEplfW8",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8017104864120483,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YNSn0MIO",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7583003044128418,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-z1IZSUEr",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "total",
+      "probability": 0.7346513867378235,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "lp-dota2-29972820-daxakclub-nsclub",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "ml",
+      "probability": 0.72584068775177,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972820-zerotenacity-modus",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7818108797073364,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235091",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235093",
+      "commence": "2026-12-27T11:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CE91xMSk",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6726871132850647,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dE7rKAgn",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7896022200584412,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fqbnRDye",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "total",
+      "probability": 0.8261696100234985,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-hEYezDM8",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "ml",
+      "probability": 0.8301752209663391,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Isw2EVak",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7741163372993469,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lrgeK0QA",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.796859085559845,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-QmvCNuY1",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "ml",
+      "probability": 0.808146595954895,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-roCymj6E",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "total",
+      "probability": 0.7418813705444336,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-U7y2iQBr",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "total",
+      "probability": 0.7365870475769043,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YRh8Usjm",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "total",
+      "probability": 0.7394985556602478,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235077",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235081",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235083",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235084",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235085",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235086",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235098",
+      "commence": "2026-12-27T11:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4xAfCex8",
+      "commence": "2026-12-27T11:35:00.000Z",
+      "market": "hcp",
+      "probability": 0.6690990328788757,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-baqvK7eE",
+      "commence": "2026-12-27T11:35:00.000Z",
+      "market": "total",
+      "probability": 0.7584104537963867,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dC6nEH7e",
+      "commence": "2026-12-27T11:35:00.000Z",
+      "market": "hcp",
+      "probability": 0.7312367558479309,
+      "odds": 1.3600000143051147,
+      "published": false
+    },
+    {
+      "eventKey": "fs-pGsnIoQQ",
+      "commence": "2026-12-27T11:35:00.000Z",
+      "market": "total",
+      "probability": 0.718559980392456,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4nsrstPH",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8364365696907043,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4xdrvrLM",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.8220097422599792,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-b7JCPnvP",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.7543893456459045,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-dbiH4pD4",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8118975758552551,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dp6H64CE",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.8206871747970581,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dzDxko6C",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "ml",
+      "probability": 0.6829063296318054,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EV3Kq3J0",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7322643399238586,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fsLS1hAq",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.7458263039588928,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jkf6FsUI",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.7243213057518005,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jmL51rGr",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "ml",
+      "probability": 0.847580075263977,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Opg966rh",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.7696599364280701,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SddfPi67",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "total",
+      "probability": 0.7801888585090637,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SzTP1NcC",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8174248933792114,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-cs2-29972880-luntiki-teamnemesis",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7200000286102295,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235079",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235094",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235116",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235121",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235127",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235133",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235138",
+      "commence": "2026-12-27T12:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-GxZxK5Mb",
+      "commence": "2026-12-27T12:15:00.000Z",
+      "market": "total",
+      "probability": 0.7677949070930481,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-65pMWaDd",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "total",
+      "probability": 0.8182440996170044,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-UsGT3JIE",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7338699102401733,
+      "odds": 1.4299999475479126,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zJNuNjNa",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8111202716827393,
+      "odds": 1.2699999809265137,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235078",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235080",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235082",
+      "commence": "2026-12-27T12:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0vQX6W6K",
+      "commence": "2026-12-27T12:50:00.000Z",
+      "market": "total",
+      "probability": 0.8299286365509033,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-WMG31AUs",
+      "commence": "2026-12-27T12:50:00.000Z",
+      "market": "dc",
+      "probability": 0.8225554823875427,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-00L2wSEb",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7987848520278931,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2gPxl8Ic",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8224276900291443,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2P1X0dWG",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8343573212623596,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8IpeCr1B",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.8246780037879944,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-8SNz7tHt",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.6872901320457458,
+      "odds": 1.3600000143051147,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dbe7lMct",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.7682620882987976,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-dOjJpIhD",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6890357732772827,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ENRGGSmJ",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6732208132743835,
+      "odds": 1.4299999475479126,
+      "published": false
+    },
+    {
+      "eventKey": "fs-GhRr5Kog",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.8231993317604065,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-I3t3DKsn",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7311734557151794,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jua71Rng",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.8078218698501587,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KAaBLIc3",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8369455337524414,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-l6Pj3bG5",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.8158223628997803,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-r7DCQ7MM",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.818023681640625,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SvquGQ1n",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.7869396805763245,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-WE4ITzBO",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7854210138320923,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-xG3VeNGU",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8013362884521484,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-xUOnF4a3",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8311930298805237,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YRhngP9t",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7930614948272705,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-zgYGTZv1",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "total",
+      "probability": 0.7562891840934753,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ziFvaz1T",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8214818239212036,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972940-daxakclub-nsclub",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "ml",
+      "probability": 0.72584068775177,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29972940-yellowsubmarin-rise",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8320960998535156,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-lol-29972940-onionteam-valerionesport",
+      "commence": "2026-12-27T13:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8208787441253662,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-S4vbGxQq",
+      "commence": "2026-12-27T13:30:00.000Z",
+      "market": "total",
+      "probability": 0.7447037100791931,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2erMzpa3",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.8305335640907288,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6BJkED7b",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6824949383735657,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8I4W8IVI",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7549952268600464,
+      "odds": 1.3899999856948853,
+      "published": true
+    },
+    {
+      "eventKey": "fs-8jMWne8s",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7823912501335144,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8lNUAUy9",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8431733846664429,
+      "odds": 1.2200000286102295,
+      "published": true
+    },
+    {
+      "eventKey": "fs-A3ElVjAm",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.7642405033111572,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-A3YHVfuA",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.8092612028121948,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-ALcX02CT",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "dc",
+      "probability": 0.75762540102005,
+      "odds": 1.399999976158142,
+      "published": true
+    },
+    {
+      "eventKey": "fs-AowImrB7",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.7346932291984558,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-boMoAJzQ",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7736173868179321,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-dOCuagSO",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7638017535209656,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EyNcCixB",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6941857933998108,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-fibx9poo",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8158619999885559,
+      "odds": 1.3300000429153442,
+      "published": true
+    },
+    {
+      "eventKey": "fs-G4By59Up",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6618364453315735,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-je9bGShB",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8177481293678284,
+      "odds": 1.2999999523162842,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jk8sJiVA",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6850816607475281,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KUkOWmwh",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8262625932693481,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KYP5AV6N",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "ml",
+      "probability": 0.6931161880493164,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KYuA4IRH",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.7890527844429016,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-lA1Mdojl",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7647385597229004,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lhGPZ1L7",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8032371401786804,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-lOzvUYS9",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8279247879981995,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-MeZ32joo",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7706597447395325,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-O876E6NN",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.825370192527771,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OCJvyJZp",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.724713921546936,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-pKJJNb9m",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7504160404205322,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-QTqBBbCb",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.7057515382766724,
+      "odds": 1.3300000429153442,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rP4ZKD0b",
+      "commencee": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6905385255813599,
+      "odds": 1.4700000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rV5jIlOb",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.8197745084762573,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-t2XYa78U",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "total",
+      "probability": 0.8125017881393433,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-UZNf7wP6",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7973206639289856,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-WvUanGrJ",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7531986832618713,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "fs-xhkehzp2",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6766420602798462,
+      "odds": 1.4500000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YcLsGZxn",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "ml",
+      "probability": 0.729606032371521,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YkmKwgHO",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7769070267677307,
+      "odds": 1.3300000429153442,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29973000-legendsgaming-yellowsubmarin",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8308714628219604,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29973000-monaspa-4pirates",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7629574537277222,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235117",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235122",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235128",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235134",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235139",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235142",
+      "commence": "2026-12-27T14:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ryNUzOsB",
+      "commence": "2026-12-27T14:10:00.000Z",
+      "market": "hcp",
+      "probability": 0.8253185749053955,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2Lw58LpK",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6791921257972717,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-A5LeR3uP",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8215146064758301,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CEoWjYkB",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "total",
+      "probability": 0.8141753673553467,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-GAzAqjro",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "total",
+      "probability": 0.812027096748352,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-KvkvkCKN",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8134559988975525,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-lEoBTgMh",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "total",
+      "probability": 0.78914475440979,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lSCOQ7Ik",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "ml",
+      "probability": 0.9354116320610046,
+      "odds": 1.2000000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-O26kHVaN",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "ml",
+      "probability": 0.760862410068512,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-QH1pV6cc",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7778849601745605,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rBJRMasn",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "total",
+      "probability": 0.7583259344100952,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vmYOhfLb",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "total",
+      "probability": 0.8058440089225769,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-xntgUcG6",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8576000332832336,
+      "odds": 1.2400000095367432,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Ykg5nGID",
+      "commence": "2026-12-27T14:30:00.000Z",
+      "market": "dc",
+      "probability": 0.7095552086830139,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ljuJakZA",
+      "commence": "2026-12-27T14:50:00.000Z",
+      "market": "ml",
+      "probability": 0.7358739376068115,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0hB2lS6m",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7636131048202515,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-0lmjOq46",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8350183367729187,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0MhAmLwI",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8048626184463501,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-0tFiSfwr",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7791146636009216,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0YUXG1xq",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7986152768135071,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2c9CGs35",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7994709014892578,
+      "odds": 1.2899999618530273,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2LNPl1Xj",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8342007994651794,
+      "odds": 1.350000023841858,
+      "published": true
+    },
+    {
+      "eventKey": "fs-46LnoKxR",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7910618185997009,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4fgZuVWo",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6542538404464722,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4QDL55XF",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8127787709236145,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-4x04hGfe",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7634449601173401,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6kxffN9T",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7644054889678955,
+      "odds": 1.350000023841858,
+      "published": true
+    },
+    {
+      "eventKey": "fs-86IaQY7f",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7902852892875671,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-8Q8gnGUD",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.788929283618927,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-bTEGk2Wa",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7520771622657776,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-bu3Krxlg",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7304297089576721,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CjHT3q2S",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8355618715286255,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-E1AHMbyn",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7280901074409485,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Ek4rLopp",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7063252925872803,
+      "odds": 1.3300000429153442,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EXlrQ5Zg",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8316221237182617,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EyTmTKoQ",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7980115413665771,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-f57p4TuH",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8314875960350037,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-fTPAC4Pc",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8309282660484314,
+      "odds": 1.3600000143051147,
+      "published": true
+    },
+    {
+      "eventKey": "fs-fw1JvTak",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6574609279632568,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Gn67d1f2",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7308510541915894,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-GWL7OCx7",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8233692049980164,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-IZvKDeOl",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7709649205207825,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-ldfSakTP",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8255685567855835,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-n1kyMFp2",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.703611433506012,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-ObfSsQLc",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8174651861190796,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OlkRjd1K",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.8167604207992554,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-On8dKP3t",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8127250075340271,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-OpNfDrUF",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7819889187812805,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OtwFQHX8",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8248597979545593,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-pCq1SyoJ",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8049525618553162,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-pvdWnm0n",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7871307730674744,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-QcLZJG8C",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.817499577999115,
+      "odds": 1.2899999618530273,
+      "published": true
+    },
+    {
+      "eventKey": "fs-QPuvmMYo",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7904284596443176,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-rkjKLc7U",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7586104273796082,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rmB02xbE",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7165572047233582,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rPjbH3a6",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8138117790222168,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rqRmLUiC",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.794307291507721,
+      "odds": 1.3799999952316284,
+      "published": false
+    },
+    {
+      "eventKey": "fs-tKjzSR4s",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7878373861312866,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-tlr3VFit",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7520771622657776,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-UkUxY6M6",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7733521461486816,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-UqB4I3Yh",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8051192760467529,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vuQI4X46",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7497454285621643,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Wf2uTh9D",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7969070076942444,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-WhNvmt8E",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7673091888427734,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-xhmCNJxI",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7744874358177185,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Y59An6y0",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7263220548629761,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Ykqno03b",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7884529232978821,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-YNEb735j",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.7592322826385498,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-YTsVed0J",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "total",
+      "probability": 0.797603189945221,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-z7wRcT3N",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7515387535095215,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-z9lISVfD",
+      "commence": "2026-12-27T15:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8238847255706787,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-234Rx7U1",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7148392200469971,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-40GpmPzP",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6968692541122437,
+      "odds": 1.440000057220459,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6gd4FeoA",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "dc",
+      "probability": 0.7326331734657288,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6JFrYHpg",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8309382796287537,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6Z5AgEOj",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "dc",
+      "probability": 0.7336714267730713,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8rCQAPJl",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8246842622756958,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-A1mdIKZO",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6995299458503723,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-bThdHHGc",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8098754286766052,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EqJjWeF5",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "total",
+      "probability": 0.8220558762550354,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-hdef7SLt",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7368412613868713,
+      "odds": 1.340000033378601,
+      "published": false
+    },
+    {
+      "eventKey": "fs-l2i7pWvm",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7487372159957886,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-M9MbUZqI",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "total",
+      "probability": 0.8154325485229492,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-nZQkQgwh",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7321518063545227,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-QomInc6c",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8317416310310364,
+      "odds": 1.2300000190734863,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SSSqkWqB",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "total",
+      "probability": 0.7371448874473572,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235118",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235123",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235129",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235135",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235140",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235143",
+      "commence": "2026-12-27T15:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hnvI2ddU",
+      "commence": "2026-12-27T15:45:00.000Z",
+      "market": "total",
+      "probability": 0.7290380001068115,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0AxdvQBO",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.752363383769989,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-0hRDGAfe",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.8312836289405823,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-656StGI5",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8339661955833435,
+      "odds": 1.2799999713897705,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6BHkUha5",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8415517210960388,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6kULElP7",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8286762833595276,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6RTyvuNb",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8011388778686523,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-A3l0QwZP",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6780382394790649,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-AZ4lxmWA",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.691227376461029,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-b1QTu1hn",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "dc",
+      "probability": 0.800126850605011,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-baLDd7Rh",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.7273725271224976,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CEJsIfwP",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7524080872535706,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CtMmlO1k",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7864397764205933,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-d69T01oe",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7867607474327087,
+      "odds": 1.2999999523162842,
+      "published": true
+    },
+    {
+      "eventKey": "fs-dbeZA3Lr",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8052180409431458,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EZXXqUsm",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.736491322517395,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-faYDkf4d",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7690098285675049,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-focLB9Np",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7045276165008545,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hpNRLxv0",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8308475017547607,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-IcFk8qgL",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8784016370773315,
+      "odds": 1.2000000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-ITHThPQH",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.7336556315422058,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jZH5bTdt",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.740997850894928,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-K6Pen2W1",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.732448935508728,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-KOl7ZCFi",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6983476281166077,
+      "odds": 1.4500000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KvobfTjm",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8131726384162903,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-lt6L2NGr",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7688766121864319,
+      "odds": 1.3300000429153442,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Maytr8Ca",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7311919331550598,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "fs-MuiWZGJF",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8640422821044922,
+      "odds": 1.2300000190734863,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OlLsJHtB",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.747965931892395,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ppHsA5O8",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.6638069748878479,
+      "odds": 1.5800000429153442,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SdvltnsC",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7439202666282654,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SvyNfEme",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7114675641059875,
+      "odds": 1.4500000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-tfaG6WHG",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7546570301055908,
+      "odds": 1.3300000429153442,
+      "published": false
+    },
+    {
+      "eventKey": "fs-tW0beu54",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.795576274394989,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-UJ7yauG7",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.7352209687232971,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-vezDD8EF",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8327833414077759,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vNn6OAmK",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "total",
+      "probability": 0.7405924797058105,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-x6KxzCe3",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8293144106864929,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-x8isv91b",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.696681797504425,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zNeuGJQs",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8186784982681274,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-lol-29973120-iturangers-boostgateespor",
+      "commence": "2026-12-27T16:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.790803849697113,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8YfnRq7T",
+      "commence": "2026-12-27T16:15:00.000Z",
+      "market": "total",
+      "probability": 0.7616275548934937,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-IPLbwsKi",
+      "commence": "2026-12-27T16:15:00.000Z",
+      "market": "hcp",
+      "probability": 0.8350460529327393,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jJTCFwSp",
+      "commence": "2026-12-27T16:15:00.000Z",
+      "market": "hcp",
+      "probability": 0.8252112865447998,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-423SnL4e",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "total",
+      "probability": 0.8280047178268433,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EFXl2sQ0",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "total",
+      "probability": 0.7485804557800293,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EiXqxJiB",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "total",
+      "probability": 0.7835255861282349,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hdJHLojR",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8336153030395508,
+      "odds": 1.2899999618530273,
+      "published": true
+    },
+    {
+      "eventKey": "fs-KQcOtCOr",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7718995809555054,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lx089GP6",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "total",
+      "probability": 0.8010326623916626,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Qkwm7kjA",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "total",
+      "probability": 0.8232661485671997,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-rgO3VruI",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "ml",
+      "probability": 0.8291086554527283,
+      "odds": 1.2899999618530273,
+      "published": true
+    },
+    {
+      "eventKey": "fs-rmHIFVed",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.776223361492157,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vPFcSWTH",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.817067563533783,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Wl5Klszq",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "dc",
+      "probability": 0.807318389415741,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "lta-234972",
+      "commence": "2026-12-27T16:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2FMmZQug",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "ml",
+      "probability": 0.87546306848526,
+      "odds": 1.2000000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2qnwVEY0",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8198415637016296,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2sBP2yTa",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8041011691093445,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-4OIfEiUr",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7103987336158752,
+      "odds": 1.4700000286102295,
+      "published": true
+    },
+    {
+      "eventKey": "fs-6NHr4TcE",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "total",
+      "probability": 0.7678269743919373,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8bbhDbQs",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7912504076957703,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-8dkvYflS",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "dc",
+      "probability": 0.852125346660614,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8rzLZgSb",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "dc",
+      "probability": 0.789111852645874,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-CS4To4Pb",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7049124240875244,
+      "odds": 1.4500000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CzmkJdDt",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8081524968147278,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-GvKkPnE7",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "total",
+      "probability": 0.7323223352432251,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hxmFXjp4",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.662314772605896,
+      "odds": 1.4199999570846558,
+      "published": false
+    },
+    {
+      "eventKey": "fs-IiAqEUYq",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8099452257156372,
+      "odds": 1.2999999523162842,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jJ1zoaZ7",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "total",
+      "probability": 0.726521909236908,
+      "odds": 1.309999942779541,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jyNZKwCb",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7927698493003845,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-KnPcOX74",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7819902896881104,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-lb9X0FcC",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7596356868743896,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-S21mssQb",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "total",
+      "probability": 0.7496384382247925,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-UTCH4cbm",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7804542183876038,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vHPdtQ57",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "ml",
+      "probability": 0.747530460357666,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vmMZshyG",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8195978403091431,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-vutASYBk",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7577042579650879,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zTKeX4A5",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "total",
+      "probability": 0.7368910312652588,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lp-dota2-29973180-teamspiritacad-ggsel",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7840953469276428,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-234133",
+      "commence": "2026-12-27T17:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6kUdh7Rp",
+      "commence": "2026-12-27T17:10:00.000Z",
+      "market": "total",
+      "probability": 0.7308629155158997,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-AiChnY0L",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7700973749160767,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-ANCKELXH",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "total",
+      "probability": 0.7305418848991394,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-d8IcCpdS",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "total",
+      "probability": 0.7851939797401428,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-EVgSU4Op",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7546607851982117,
+      "odds": 1.3700000047683716,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jBRhCZ8s",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8365606665611267,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-SjDNta1f",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6892421841621399,
+      "odds": 1.3899999856948853,
+      "published": false
+    },
+    {
+      "eventKey": "fs-tSCHyOje",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8294491767883301,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-zkCIub0l",
+      "commence": "2026-12-27T17:30:00.000Z",
+      "market": "ml",
+      "probability": 0.8107385039329529,
+      "odds": 1.2200000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-02ldp5Qr",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6752645373344421,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2oqj6Q6k",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.7646943926811218,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-421LmQfn",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.6697713732719421,
+      "odds": 1.5,
+      "published": false
+    },
+    {
+      "eventKey": "fs-A5JkHeBN",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7667904496192932,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CbNnepXj",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.8219121098518372,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-CjaCDZFM",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7623777389526367,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-CvFchSMi",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.8325831294059753,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-fNK6SDEU",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.7699124813079834,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Kh8yprfB",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.7145062685012817,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-MPMVgFSj",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.689545214176178,
+      "odds": 1.399999976158142,
+      "published": false
+    },
+    {
+      "eventKey": "fs-nJn4rqee",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7732530832290649,
+      "odds": 1.2799999713897705,
+      "published": false
+    },
+    {
+      "eventKey": "fs-nLwLBnqS",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7917277216911316,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-no1FXGO9",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6801386475563049,
+      "odds": 1.3799999952316284,
+      "published": false
+    },
+    {
+      "eventKey": "fs-pbONRQzi",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6847590804100037,
+      "odds": 1.4299999475479126,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Q7lAKlQc",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8204360604286194,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Q9g256jg",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8204426169395447,
+      "odds": 1.2699999809265137,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rRLsR8qe",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7189841270446777,
+      "odds": 1.440000057220459,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SI9nW94b",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7317410707473755,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-YZdA3pL5",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7084557414054871,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zs44wZm3",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "total",
+      "probability": 0.7603390216827393,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zT4euLfB",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7422481775283813,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zVs6EGfd",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7005647420883179,
+      "odds": 1.5700000524520874,
+      "published": true
+    },
+    {
+      "eventKey": "lta-204174",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-234998",
+      "commence": "2026-12-27T18:00:00.000Z",
+      "market": "ml",
+      "probability": 0.756004810333252,
+      "odds": 1.2857142686843872,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2eUGLZy9",
+      "commence": "2026-12-27T18:04:00.000Z",
+      "market": "total",
+      "probability": 0.7342296242713928,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-vFWG6VxJ",
+      "commence": "2026-12-27T18:15:00.000Z",
+      "market": "total",
+      "probability": 0.8309213519096375,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Aqb64dC6",
+      "commence": "2026-12-27T18:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7217038869857788,
+      "odds": 1.3799999952316284,
+      "published": false
+    },
+    {
+      "eventKey": "fs-hrlWUR74",
+      "commence": "2026-12-27T18:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.8177279233932495,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-OYtyWBRN",
+      "commence": "2026-12-27T18:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7779121398925781,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "lta-235124",
+      "commence": "2026-12-27T18:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "lta-235130",
+      "commence": "2026-12-27T18:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.6648855209350586,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-2LZ9k4te",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "total",
+      "probability": 0.7429233193397522,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8KoAl6K0",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7634947299957275,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-ERio8Hno",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7411850094795227,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-fqjCtNP7",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7221322059631348,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-GEQx986L",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8058264851570129,
+      "odds": 1.440000057220459,
+      "published": true
+    },
+    {
+      "eventKey": "fs-Gx1eb99D",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7980344295501709,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-j9QPRdAT",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "total",
+      "probability": 0.8305243253707886,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-SzN2waPN",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "total",
+      "probability": 0.7585291266441345,
+      "odds": 1.2599999904632568,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zH6o0iFq",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "ml",
+      "probability": 0.726250946521759,
+      "odds": 1.4299999475479126,
+      "published": false
+    },
+    {
+      "eventKey": "lp-lol-29973300-citakaizen-bubliki",
+      "commence": "2026-12-27T19:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7200000286102295,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8hXOJD6L",
+      "commence": "2026-12-27T19:04:00.000Z",
+      "market": "total",
+      "probability": 0.7270479798316956,
+      "odds": 1.2899999618530273,
+      "published": false
+    },
+    {
+      "eventKey": "fs-G8wTXXdB",
+      "commence": "2026-12-27T19:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.7595086693763733,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-zVyDyGcn",
+      "commence": "2026-12-27T19:45:00.000Z",
+      "market": "total",
+      "probability": 0.7998124361038208,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-0f22kNd4",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8607892990112305,
+      "odds": 1.2200000286102295,
+      "published": true
+    },
+    {
+      "eventKey": "fs-2kZUGGxH",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "total",
+      "probability": 0.7175848484039307,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-8WmsMC1K",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7699853181838989,
+      "odds": 1.3200000524520874,
+      "published": false
+    },
+    {
+      "eventKey": "fs-bJuAvzxR",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "total",
+      "probability": 0.6931589245796204,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-d4li8eEt",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7902688384056091,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-EstkeGOk",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7999053597450256,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-f3t624nR",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.8071770071983337,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-jJuItAmJ",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8030976057052612,
+      "odds": 1.2300000190734863,
+      "published": false
+    },
+    {
+      "eventKey": "fs-jy7VQji4",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.6807156205177307,
+      "odds": 1.4700000286102295,
+      "published": false
+    },
+    {
+      "eventKey": "fs-nwwb4QHE",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.690162718296051,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-p4VkTWu2",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "total",
+      "probability": 0.771026611328125,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Qq2MQLJG",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8147169351577759,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-rB3NSCMi",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "ml",
+      "probability": 0.7472900748252869,
+      "odds": 1.2999999523162842,
+      "published": false
+    },
+    {
+      "eventKey": "fs-rFTTc7x1",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "dc",
+      "probability": 0.8224676847457886,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-tEq8YZqd",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "total",
+      "probability": 0.7985714673995972,
+      "odds": 1.2000000476837158,
+      "published": false
+    },
+    {
+      "eventKey": "fs-tYqXVKvh",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "ml",
+      "probability": 0.6572005748748779,
+      "odds": null,
+      "published": false
+    },
+    {
+      "eventKey": "fs-v7SsVhBk",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "ml",
+      "probability": 0.8637169003486633,
+      "odds": 1.2400000095367432,
+      "published": false
+    },
+    {
+      "eventKey": "fs-Y70Am1RG",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "total",
+      "probability": 0.7194445729255676,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-z5vVhhI7",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "hcp",
+      "probability": 0.7318878173828125,
+      "odds": 1.350000023841858,
+      "published": false
+    },
+    {
+      "eventKey": "fs-zasb44y2",
+      "commence": "2026-12-27T20:00:00.000Z",
+      "market": "dc",
+      "probability": 0.7943903207778931,
+      "odds": 1.25,
+      "published": false
+    },
+    {
+      "eventKey": "fs-61lO6W2n",
+      "commence": "2026-12-27T20:05:00.000Z",
+      "market": "total",
+      "probability": 0.8016281127929688,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-b96V4AXb",
+      "commence": "2026-12-27T20:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.8123492002487183,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-IX96Bose",
+      "commence": "2026-12-27T20:05:00.000Z",
+      "market": "dc",
+      "probability": 0.7769124507904053,
+      "odds": 1.3300000429153442,
+      "published": true
+    },
+    {
+      "eventKey": "fs-WM4w3l2B",
+      "commence": "2026-12-27T20:05:00.000Z",
+      "market": "hcp",
+      "probability": 0.8092064261436462,
+      "odds": 1.2100000381469727,
+      "published": false
+    },
+    {
+      "eventKey": "fs-6BsUMpAm",
+      "commence": "2026-12-27T20:30:00.000Z",
+      "market": "dc",
+      "probability": 0.7777292728424072,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-CdpbXPWi",
+      "commence": "2026-12-27T20:30:00.000Z",
+      "market": "hcp",
+      "probability": 0.904269814491272,
+      "odds": 1.2000000476837158,
+      "published": true
+    },
+    {
+      "eventKey": "fs-GpkInpkD",
+      "commence": "2026-12-27T20:30:00.000Z",
+      "market": "ml",
+      "probability": 0.7627428770065308,
+      "odds": null,
+      "published": true
+    },
+    {
+      "eventKey": "fs-n5B9Egr1",
+      "commence": "2026-12-27T20:30:00.000Z",
+      "market": "total",
+      "probability": 0.8120289444923401,
+      "odds": 1.25,
+      "published": false
+    }
+  ],
+  "exclusions": {
+    "notPending": 0,
+    "retro": 0,
+    "notUpcoming": 40,
+    "notToday": 456,
+    "expressLeg": 11,
+    "missingEvent": 0,
+    "notPre": 4
+  },
+  "protectedExpressKeys": [
+    "fs-4KIIAUMP",
+    "fs-4Uc9rwup",
+    "fs-Ayp1bfWP",
+    "fs-CCOniP0k",
+    "fs-IgVDZxo8",
+    "fs-IqCgHrPM",
+    "fs-OjrgyZXP",
+    "fs-SnXWTjQa",
+    "fs-UkAz2tF7",
+    "fs-WOcDRnzR",
+    "fs-fZYOVCem",
+    "fs-nP13zy5K",
+    "fs-tdxvNQuJ",
+    "fs-v1ZL4Ten",
+    "fs-xMWAptnp"
+  ],
+  "todayExpressKeys": [
+    "fs-4KIIAUMP",
+    "fs-4Uc9rwup",
+    "fs-Ayp1bfWP",
+    "fs-CCOniP0k",
+    "fs-IgVDZxo8",
+    "fs-IqCgHrPM",
+    "fs-OjrgyZXP",
+    "fs-SnXWTjQa",
+    "fs-UkAz2tF7",
+    "fs-WOcDRnzR",
+    "fs-fZYOVCem",
+    "fs-nP13zy5K",
+    "fs-tdxvNQuJ",
+    "fs-v1ZL4Ten",
+    "fs-xMWAptnp"
+  ],
+  "unscopedExpressKeys": [],
+  "generatedAt": "2026-12-27T00:19:37.376Z",
+  "dryRun": true
+}

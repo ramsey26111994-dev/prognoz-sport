@@ -12,6 +12,7 @@ import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
 import { AWAY, Compare, FormBars, HOME, Outcome, ScoreMap, type Side } from "./charts";
 import { IconBookmark, IconChevron } from "./icons";
+import { SportScoreAttribution } from "./SportScoreAttribution";
 import { Block, Card, CatIcon, Checks, Flag, FormPill, JerseyBadge, LiveDot, Logo, NoDataBox, Photo, Status } from "./ui";
 
 const avg = (g: Game[], f: (x: Game) => number) => (g.length ? g.reduce((s, x) => s + f(x), 0) / g.length : 0);
@@ -43,7 +44,7 @@ const Dots = ({ g }: { g: Game[] }) => {
             key={x.id}
             title={`${x.opp} ${x.gf}:${x.ga} · ${label}`}
             aria-label={label}
-            className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-mut2"}`}
+            className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-gold"}`}
           />
         );
       })}
@@ -478,10 +479,19 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
   const losses = d?.losses;
   const impact = en?.impact;
-  const h2hStatus: SourceCheck["status"] = en ? (en.h2h.length ? "ok" : "empty") : "error";
+  const sportScoreH2hUsed = ev.cat === "tennis" && Boolean(en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok"));
+  const h2hSource =
+    ev.source === "SportScore" || (sportScoreH2hUsed && ev.source === "LiveTennisAPI")
+      ? "SportScore · архив матчей"
+      : sportScoreH2hUsed
+        ? "Flashscore + SportScore · архив матчей"
+        : ev.kind === "esport"
+          ? ev.source
+          : "Flashscore · архив матчей";
+  const h2hStatus: SourceCheck["status"] = en ? (en.h2h.length ? "ok" : "empty") : ev.source === "SportScore" ? "empty" : "error";
   const h2hChecks: SourceCheck[] = [
-    { name: ev.kind === "esport" ? ev.source : "Flashscore · архив матчей", status: h2hStatus },
-    ...(ev.cat === "football" ? (en?.formChecks ?? []) : []),
+    { name: h2hSource, status: h2hStatus },
+    ...(ev.cat === "football" || ev.cat === "tennis" ? (en?.formChecks ?? []) : []),
   ];
   const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
   // Старый localStorage может содержать лидеров без foto, хотя текущий состав
@@ -495,6 +505,15 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
     : null;
   const lmax = leaders ? Math.max(1, ...(leaders.home ?? []).map((x) => x.value), ...(leaders.away ?? []).map((x) => x.value)) : 1;
   const played = ev.state === "in" || ev.state === "post";
+  const sportScoreUsed = Boolean(
+    ev.source === "SportScore" ||
+      ev.fallbackNote?.includes("SportScore") ||
+      en?.odds?.source?.name?.includes("SportScore") ||
+      en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
+      en?.oddsChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
+      d?.statsSource?.name === "SportScore" ||
+      d?.tennis?.source?.name?.includes("SportScore"),
+  );
   const on = isSaved(ev.key);
   const odds = en?.odds;
   const books = odds?.books ?? [];
@@ -1232,7 +1251,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         )}
 
         {(d?.stats?.length ?? 0) > 0 && (
-          <Block sub="Протокол игры" title="Статистика матча" source={{ name: "Flashscore", status: "ok" }}>
+          <Block
+            sub="Протокол игры"
+            title="Статистика матча"
+            source={d.statsSource ?? { name: ev.source === "SportScore" ? "SportScore" : "Flashscore", status: ev.source === "SportScore" ? "fallback" : "ok" }}
+          >
             <Compare rows={d.stats} />
           </Block>
         )}
@@ -1363,6 +1386,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           </Block>
         )}
       </div>
+
+      {sportScoreUsed && (
+        <div className="mt-3 flex justify-end">
+          <SportScoreAttribution />
+        </div>
+      )}
 
       <p className="mt-1 text-[11.5px] text-mut2">
         Расчёт модели · {ev.source} · {p?.modelVer ?? snap.stats.config.modelVersion} · обновлено в {fmtTime(d?.at || snap.now)} МСК.

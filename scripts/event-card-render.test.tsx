@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DataProvider } from "../src/components/data";
 import { EventAnalytics } from "../src/components/EventAnalytics";
 import { Logo, Photo } from "../src/components/ui";
+import { FormBars } from "../src/components/charts";
 import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
 
 const DAY = 86_400_000;
@@ -118,6 +119,12 @@ const html = renderToStaticMarkup(
 const formCounts = [...html.matchAll(/aria-label="Форма: последние пять матчей, доступно (\d+)"/g)].map((match) => Number(match[1])).sort();
 assert.deepEqual(formCounts, [2, 5], "SSR должен показать пять уникальных матчей и три явных пустых слота");
 assert.equal((html.match(/aria-label="Нет данных"/g) ?? []).length, 3);
+const drawDotTags = [...html.matchAll(/<span[^>]*aria-label="ничья"[^>]*>/g)].map((match) => match[0]);
+assert.ok(drawDotTags.length > 0, "SSR должен содержать кружок ничьей");
+assert.ok(drawDotTags.every((tag) => tag.includes("bg-gold")), "ничья в кружках формы должна быть жёлтой");
+assert.ok(drawDotTags.every((tag) => !tag.includes("bg-mut2")), "ничья не должна быть серой");
+const emptyDotTags = [...html.matchAll(/<span[^>]*aria-label="Нет данных"[^>]*>/g)].map((match) => match[0]);
+assert.ok(emptyDotTags.every((tag) => tag.includes("bg-mut2/10") && tag.includes("border-dashed")), "отсутствие данных должно остаться серым пунктиром");
 assert.ok(html.includes('aria-label="Home — Away"'), "ничья с home=true должна показывать обе стороны");
 assert.ok(html.includes('aria-label="Away — Home"'), "ничья с home=false должна разворачивать стороны");
 const h2hRow = (label: string) => {
@@ -147,5 +154,15 @@ const malformedCache = renderToStaticMarkup(
 );
 assert.ok(malformedCache.includes("№11"), "legacy malformed photo должен показать номер");
 assert.ok(!malformedCache.includes('src="42"'), "legacy malformed src не должен попадать в DOM");
+
+const formBarsHtml = renderToStaticMarkup(
+  <FormBars
+    games={[game("form-draw", base - DAY, "Opponent", 1, 1)]}
+    side={{ name: "Home", logo: null, abbr: "HOM" }}
+    color="blue"
+  />,
+);
+assert.ok(formBarsHtml.includes("bg-gold/20 text-gold"), "ничья в FormBars должна быть жёлтой");
+assert.ok(!formBarsHtml.includes("bg-raise text-mut"), "ничья в FormBars не должна быть серой");
 
 console.log("event-card SSR regressions: ok");

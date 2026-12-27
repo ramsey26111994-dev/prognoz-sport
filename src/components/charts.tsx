@@ -13,7 +13,7 @@ export interface Side {
 }
 export const HOME = "var(--color-home)";
 export const AWAY = "var(--color-away)";
-const R = { W: ["В", "bg-ok/20 text-ok"], D: ["Н", "bg-raise text-mut"], L: ["П", "bg-bad/20 text-bad"] } as const;
+const R = { W: ["В", "bg-ok/20 text-ok"], D: ["Н", "bg-gold/20 text-gold"], L: ["П", "bg-bad/20 text-bad"] } as const;
 
 /** Вероятности исходов: сегменты с логотипами команд. */
 export function Outcome({ p, home, away }: { p: { h: number; d: number | null; a: number }; home: Side; away: Side }) {

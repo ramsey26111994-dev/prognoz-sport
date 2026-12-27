@@ -189,6 +189,10 @@ export interface Ev {
 export interface EvFull extends Ev {
   /** LiveTennisAPI match id for server-side result reconciliation; stripped by view(). */
   ltaId?: number;
+  /** SportScore provider identifiers. Never put these ids in `ref`: ref is Flashscore-specific. */
+  sportScoreId?: string;
+  sportScoreSlug?: string;
+  sportScoreUrl?: string;
   ref?: {
     id: string;
     h: string;
@@ -466,6 +470,8 @@ export interface Detail {
   recommendations: RecView[];
   liveProb: { h: number; d: number | null; a: number; note: string } | null;
   stats: { label: string; h: string; a: string; hv: number; av: number }[];
+  /** Отдельный источник протокола, чтобы не подписывать SportScore как Flashscore. */
+  statsSource?: SourceTag;
   incidents: { side: 1 | 2; min: string; type: string; name: string }[];
   table: { rows: TableRow[]; homeId: string; awayId: string; source: SourceTag } | null;
   tennis: { surface: string; tour: string; home: TennisProfile; away: TennisProfile; source: SourceTag } | null;

@@ -6,6 +6,7 @@ import type { Ev } from "@/lib/types";
 import { coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { IconBookmark } from "./icons";
+import { SportScoreAttribution } from "./SportScoreAttribution";
 import { useData } from "./data";
 import { warmEventDetails } from "./useEventDetails";
 import { Card, CatIcon, Flag, LiveDot, Logo } from "./ui";
@@ -82,6 +83,7 @@ export const MatchRow = memo(function MatchRow({
   const isPost = ev.state === "post";
   const hasActualScore = (isLive || isPost) && ev.hs != null && ev.as != null;
   const tier = probTier(p?.p ?? 0.56);
+  const sportScoreUsed = ev.source === "SportScore" || Boolean(ev.fallbackNote?.includes("SportScore"));
 
   const verdict = result && isPost && p ? (p.status === "won" ? "won" : p.status === "lost" ? "lost" : null) : null;
   const refund = Boolean(result && isPost && p?.status === "void");
@@ -246,6 +248,7 @@ export const MatchRow = memo(function MatchRow({
           накладывается на счёт/цифры в лайве, как раньше при absolute-позиции */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 text-[11px] text-mut2">
         <span className="min-w-0 flex-1 truncate">{calcCaption}</span>
+        {sportScoreUsed && <SportScoreAttribution compact />}
         {ev.rest && ev.rest.h != null && ev.rest.a != null && (
           <span className="tnum shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-mut">
             отдых {ev.rest.h.toFixed(0)}д / {ev.rest.a.toFixed(0)}д

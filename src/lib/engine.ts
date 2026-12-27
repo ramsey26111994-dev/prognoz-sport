@@ -57,6 +57,8 @@ import {
   type LiveTennisMatch,
   type LiveTennisStatus,
 } from "./livetennisapi";
+import { fetchSportScoreFixtures, fetchSportScoreMatch, fillSportScoreOdds, sportScoreIncidents, sportScoreMatchId, sportScoreMatchToEvent, sportScoreStats } from "./sportscore";
+import { alignSportScoreMatch, applySportScoreMetadata, fetchSportScoreTennisFallback, flipSportScoreIncidents, flipSportScoreStats, usesSportScoreEnrich } from "./sportscoreFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
@@ -325,6 +327,11 @@ function applyRows(evs: EventRow[], preds: PredRow[]) {
     // LiveTennisAPI id was attached. Keep the key on whichever snapshot wins.
     const ltaId = existing?.ltaId ?? cleanEv.ltaId;
     if (ltaId != null) evForDetail.ltaId ??= ltaId;
+    // Provider ids are server-side metadata, not Flashscore refs. Preserve them
+    // when an older database snapshot wins a concurrent refresh.
+    if (existing?.sportScoreId && !evForDetail.sportScoreId) evForDetail.sportScoreId = existing.sportScoreId;
+    if (existing?.sportScoreSlug && !evForDetail.sportScoreSlug) evForDetail.sportScoreSlug = existing.sportScoreSlug;
+    if (existing?.sportScoreUrl && !evForDetail.sportScoreUrl) evForDetail.sportScoreUrl = existing.sportScoreUrl;
     if (!stale) S.events.set(r.key, cleanEv);
     const cleanEn = sanitizeEnrich(r.enrich as Enrich | null);
     if (cleanEn) S.enrich.set(r.key, cleanEn);
@@ -624,6 +631,10 @@ function bLeaguePredictionAllowed(ev: EvFull, now = Date.now()): boolean {
   return limitUpcomingBLeague(events, now).some((item) => item.key === ev.key);
 }
 
+/** SportScore is supplementary display data, never a second model input. */
+const isSportScoreOnly = (ev: EvFull) => ev.source === "SportScore";
+const canComputePrediction = (ev: EvFull, en?: Enrich | null) => !isSportScoreOnly(ev) && !usesSportScoreEnrich(en);
+
 function rowPredictionAllowed(row: { eventKey: string }): boolean {
   const ev = S.events.get(row.eventKey);
   return !ev || bLeaguePredictionAllowed(ev);
@@ -791,10 +802,16 @@ function merge(list: EvFull[]) {
     const old = S.events.get(key);
     if (old) {
       // A secondary fallback must never replace an event backed by a primary
-      // source and discard its ref/enrichment. Safe score merging happens in
-      // syncLiveTennis; an unmatched API-only row must not overwrite either.
+      // source and discard its ref/enrichment. SportScore is insertion-only in
+      // this merge; matched metadata is handled by syncSportScoreTennis.
+      if (e.source === "SportScore") continue;
+      // Safe score merging happens in syncLiveTennis; an unmatched API-only row
+      // must not overwrite either.
       if (e.source === "LiveTennisAPI" && old.source !== "LiveTennisAPI") continue;
       e.key = key;
+      e.sportScoreId ??= old.sportScoreId;
+      e.sportScoreSlug ??= old.sportScoreSlug;
+      e.sportScoreUrl ??= old.sportScoreUrl;
       e.homeLogo ??= old.homeLogo;
       e.awayLogo ??= old.awayLogo;
       e.homeFlag ??= old.homeFlag;
@@ -959,7 +976,70 @@ async function reconcileLiveTennis(onlyKey?: string): Promise<void> {
   }
 }
 
-async function refreshDays(days: number[]) {
+/**
+ * SportScore is a fallback for missing tennis events, not a second model input.
+ * Existing events can receive only provider metadata; scores/status/predictions
+ * are deliberately untouched here. New rows are data-only discovery rows without
+ * a Flashscore ref; the prediction pipeline explicitly excludes them.
+ */
+async function syncSportScoreTennis(dayOffsets: number[]): Promise<void> {
+  const now = Date.now();
+  const offsets = [...new Set(dayOffsets.length ? dayOffsets : [-1, 0, 1, 2])].slice(0, 4);
+  const dates = offsets.map((offset) => new Date(now + offset * DAY).toISOString().slice(0, 10));
+  const responses = await Promise.all(
+    dates.map((date) =>
+      fetchSportScoreFixtures("tennis", { date, limit: 200 }).catch((error) => {
+        log(`SportScore tennis ${date}:`, String(error).slice(0, 140));
+        return null;
+      }),
+    ),
+  );
+  const events = [...S.events.values()].filter((event) => event.kind === "sport" && event.cat === "tennis");
+  const used = new Set<string>();
+  const additionKeys = new Set<string>();
+  const additions: EvFull[] = [];
+  let changed = false;
+
+  for (const response of responses) {
+    if (!response) continue;
+    for (const match of response.data) {
+      const candidate = sportScoreMatchToEvent(match, now, "tennis");
+      if (!candidate || candidate.state === "off" || candidate.ts < now - DAY || candidate.ts > now + 4 * DAY) continue;
+      let best: { event: EvFull; alignment: NonNullable<ReturnType<typeof alignSportScoreMatch>> } | null = null;
+      let ambiguous = false;
+      for (const event of events) {
+        if (used.has(event.key) || event.state === "off") continue;
+        const alignment = alignSportScoreMatch(match, event);
+        if (!alignment) continue;
+        if (!best || alignment.score > best.alignment.score) {
+          best = { event, alignment };
+          ambiguous = false;
+        } else if (alignment.score === best.alignment.score) ambiguous = true;
+      }
+      if (best) {
+        // Never guess between two similar players or two possible orientations.
+        if (ambiguous) continue;
+        used.add(best.event.key);
+        if (S.events.get(best.event.key) !== best.event) continue;
+        const next = applySportScoreMetadata(best.event, match, best.alignment);
+        if (next) {
+          tennisFaces(next);
+          S.events.set(best.event.key, next);
+          S.dirty.add(best.event.key);
+          changed = true;
+        }
+        continue;
+      }
+      if (additionKeys.has(candidate.key) || S.events.has(candidate.key)) continue;
+      additionKeys.add(candidate.key);
+      additions.push(candidate);
+    }
+  }
+  if (additions.length) merge(additions);
+  if (changed || additions.length) touch();
+}
+
+async function refreshDays(days: number[], syncSportScore = true) {
   let ok = 0;
   for (const d of days)
     for (const s of FS_SPORTS) {
@@ -978,6 +1058,7 @@ async function refreshDays(days: number[]) {
     await saveSync();
   }
   if (days.includes(1)) await syncLiveTennis("upcoming").catch((e) => log("LiveTennisAPI upcoming:", String(e).slice(0, 160)));
+  if (syncSportScore) await syncSportScoreTennis(days).catch((e) => log("SportScore tennis:", String(e).slice(0, 160)));
   await settleAll();
 }
 
@@ -987,10 +1068,11 @@ export function refreshLive(): Promise<void> {
     const tail = [...S.events.values()].some(
       (e) => e.kind === "sport" && mskDay(e.ts) === today - 1 && (e.state === "in" || (e.state === "pre" && e.ts > Date.now() - 6 * HOUR)),
     );
-    await refreshDays(tail ? [0, -1] : [0]);
+    await refreshDays(tail ? [0, -1] : [0], false);
     await syncLiveTennis("live").catch((e) => log("LiveTennisAPI live:", String(e).slice(0, 160)));
     await reconcileLiveTennis().catch((e) => log("LiveTennisAPI result check:", String(e).slice(0, 160)));
     await syncLiveTennis("upcoming").catch((e) => log("LiveTennisAPI upcoming:", String(e).slice(0, 160)));
+    await syncSportScoreTennis(tail ? [0, -1] : [0]).catch((e) => log("SportScore tennis:", String(e).slice(0, 160)));
     await verifyEspnStates().catch((err) => log("проверка ESPN:", String(err).slice(0, 120)));
   })().finally(() => {
     S.liveJob = null;
@@ -1287,7 +1369,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const checks: SourceCheck[] = [];
   const formChecks: SourceCheck[] = [];
   const oddsChecks: SourceCheck[] = [];
-  const hasLine = (o: Odds) => Boolean(sanitizeOdds(o));
+  const hasLine = (o?: Odds | null) => Boolean(o && sanitizeOdds(o));
 
   // LiveTennisAPI-only события не имеют Flashscore ref. Не отправляем их id
   // в Flashscore, но отдельно пробуем реальную предматчевую линию MoviOdds.
@@ -1304,6 +1386,26 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     ev.cat === "tennis" && hasFsRef ? fetchTennisRanks(ev).catch(() => null) : Promise.resolve(null),
     ev.cat === "tennis" && hasFsRef ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
   ]);
+
+  let sportScoreFallback: Awaited<ReturnType<typeof fetchSportScoreTennisFallback>> = null;
+  const needsSportScore =
+    ev.cat === "tennis" &&
+    (ev.state === "pre" || ev.state === "in") &&
+    Boolean(ev.sportScoreId || ev.sportScoreSlug) &&
+    (!games.home.length || !games.away.length || !games.h2h.length || !(hasLine(primaryOdds) || hasLine(fsOdds) || hasLine(moviOdds)));
+  if (needsSportScore) {
+    sportScoreFallback = await check(
+      formChecks,
+      "SportScore · теннис",
+      () => fetchSportScoreTennisFallback(ev),
+      (result) => Boolean(result && (result.home.length || result.away.length || result.h2h.length || result.odds)),
+    );
+    if (sportScoreFallback) {
+      games.home = mergeGames(games.home, sportScoreFallback.home);
+      games.away = mergeGames(games.away, sportScoreFallback.away);
+      games.h2h = mergeGames(games.h2h, sportScoreFallback.h2h, 20);
+    }
+  }
 
   // Второй источник формы и личных встреч: 5DollarFootballAPI. Не заменяет Flashscore,
   // а дополняет его — берём объединение, поэтому данных становится больше, а не меньше.
@@ -1328,7 +1430,8 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // Для тенниса не отбрасываем Flashscore, когда ответил другой агрегатор:
   // разные конторы нужны для сравнения no-vig и edge. Hockey и остальные виды
   // сохраняют прежний priority/fallback, чтобы не менять старые правила.
-  const combinedOdds = ev.cat === "tennis" ? mergeOdds(primaryOdds, fsOdds, moviOdds) : (primaryOdds ?? fsOdds);
+  const combinedOdds =
+    ev.cat === "tennis" ? fillSportScoreOdds(mergeOdds(primaryOdds, fsOdds, moviOdds), sportScoreFallback?.odds) : (primaryOdds ?? fsOdds);
   let odds = sanitizeOdds(combinedOdds);
   if (extraBtts.length && odds) {
     const list = (odds.btts ??= []);
@@ -1401,7 +1504,9 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
             hPts: espnRanks?.hPts ?? null,
             aRank: one(r?.a) ?? espnRanks?.aRank ?? null,
             aPts: espnRanks?.aPts ?? null,
-            source: r ? `Рейтинг ${r.tour || "ATP/WTA"} · Flashscore` : (espnRanks?.source ?? "ATP / WTA"),
+            source: r
+              ? `Рейтинг ${r.tour || "ATP/WTA"} · Flashscore`
+              : (espnRanks?.source ?? (sportScoreFallback ? "SportScore · форма/H2H, без рейтинга" : "ATP / WTA")),
           }
         : null,
   };
@@ -1431,7 +1536,8 @@ function nextTarget(workerIdx: number): EvFull | null {
   let idx = 0;
   for (const e of S.events.values()) {
     idx++;
-    const canWithoutFsRef = e.kind === "sport" && e.cat === "tennis" && e.state === "pre" && hasMovioddsApi();
+    const canWithoutFsRef =
+      e.kind === "sport" && e.cat === "tennis" && e.state === "pre" && (hasMovioddsApi() || Boolean(e.sportScoreId || e.sportScoreSlug));
     if (e.kind !== "sport" || (!e.ref && !canWithoutFsRef)) continue;
     if (!visible.has(e.key)) continue;
     if (S.tried.has(`lock:${e.key}`)) continue;
@@ -1453,7 +1559,7 @@ function nextTarget(workerIdx: number): EvFull | null {
         const dayBoost = d === 0 ? 180 : d === 1 ? 160 : 60;
         score = 1000 + e.prio + quotaBoost + dayBoost + (soon ? 260 : 0) + (due ? 400 : 0) + (en ? 0 : 220) + ((idx + workerIdx) % 7);
       }
-    } else if (e.state === "post" && !S.preds.has(e.key) && !en && e.ts > now - 40 * HOUR && e.prio >= 45) {
+    } else if (e.state === "post" && !isSportScoreOnly(e) && !S.preds.has(e.key) && !en && e.ts > now - 40 * HOUR && e.prio >= 45) {
       score = 400 + e.prio;
     }
     if (score > top) [best, top] = [e, score];
@@ -1477,7 +1583,7 @@ async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> 
       S.enrich.set(ev.key, en);
       const cur = S.events.get(ev.key) ?? ev;
       const b = en.odds?.books[0] ?? (en.odds?.ot[0] ? { ...en.odds.ot[0], d: null } : null);
-      if (b) cur.line = { h: b.h, d: b.d, a: b.a, book: b.book };
+      if (b && !isSportScoreOnly(cur) && !usesSportScoreEnrich(en)) cur.line = { h: b.h, d: b.d, a: b.a, book: b.book };
       S.dirty.add(ev.key);
       await applyPick(cur, en, prevEn);
       touch();
@@ -1561,6 +1667,10 @@ function keepSuperseded(old: Pick, next: Pick, same: boolean, prevEn?: Enrich | 
 }
 
 async function applyPick(ev: EvFull, en: Enrich, prevEn?: Enrich | null, allowDrop = false) {
+  // SportScore-only rows and enrichments that actually used SportScore never
+  // create/recalculate a financial prediction. Primary-only enrichments keep
+  // their normal behavior.
+  if (isSportScoreOnly(ev) || usesSportScoreEnrich(en)) return;
   if (!bLeaguePredictionAllowed(ev)) {
     if (allowDrop) await dropPendingPrediction(ev);
     return;
@@ -2109,7 +2219,7 @@ function settleAll(): Promise<void> {
       for (const ev of S.events.values()) {
         // API-only tennis has no Flashscore ref and therefore no H2H/odds/
         // rankings input. Do not call those sources with an undefined ref.
-        if (ev.kind !== "sport" || ev.state !== "post" || (ev.cat === "tennis" && !ev.ref) || S.preds.has(ev.key)) continue;
+        if (ev.kind !== "sport" || ev.state !== "post" || isSportScoreOnly(ev) || (ev.cat === "tennis" && !ev.ref) || S.preds.has(ev.key)) continue;
         if (ev.ts < now - 24 * HOUR) continue;
         let en = S.enrich.get(ev.key);
         if (!en) {
@@ -2283,11 +2393,12 @@ function buildRecommendations(ev: EvFull, p: Pick | null): RecView[] {
 
 function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
   if (ev.cat !== "tennis") return null;
-  const apiOnly = ev.source === "LiveTennisAPI";
+  const apiOnly = ev.source === "LiveTennisAPI" || ev.source === "SportScore";
+  const sportScoreOnly = ev.source === "SportScore";
   const surf = ev.surface ?? (apiOnly ? "Не указано" : "Хард");
   const rk = en?.tennisRanks;
   const isWomen = /wta|women|женщин/i.test(`${ev.league} ${ev.ref?.url ?? ""}`);
-  const tour = apiOnly ? "LiveTennisAPI" : isWomen ? "WTA" : /atp/i.test(`${ev.league} ${ev.ref?.url ?? ""}`) ? "ATP" : "ITF / Challenger";
+  const tour = apiOnly ? (sportScoreOnly ? "SportScore" : "LiveTennisAPI") : isWomen ? "WTA" : /atp/i.test(`${ev.league} ${ev.ref?.url ?? ""}`) ? "ATP" : "ITF / Challenger";
 
   const makeProf = (games: Game[], rank: number | null, points: number | null, country?: string | null, flag?: string | null): TennisProfile => {
     const w = games.filter((g) => gameResult(g) === "W").length;
@@ -2316,7 +2427,11 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
     home: makeProf(en?.home ?? [], rk?.hRank ?? null, rk?.hPts ?? null, ev.homeCountry ?? ev.ref?.hCountry, ev.homeFlag),
     away: makeProf(en?.away ?? [], rk?.aRank ?? null, rk?.aPts ?? null, ev.awayCountry ?? ev.ref?.aCountry, ev.awayFlag),
     source: {
-      name: apiOnly ? "LiveTennisAPI · без рейтинга в бесплатном тарифе" : rk?.source ?? `${tour} Rankings · Flashscore`,
+      name: apiOnly
+        ? sportScoreOnly
+          ? rk?.source ?? "SportScore · форма/H2H, без рейтинга"
+          : "LiveTennisAPI · без рейтинга в бесплатном тарифе"
+        : rk?.source ?? `${tour} Rankings · Flashscore`,
       status: rk?.hRank || rk?.aRank || (en?.home.length ?? 0) > 0 ? "ok" : "fallback",
     },
   };
@@ -2326,8 +2441,8 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
   const en = sanitizeEnrich(rawEn);
   const row = S.preds.get(ev.key);
   const predictionAllowed = bLeaguePredictionAllowed(ev);
-  const pick = !predictionAllowed || isSuppressedPick(ev) ? null : (row?.pick ?? (en ? predict(ev, en, S.model) : null));
-  const m = predictionAllowed && en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
+  const pick = !predictionAllowed || isSuppressedPick(ev) ? null : (row?.pick ?? (canComputePrediction(ev, en) && en ? predict(ev, en, S.model) : null));
+  const m = predictionAllowed && canComputePrediction(ev, en) && en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
   let probs: Detail["probs"] = m ? { h: m.h, d: ev.cat === "football" || ev.cat === "hockey" ? m.d : null, a: m.a } : null;
   let noVigProbs: Detail["noVigProbs"] = null;
 
@@ -2358,7 +2473,7 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
     enrich: en,
     rest,
     recommendations: buildRecommendations(ev, pick),
-    liveProb: predictionAllowed ? computeLiveProb(ev, en) : null,
+    liveProb: predictionAllowed && canComputePrediction(ev, en) ? computeLiveProb(ev, en) : null,
     stats: [],
     incidents: [],
     table: null,
@@ -2669,7 +2784,8 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
     const now = Date.now();
     const predictionAllowed = bLeaguePredictionAllowed(ev);
     let en = S.enrich.get(ev.key) ?? null;
-    if (!en && predictionAllowed && (ev.ref || (ev.cat === "tennis" && hasMovioddsApi()))) {
+    const sportScoreLiveFallback = ev.cat === "tennis" && (ev.state === "pre" || ev.state === "in") && Boolean(ev.sportScoreId || ev.sportScoreSlug);
+    if (!en && predictionAllowed && (!isSportScoreOnly(ev) || ev.state !== "post") && (ev.ref || sportScoreLiveFallback || (ev.cat === "tennis" && hasMovioddsApi()))) {
       en = await buildEnrich(ev).catch(() => null);
       if (en) {
         S.enrich.set(ev.key, en);
@@ -2710,6 +2826,29 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
       d.stats = stats;
       d.incidents = inc;
     } else await squadBlocks(ev, en, d).catch(() => {});
+    const sportScoreSelector = ev.sportScoreId ? { id: ev.sportScoreId } : ev.sportScoreSlug ? { slug: ev.sportScoreSlug } : null;
+    if (ev.cat === "tennis" && sportScoreSelector && (ev.state === "in" || ev.state === "post") && (!d.stats.length || !d.incidents.length)) {
+      const sportScoreDetail = await fetchSportScoreMatch("tennis", sportScoreSelector).catch(() => null);
+      if (sportScoreDetail) {
+        const match = sportScoreDetail.data;
+        const alignment = alignSportScoreMatch(match, ev);
+        const returnedId = sportScoreMatchId(match);
+        const ownEvent = ev.source === "SportScore" && (!returnedId || !ev.sportScoreId || returnedId === ev.sportScoreId);
+        const compatible = (!alignment && !ownEvent ? false : !ev.sportScoreId || !returnedId || returnedId === ev.sportScoreId);
+        if (compatible) {
+          const flip = Boolean(alignment?.flip);
+          if (!d.stats.length) {
+            const stats = sportScoreStats(match);
+            d.stats = flip ? flipSportScoreStats(stats) : stats;
+            if (d.stats.length) d.statsSource = { name: "SportScore", status: "fallback", note: "SportScore · протокол матча" };
+          }
+          if (!d.incidents.length) {
+            const incidents = sportScoreIncidents(match);
+            d.incidents = flip ? flipSportScoreIncidents(incidents) : incidents;
+          }
+        }
+      }
+    }
     d.at = Date.now();
     S.detail.set(ev.key, d);
     S.dirty.add(ev.key);
@@ -2777,7 +2916,7 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
           checks: d.lineups?.checks,
         },
         colors: d.colors ?? safeBase.colors,
-        liveProb: predictionAllowed ? computeLiveProb(cur, en) : null,
+        liveProb: predictionAllowed && canComputePrediction(cur, en) ? computeLiveProb(cur, en) : null,
       }
     : safeBase;
 
@@ -2808,7 +2947,7 @@ const isSuppressedPick = (ev: EvFull) =>
   SUPPRESSED_PICKS.some((s) => s.home.some((h) => norm(ev.home).startsWith(norm(h))) && s.away.some((a) => norm(ev.away).startsWith(norm(a))));
 
 function view(e: EvFull, full = false): Ev {
-  const { ref: _r, reg: _g, ltaId: _ltaId, ...rest } = e as EvFull & { ja?: string; jb?: string };
+  const { ref: _r, reg: _g, ltaId: _ltaId, sportScoreId: _ssId, sportScoreSlug: _ssSlug, sportScoreUrl: _ssUrl, ...rest } = e as EvFull & { ja?: string; jb?: string };
   delete rest.ja;
   delete rest.jb;
   // Как в merge(): счёт уже есть и старт прошёл — это лайв, даже если
@@ -2821,6 +2960,10 @@ function view(e: EvFull, full = false): Ev {
   if (rest.ranks) rest.ranks = { ...rest.ranks, img: undefined };
   const p = S.preds.get(e.key);
   const en = S.enrich.get(e.key);
+  if (usesSportScoreEnrich(en)) {
+    const note = "SportScore: дополнительные данные";
+    rest.fallbackNote = rest.fallbackNote?.includes(note) ? rest.fallbackNote : [rest.fallbackNote, note].filter(Boolean).join("; ");
+  }
   const predictionAllowed = bLeaguePredictionAllowed(e);
   const b = en?.odds?.books?.[0] ?? (en?.odds?.ot?.[0] ? { ...en.odds.ot[0], d: null } : null);
   const restObj = en
@@ -2837,7 +2980,7 @@ function view(e: EvFull, full = false): Ev {
       : null;
   let noCalc = false;
   let noCalcNote: string | undefined;
-  if (!predView && predictionAllowed && !isSuppressedPick(e)) {
+  if (!predView && predictionAllowed && canComputePrediction(e, en) && !isSuppressedPick(e)) {
     const computed = en ? predict(e, en, S.model) : null;
     if (computed) {
       predView = {
@@ -2864,6 +3007,12 @@ function view(e: EvFull, full = false): Ev {
     noCalc = true;
     noCalcNote = "Прогноз скрыт по лимиту upcoming-матчей B.League";
   }
+  if (!predView && predictionAllowed && (isSportScoreOnly(e) || usesSportScoreEnrich(en))) {
+    noCalc = true;
+    noCalcNote = isSportScoreOnly(e)
+      ? "SportScore-only pilot: данные показаны, прогноз не создаётся"
+      : "SportScore данные показаны как fallback; прогноз не пересчитывается";
+  }
 
   // В списке матчей не храним весь архив superseded, но помечаем пересчитанные сегодня
   if (!full && predView?.superseded?.some((x) => mskDay(x.at) === mskDay(Date.now()))) predView.updatedToday = true;
@@ -2871,7 +3020,7 @@ function view(e: EvFull, full = false): Ev {
     ...rest,
     ...(noCalc ? { noCalc: true } : {}),
     ...(noCalcNote ? { noCalcNote } : {}),
-    line: rest.line ?? (b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
+    line: rest.line ?? (canComputePrediction(e, en) && b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
     rest: restObj,
     pred: predView && !full ? slim(predView) : predView,
   };
