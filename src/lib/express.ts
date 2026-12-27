@@ -36,8 +36,9 @@ export interface ExpressEvent {
 export interface ExpressSelectionOptions {
   includeAllMarkets?: boolean;
   minOdds?: number;
-  /** Явно разрешённые пользователем внутренние прогнозы с p ≥ 0.8.
-   * Для них confidence заменяет value/statistical gates; реальный кф и исключение uncertain сохраняются. */
+  /** Явно разрешённые пользователем внутренние прогнозы с raw p ≥ 0.8.
+   * Для них confidence заменяет value/statistical gates и исторический factor;
+   * реальный кф и исключение uncertain сохраняются. */
   includeInternalHighConfidence?: boolean;
 }
 
@@ -176,15 +177,16 @@ export function expressPickEligible(
   const includeAllMarkets = options.includeAllMarkets ?? false;
   const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
   // Пользователь явно разрешил всегда брать дополнительные прогнозы события
-  // с p ≥ 80%. Для них confidence — основной критерий: value-publish, edge/EV
-  // и дополнительные статистические пороги не должны скрывать такие исходы.
-  // Uncertain-событие и отсутствие реальной линии/bookmaker по-прежнему запрещены.
+  // с raw p ≥ 80% и не применять к ним исторический factor. Для них confidence —
+  // основной критерий: value-publish, edge/EV и дополнительные статистические
+  // пороги не должны скрывать такие исходы. Uncertain-событие, отсутствие
+  // реальной линии/bookmaker и исходный порог minP по-прежнему запрещены.
   const highConfidenceInternal = internal && options.includeInternalHighConfidence === true && pick.p >= 0.8;
   if (pick.uncertain) return false;
   if (highConfidenceInternal) {
     return (includeAllMarkets || pick.market !== "hcp") &&
       pick.odds != null && pick.odds >= minOdds &&
-      pick.p >= minP && pick.p * factor >= minP;
+      pick.p >= minP;
   }
   if (!pick.published || pick.lowConf) return false;
   // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней

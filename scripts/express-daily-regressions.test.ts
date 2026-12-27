@@ -144,11 +144,38 @@ const internal = expandedInternal.find((item) => item.source === "internal");
 assert.ok(internal);
 const internalOptions = { includeAllMarkets: true, minOdds: 1.2, includeInternalHighConfidence: true } as const;
 assert.equal(expressPickEligible(internal.pick, 0.8, 1, true, internalOptions, true), true);
+// По явному разрешению пользователя internal rec использует raw p, а не p × factor.
+assert.equal(expressPickEligible(internal.pick, 0.8, 0.5, true, internalOptions, true), true);
+assert.equal(expressPickEligible({ ...internal.pick, p: 0.8 }, 0.8, 0.5, true, internalOptions, true), true);
 assert.equal(expressPickEligible(internal.pick, 0.8, 1, true, { ...internalOptions, includeInternalHighConfidence: false }, true), false);
 assert.equal(expressPickEligible(expandedInternal[0].pick, 0.8, 1, false, internalOptions, false), false);
-assert.equal(expressPickEligible({ ...internal.pick, p: 0.79 }, 0.8, 1, true, internalOptions, true), false);
-assert.equal(expressPickEligible({ ...internal.pick, odds: null }, 0.8, 1, true, internalOptions, true), false);
-assert.equal(expressPickEligible({ ...internal.pick, uncertain: true }, 0.8, 1, true, internalOptions, true), false);
+// Главный прогноз по-прежнему проходит historical factor и строгие value/stat gates.
+assert.equal(expressPickEligible(pick(), 0.8, 1, false, internalOptions, false), true);
+assert.equal(expressPickEligible(pick(), 0.8, 0.5, false, internalOptions, false), false);
+assert.equal(expressPickEligible({ ...internal.pick, p: 0.79 }, 0.8, 0.5, true, internalOptions, true), false);
+assert.equal(expressPickEligible({ ...internal.pick, odds: null }, 0.8, 0.5, true, internalOptions, true), false);
+assert.equal(expressPickEligible({ ...internal.pick, uncertain: true }, 0.8, 0.5, true, internalOptions, true), false);
+
+// В полном buildExpresses internal rec тоже не теряется из-за низкого factor:
+// главный прогноз остаётся неподходящим, а 15 событий дают ровно пять троек.
+const internalBatchEvents = Array.from({ length: 15 }, (_, index) => ({
+  ev: event(`internal-batch-${index}`, index),
+  pick: internalMain,
+  status: "pending" as const,
+}));
+const internalBatch = buildExpresses(
+  [],
+  expandExpressEvents(internalBatchEvents),
+  NOW,
+  day,
+  dayEnd,
+  [{ key: "football:total", name: "test", n: 1, promised: 0.9, actual: 0.5, k: 0.5 }],
+  0.8,
+  { ...internalOptions, targetTotal: 5 },
+);
+assert.equal(internalBatch.length, 5);
+assert.ok(internalBatch.every((express) => express.legs.length === 3));
+assert.equal(new Set(internalBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 15);
 
 // 22:00 МСК = 19:00 UTC; окно заканчивается в 23:00 МСК.
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T18:00:00Z")), true);
