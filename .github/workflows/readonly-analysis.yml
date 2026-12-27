@@ -22,6 +22,7 @@ on:
       - "scripts/run-readonly-extract.mjs"
       - "scripts/analyze-prediction-quality.mjs"
       - "scripts/plan-upcoming-recalculation.mjs"
+      - "scripts/publish-readonly-report.mjs"
       - "scripts/extract-*.sql"
 
 permissions:
@@ -68,6 +69,8 @@ jobs:
         run: node scripts/analyze-prediction-quality.mjs --input=readonly/quality-extract.json --out=readonly/quality-report.json
       - name: Create upcoming dry-run plan
         run: node scripts/plan-upcoming-recalculation.mjs --input=readonly/upcoming-extract.json --out=readonly/upcoming-plan.json
+      - name: Publish reports as annotations
+        run: node scripts/publish-readonly-report.mjs
       - name: Upload masked failure diagnostic
         if: failure()
         uses: actions/upload-artifact@v4
