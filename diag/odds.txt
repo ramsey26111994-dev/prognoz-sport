@@ -1,0 +1,46 @@
+Поиск котировок на специальные рынки 2026-12-25T06:30:35.851Z
+будущих матчей топ-лиг: 123
+  АНГЛИЯ: Премьер-лига | Астон Вилла — Лидс | 2026-12-26T12:30 | id trVrmRq2
+  АНГЛИЯ: Премьер-лига | Ипсвич Таун — Брентфорд | 2026-12-26T15:00 | id pWF9N7LE
+  АНГЛИЯ: Премьер-лига | Тоттенхэм — Борнмут | 2026-12-26T15:00 | id fP7eE3r1
+  АНГЛИЯ: Премьер-лига | Фулхэм — Брайтон | 2026-12-26T15:00 | id pCPF1Qbe
+  АНГЛИЯ: Премьер-лига | Эвертон — Сандерленд | 2026-12-26T15:00 | id CpC83nUr
+  АНГЛИЯ: Премьер-лига | Халл — Ливерпуль | 2026-12-26T17:30 | id hxTNa4T7
+  АНГЛИЯ: Премьер-лига | Ньюкасл Юнайтед — Манчестер Сити | 2026-12-26T20:00 | id MB9mGPDl
+  АНГЛИЯ: Чемпионшип | Болтон — Бёрнли | 2026-12-26T12:30 | id GCq3Pjvo
+Sofascore на 2026-12-26: HTTP 403
+Sofascore на 2026-12-27: HTTP 403
+
+=== КОТИРОВКИ SOFASCORE
+  Астон Вилла — Лидс: нет событий Sofascore на 2026-12-26
+  Ипсвич Таун — Брентфорд: нет событий Sofascore на 2026-12-26
+  Тоттенхэм — Борнмут: нет событий Sofascore на 2026-12-26
+  Фулхэм — Брайтон: нет событий Sofascore на 2026-12-26
+
+=== ДРУГИЕ АДРЕСА ИСТОЧНИКА (Астон Вилла — Лидс, id trVrmRq2)
+  df_od_1_trVrmRq2: 1 знаков | 0
+  df_odds_1_trVrmRq2: 1 знаков | 0
+  dc_1_trVrmRq2: 195 знаков | DA÷1¬DZ÷1¬DB÷1¬DD÷1798288200¬AW÷1¬DC÷1798288200¬DS÷0¬DI÷-1¬DL÷1¬DM÷¬DX÷PS,PLI,OD,HH,SCR,LT,TA,TV,DTF¬DEI÷https://static.flashscore.com/res/image/data/QsnteKXg-Q3hOE7vm-MTp25XgE.png¬DV÷1¬DT÷¬A1÷¬~
+  d_1_trVrmRq2: HTTP 404
+  df_1_trVrmRq2: 1 знаков | 0
+  df_od_0_trVrmRq2: 1 знаков | 0
+  df_oa_1_trVrmRq2: 1 знаков | 0
+  dme_1_trVrmRq2: HTTP 404
+  df_mk_1_trVrmRq2: 1 знаков | 0
+  df_bt_1_trVrmRq2: 1 знаков | 0
+
+=== GRAPHQL С ДОПОЛНИТЕЛЬНЫМИ ПАРАМЕТРАМИ (trVrmRq2)
+  [GB] «без параметров»: линий 352, видов 10
+  [GB] «&bettingType=CORNERS»: HTTP 400
+  [GB] «&bettingType=CORNERS_OVER_UNDER»: HTTP 400
+  [GB] «&scope=ALL»: HTTP 400
+  [GB] «&all=true»: HTTP 400
+  [GB] «&includeSpecial=true»: HTTP 400
+  [GB] «&marketType=ALL»: HTTP 400
+  [RU] «без параметров»: линий 27, видов 6
+  [RU] «&bettingType=CORNERS»: HTTP 400
+  [RU] «&bettingType=CORNERS_OVER_UNDER»: HTTP 400
+  [RU] «&scope=ALL»: HTTP 400
+  [RU] «&all=true»: HTTP 400
+  [RU] «&includeSpecial=true»: HTTP 400
+  [RU] «&marketType=ALL»: HTTP 400

@@ -1,0 +1,300 @@
+Проверка рынков 2026-12-25T06:27:18.590Z
+лента дня 0: матчей 93
+лента дня 1: матчей 319
+лента дня 2: матчей 137
+лента дня -1: матчей 82
+лента дня -2: матчей 128
+всего футбольных матчей 759: топ-5 лиг 124, прочих больших 307
+матчи топ-5 лиг:
+  АНГЛИЯ: Премьер-лига | Астон Вилла — Лидс | AB=1 | старт 2026-12-26 12:30 UTC | id trVrmRq2
+  АНГЛИЯ: Премьер-лига | Ипсвич Таун — Брентфорд | AB=1 | старт 2026-12-26 15:00 UTC | id pWF9N7LE
+  АНГЛИЯ: Премьер-лига | Тоттенхэм — Борнмут | AB=1 | старт 2026-12-26 15:00 UTC | id fP7eE3r1
+  АНГЛИЯ: Премьер-лига | Фулхэм — Брайтон | AB=1 | старт 2026-12-26 15:00 UTC | id pCPF1Qbe
+  АНГЛИЯ: Премьер-лига | Эвертон — Сандерленд | AB=1 | старт 2026-12-26 15:00 UTC | id CpC83nUr
+  АНГЛИЯ: Премьер-лига | Халл — Ливерпуль | AB=1 | старт 2026-12-26 17:30 UTC | id hxTNa4T7
+  АНГЛИЯ: Премьер-лига | Ньюкасл Юнайтед — Манчестер Сити | AB=1 | старт 2026-12-26 20:00 UTC | id MB9mGPDl
+  АНГЛИЯ: Чемпионшип | Болтон — Бёрнли | AB=1 | старт 2026-12-26 12:30 UTC | id GCq3Pjvo
+  АНГЛИЯ: Чемпионшип | Шеффилд Юнайтед — Мидлсбро | AB=1 | старт 2026-12-26 12:30 UTC | id WMEUaXFc
+  АНГЛИЯ: Чемпионшип | Блэкберн — Бирмингем | AB=1 | старт 2026-12-26 15:00 UTC | id ADHVsafC
+  АНГЛИЯ: Чемпионшип | Вест Хэм — Норвич | AB=1 | старт 2026-12-26 15:00 UTC | id 4zDxbBpA
+  АНГЛИЯ: Чемпионшип | Вулверхэмптон — Суонси | AB=1 | старт 2026-12-26 15:00 UTC | id dhGwLkSO
+  АНГЛИЯ: Чемпионшип | Кардифф — Миллуол | AB=1 | старт 2026-12-26 15:00 UTC | id GEENOXSa
+  АНГЛИЯ: Чемпионшип | КПР — Бристоль Сити | AB=1 | старт 2026-12-26 15:00 UTC | id 6qNrxUNj
+  АНГЛИЯ: Чемпионшип | Линкольн — Вест Бромвич | AB=1 | старт 2026-12-26 15:00 UTC | id fNUdoY04
+  АНГЛИЯ: Чемпионшип | Портсмут — Уотфорд | AB=1 | старт 2026-12-26 15:00 UTC | id 2mY4qCVG
+  АНГЛИЯ: Чемпионшип | Престон — Дерби Каунти | AB=1 | старт 2026-12-26 15:00 UTC | id z1WCsj0T
+  АНГЛИЯ: Чемпионшип | Сток Сити — Рексхэм | AB=1 | старт 2026-12-26 15:00 UTC | id lSCVMBcC
+  АНГЛИЯ: Чемпионшип | Чарльтон — Саутгемптон | AB=1 | старт 2026-12-26 15:00 UTC | id 86WlmfWi
+  АНГЛИЯ: Первая лига | Бертон Альбион — Шеффилд Уэнсдей | AB=1 | старт 2026-12-26 15:00 UTC | id AoRmHzuB
+
+=== КОТИРОВКИ: АНГЛИЯ: Премьер-лига | Астон Вилла — Лидс (trVrmRq2) старт 2026-12-26 12:30 UTC состояние AB=1
+  [KZ] всего линий 24, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 1
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 1
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HALF_FULL_TIME / FULL_TIME — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 1
+    HOME_DRAW_AWAY / FULL_TIME — 3
+    HOME_DRAW_AWAY / SECOND_HALF — 1
+    ODD_OR_EVEN / FIRST_HALF — 1
+    ODD_OR_EVEN / FULL_TIME — 1
+    ODD_OR_EVEN / SECOND_HALF — 1
+    OVER_UNDER / FIRST_HALF — 1
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 1
+  [RU] всего линий 27, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 2
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 2
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    CORRECT_SCORE / FULL_TIME — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 2
+    HOME_DRAW_AWAY / FULL_TIME — 2
+    HOME_DRAW_AWAY / SECOND_HALF — 2
+    OVER_UNDER / FIRST_HALF — 2
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 2
+  [GB] всего линий 352, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 11
+    ASIAN_HANDICAP / FULL_TIME — 12
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 15
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 20
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 10
+    CORRECT_SCORE / FIRST_HALF — 16
+    CORRECT_SCORE / FULL_TIME — 17
+    CORRECT_SCORE / SECOND_HALF — 6
+    DOUBLE_CHANCE / FIRST_HALF — 10
+    DOUBLE_CHANCE / FULL_TIME — 20
+    DOUBLE_CHANCE / SECOND_HALF — 7
+    DRAW_NO_BET / FIRST_HALF — 11
+    DRAW_NO_BET / FULL_TIME — 20
+    DRAW_NO_BET / SECOND_HALF — 2
+    EUROPEAN_HANDICAP / FIRST_HALF — 7
+    EUROPEAN_HANDICAP / FULL_TIME — 13
+    EUROPEAN_HANDICAP / SECOND_HALF — 5
+    HALF_FULL_TIME / FULL_TIME — 18
+    HOME_DRAW_AWAY / FIRST_HALF — 20
+    HOME_DRAW_AWAY / FULL_TIME — 20
+    HOME_DRAW_AWAY / SECOND_HALF — 10
+    ODD_OR_EVEN / FIRST_HALF — 11
+    ODD_OR_EVEN / FULL_TIME — 16
+    ODD_OR_EVEN / SECOND_HALF — 4
+    OVER_UNDER / FIRST_HALF — 19
+    OVER_UNDER / FULL_TIME — 20
+    OVER_UNDER / SECOND_HALF — 10
+
+=== КОТИРОВКИ: АНГЛИЯ: Премьер-лига | Ипсвич Таун — Брентфорд (pWF9N7LE) старт 2026-12-26 15:00 UTC состояние AB=1
+  [KZ] всего линий 24, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 1
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 1
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HALF_FULL_TIME / FULL_TIME — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 1
+    HOME_DRAW_AWAY / FULL_TIME — 3
+    HOME_DRAW_AWAY / SECOND_HALF — 1
+    ODD_OR_EVEN / FIRST_HALF — 1
+    ODD_OR_EVEN / FULL_TIME — 1
+    ODD_OR_EVEN / SECOND_HALF — 1
+    OVER_UNDER / FIRST_HALF — 1
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 1
+  [RU] всего линий 27, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 2
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 2
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    CORRECT_SCORE / FULL_TIME — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 2
+    HOME_DRAW_AWAY / FULL_TIME — 2
+    HOME_DRAW_AWAY / SECOND_HALF — 2
+    OVER_UNDER / FIRST_HALF — 2
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 2
+  [GB] всего линий 352, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 11
+    ASIAN_HANDICAP / FULL_TIME — 12
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 15
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 20
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 10
+    CORRECT_SCORE / FIRST_HALF — 16
+    CORRECT_SCORE / FULL_TIME — 17
+    CORRECT_SCORE / SECOND_HALF — 6
+    DOUBLE_CHANCE / FIRST_HALF — 10
+    DOUBLE_CHANCE / FULL_TIME — 20
+    DOUBLE_CHANCE / SECOND_HALF — 7
+    DRAW_NO_BET / FIRST_HALF — 11
+    DRAW_NO_BET / FULL_TIME — 20
+    DRAW_NO_BET / SECOND_HALF — 2
+    EUROPEAN_HANDICAP / FIRST_HALF — 7
+    EUROPEAN_HANDICAP / FULL_TIME — 13
+    EUROPEAN_HANDICAP / SECOND_HALF — 5
+    HALF_FULL_TIME / FULL_TIME — 18
+    HOME_DRAW_AWAY / FIRST_HALF — 20
+    HOME_DRAW_AWAY / FULL_TIME — 20
+    HOME_DRAW_AWAY / SECOND_HALF — 10
+    ODD_OR_EVEN / FIRST_HALF — 11
+    ODD_OR_EVEN / FULL_TIME — 16
+    ODD_OR_EVEN / SECOND_HALF — 4
+    OVER_UNDER / FIRST_HALF — 19
+    OVER_UNDER / FULL_TIME — 20
+    OVER_UNDER / SECOND_HALF — 10
+
+=== КОТИРОВКИ: АНГЛИЯ: Премьер-лига | Тоттенхэм — Борнмут (fP7eE3r1) старт 2026-12-26 15:00 UTC состояние AB=1
+  [KZ] всего линий 24, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 1
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 1
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HALF_FULL_TIME / FULL_TIME — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 1
+    HOME_DRAW_AWAY / FULL_TIME — 3
+    HOME_DRAW_AWAY / SECOND_HALF — 1
+    ODD_OR_EVEN / FIRST_HALF — 1
+    ODD_OR_EVEN / FULL_TIME — 1
+    ODD_OR_EVEN / SECOND_HALF — 1
+    OVER_UNDER / FIRST_HALF — 1
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 1
+  [RU] всего линий 27, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 2
+    ASIAN_HANDICAP / FULL_TIME — 2
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 1
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 2
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 1
+    CORRECT_SCORE / FULL_TIME — 1
+    DOUBLE_CHANCE / FIRST_HALF — 1
+    DOUBLE_CHANCE / FULL_TIME — 2
+    DOUBLE_CHANCE / SECOND_HALF — 1
+    HOME_DRAW_AWAY / FIRST_HALF — 2
+    HOME_DRAW_AWAY / FULL_TIME — 2
+    HOME_DRAW_AWAY / SECOND_HALF — 2
+    OVER_UNDER / FIRST_HALF — 2
+    OVER_UNDER / FULL_TIME — 2
+    OVER_UNDER / SECOND_HALF — 2
+  [GB] всего линий 352, виды ставок:
+    ASIAN_HANDICAP / FIRST_HALF — 11
+    ASIAN_HANDICAP / FULL_TIME — 12
+    ASIAN_HANDICAP / SECOND_HALF — 2
+    BOTH_TEAMS_TO_SCORE / FIRST_HALF — 15
+    BOTH_TEAMS_TO_SCORE / FULL_TIME — 20
+    BOTH_TEAMS_TO_SCORE / SECOND_HALF — 10
+    CORRECT_SCORE / FIRST_HALF — 16
+    CORRECT_SCORE / FULL_TIME — 17
+    CORRECT_SCORE / SECOND_HALF — 6
+    DOUBLE_CHANCE / FIRST_HALF — 10
+    DOUBLE_CHANCE / FULL_TIME — 20
+    DOUBLE_CHANCE / SECOND_HALF — 7
+    DRAW_NO_BET / FIRST_HALF — 11
+    DRAW_NO_BET / FULL_TIME — 20
+    DRAW_NO_BET / SECOND_HALF — 2
+    EUROPEAN_HANDICAP / FIRST_HALF — 7
+    EUROPEAN_HANDICAP / FULL_TIME — 13
+    EUROPEAN_HANDICAP / SECOND_HALF — 5
+    HALF_FULL_TIME / FULL_TIME — 18
+    HOME_DRAW_AWAY / FIRST_HALF — 20
+    HOME_DRAW_AWAY / FULL_TIME — 20
+    HOME_DRAW_AWAY / SECOND_HALF — 10
+    ODD_OR_EVEN / FIRST_HALF — 11
+    ODD_OR_EVEN / FULL_TIME — 16
+    ODD_OR_EVEN / SECOND_HALF — 4
+    OVER_UNDER / FIRST_HALF — 19
+    OVER_UNDER / FULL_TIME — 20
+    OVER_UNDER / SECOND_HALF — 10
+
+=== СТАТИСТИКА МАТЧА: ИТАЛИЯ: Суперкубок | Интер — Лацио (MoCb0y5S)
+  строка: «Ожидаемые голы (xG)» хозяева=1.41 гости=1.50
+  строка: «Владение мячом» хозяева=62% гости=38%
+  строка: «Всего ударов» хозяева=20 гости=17
+  строка: «Удары в створ» хозяева=5 гости=8
+  строка: «Голевые моменты» хозяева=2 гости=2
+  строка: «Угловые» хозяева=7 гости=4
+  строка: «Передачи» хозяева=82% (439/534) гости=74% (241/325)
+  строка: «Желтые карточки» хозяева=2 гости=2
+  строка: «Ожидаемые голы (xG)» хозяева=1.41 гости=1.50
+  строка: «xG в створ (xGOT)» хозяева=1.57 гости=1.72
+  строка: «Всего ударов» хозяева=20 гости=17
+  строка: «Удары в створ» хозяева=5 гости=8
+  всего строк 120, названия: Ожидаемые голы (xG) | Владение мячом | Всего ударов | Удары в створ | Голевые моменты | Угловые | Передачи | Желтые карточки | xG в створ (xGOT) | Удары мимо | Ударов заблокировано | Удары из пределов штрафной | Удары из-за штрафной | Попадание в штангу | Касания мяча в штрафной соперника | Успешные передачи в разрез | Офсайды | Штрафные | Длинные передачи | Передачи в последней трети | Навесы | Ожидаемые ассисты (xA) | Вбрасывания | Фолы | Отборы | Выиграно дуэлей | Выносы | Перехваты | Ошибки, приведшие к удару | Ошибки, приведшие к голу | Сэйвы вратаря | xGot после ударов в створ | Предотвращённые голы | Удары от ворот
+
+=== ПРОТОКОЛ МАТЧА: Интер — Лацио (MoCb0y5S)
+  27'′ Желтая карточка — Павар Б. (сторона 1)
+  29'′ Гол — Исаксен Г. (сторона 2)
+  46'′ Замена (выходит) — Димарко Ф. (сторона 1)
+  56'′ Гол — Исаксен Г. (сторона 2)
+  61'′ Замена (выходит) — Тюрам М. (сторона 1)
+  62'′ Замена (выходит) — Сучич П. (сторона 1)
+  69'′ Замена (выходит) — Тейлор К. (сторона 2)
+  70'′ Замена (выходит) — Фраттези Д. (сторона 2)
+  70'′ Желтая карточка — Ровелла Н. (сторона 2)
+  76'′ Гол — Спенс Дж. (сторона 1)
+  78'′ Замена (выходит) — Зелиньски П. (сторона 1)
+  79'′ Замена (выходит) — Дзакканьи М. (сторона 2)
+  83'′ Замена (выходит) — Барелла Н. (сторона 1)
+  85'′ Замена (выходит) — Нослин Т. (сторона 2)
+  85'′ Замена (выходит) — Флориани Р. (сторона 2)
+  88'′ Желтая карточка — Аканджи М. (сторона 1)
+  88'′ Желтая карточка — Флориани Р. (сторона 2)
+
+=== ВСЕ НАЗВАНИЯ СТРОК СТАТИСТИКИ, ЧТО ВСТРЕТИЛИСЬ: Ожидаемые голы (xG) | Владение мячом | Всего ударов | Удары в створ | Голевые моменты | Угловые | Передачи | Желтые карточки | xG в створ (xGOT) | Удары мимо | Ударов заблокировано | Удары из пределов штрафной | Удары из-за штрафной | Попадание в штангу | Касания мяча в штрафной соперника | Успешные передачи в разрез | Офсайды | Штрафные | Длинные передачи | Передачи в последней трети | Навесы | Ожидаемые ассисты (xA) | Вбрасывания | Фолы | Отборы | Выиграно дуэлей | Выносы | Перехваты | Ошибки, приведшие к удару | Ошибки, приведшие к голу | Сэйвы вратаря | xGot после ударов в створ | Предотвращённые голы | Удары от ворот
+
+=== ЛИЧНЫЕ ВСТРЕЧИ: Интер — Лацио (MoCb0y5S)
+  блок 1: Интер — *Лацио | 1:2 | турнир Суперкубок | начало 2026-12-22 20:00 UTC
+  блок 1: Лечче — *Интер | 1:5 | турнир Серия А | начало 2026-12-18 19:45 UTC
+  блок 1: Интер — Торино | 3:3 | турнир Серия А | начало 2026-12-13 14:00 UTC
+  блок 1: *Боруссия Д — Интер | 2:1 | турнир Лига чемпионов | начало 2026-12-09 20:00 UTC
+  блок 1: Фрозиноне — Интер | 4:4 | турнир Серия А | начало 2026-12-05 17:00 UTC
+  блок 1: *Интер — Дженоа | 1:0 | турнир Кубок Италии | начало 2026-12-01 20:00 UTC
+  блок 1: *Интер — Дженоа | 4:0 | турнир Серия А | начало 2026-11-28 19:45 UTC
+  блок 1: *Интер — Штутгарт | 2:0 | турнир Лига чемпионов | начало 2026-11-25 20:00 UTC
+  блок 1: Аталанта — Интер | 4:4 | турнир Серия А | начало 2026-11-22 19:45 UTC
+  блок 1: *Интер — Комо | 2:0 | турнир Серия А | начало 2026-11-08 17:00 UTC
+  блок 1: Фейеноорд — *Интер | 0:3 | турнир Лига чемпионов | начало 2026-11-03 20:00 UTC
+  блок 1: *Милан — Интер | 3:1 | турнир Серия А | начало 2026-10-31 19:45 UTC
+  блок 1: Венеция — *Интер | 0:2 | турнир Серия А | начало 2026-10-28 17:30 UTC
+
+=== ЧТО ВИДИТ ПРИЛОЖЕНИЕ (https://prognoz-sport.vercel.app)
+  футбольных событий в снимке: 478
+  Расинг Юнайтед — Маунт Плезант (fs-0p3K8XSE): строк статистики 6
+    «Владение мячом» 46% / 54% (46 / 54)
+    «Всего ударов» 6 / 12 (6 / 12)
+    «Удары в створ» 1 / 4 (1 / 4)
+    «Угловые» 3 / 5 (3 / 5)
+    «Желтые карточки» 0 / 5 (0 / 5)
+    «Удары мимо» 5 / 8 (5 / 8)
+  Тру-Джус — Монтего Бэй (fs-WWPijPCm): строк статистики 6
+    «Владение мячом» 43% / 57% (43 / 57)
+    «Всего ударов» 7 / 13 (7 / 13)
+    «Удары в створ» 5 / 9 (5 / 9)
+    «Угловые» 3 / 11 (3 / 11)
+    «Желтые карточки» 2 / 2 (2 / 2)
+    «Удары мимо» 2 / 4 (2 / 4)

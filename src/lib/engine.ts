@@ -2415,7 +2415,7 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
       flag: flag ?? countryFlagUrl(country),
       seasonWL: games.length ? `${w}В – ${l}П` : "нет матчей",
       surface: surf,
-      surfaceWL: sg.length ? `${sw}В – ${sl}П (${surf.toLowerCase()})` : apiOnly ? "Без данных" : "0В – 0П",
+      surfaceWL: !apiOnly && sg.length ? `${sw}В – ${sl}П (${surf.toLowerCase()})` : apiOnly ? "Без данных" : "0В – 0П",
       winPct: games.length ? Math.round((w / games.length) * 100) : 50,
       serveNote: games.length ? `Баланс сетов: ${setsWon}:${setsLost}` : undefined,
     };
