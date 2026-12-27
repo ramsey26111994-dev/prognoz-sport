@@ -1,23 +1,35 @@
 #!/usr/bin/env node
 /**
- * Publishes the two generated reports as bounded workflow annotations.
- * Artifact blob downloads are not required. Base64 chunks contain only the
- * already redacted technical reports; no connection string or bank data is read.
+ * Emits a bounded slice of a generated report as workflow annotations.
+ * Each annotation is below GitHub's 4 KB message limit and each run emits at
+ * most eight data annotations. Base64 makes reassembly lossless.
+ *
+ * Environment: REPORT=quality|plan|all, REPORT_PART=zero-based group index.
  */
 import { readFileSync } from "node:fs";
 
-const reports = [
-  ["quality-report", "readonly/quality-report.json"],
-  ["upcoming-plan", "readonly/upcoming-plan.json"],
-];
-const CHUNK = 6000;
+const CHUNK = 3500;
+const PER_RUN = 8;
+const report = process.env.REPORT || "quality";
+const part = Number(process.env.REPORT_PART || "0");
+if (!Number.isInteger(part) || part < 0) throw new Error("REPORT_PART must be a non-negative integer");
+if (!["quality", "plan", "all"].includes(report)) throw new Error("REPORT must be quality, plan, or all");
 
-for (const [title, path] of reports) {
+const reports = [
+  ["quality", "readonly/quality-report.json"],
+  ["plan", "readonly/upcoming-plan.json"],
+];
+
+for (const [name, path] of reports) {
+  if (report !== "all" && report !== name) continue;
   const value = JSON.parse(readFileSync(path, "utf8"));
   const encoded = Buffer.from(JSON.stringify(value), "utf8").toString("base64");
-  const parts = Math.max(1, Math.ceil(encoded.length / CHUNK));
-  for (let i = 0; i < parts; i++) {
+  const total = Math.max(1, Math.ceil(encoded.length / CHUNK));
+  const start = part * PER_RUN;
+  const end = Math.min(start + PER_RUN, total);
+  for (let i = start; i < end; i++) {
     const chunk = encoded.slice(i * CHUNK, (i + 1) * CHUNK);
-    console.log(`::notice title=${title} part ${i + 1}/${parts}::${chunk}`);
+    console.log(`::notice title=readonly-${name}-${i}/${total}::${chunk}`);
   }
+  if (start >= total) console.log(`::notice title=readonly-${name}-empty::${JSON.stringify({ part, total })}`);
 }
