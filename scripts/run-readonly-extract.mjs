@@ -15,6 +15,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectSource, maskSecrets } from "./db-migrate.mjs";
 
+const outDir = resolve(process.env.EXTRACT_OUT_DIR || "readonly");
+
 async function main() {
   const database = process.env.EXTRACT_DATABASE;
   if (database !== "aiven" && database !== "supabase") {
@@ -24,7 +26,6 @@ async function main() {
   if (!raw?.trim()) throw new Error(`нет read-only подключения для ${database}`);
 
   const root = process.cwd();
-  const outDir = resolve(process.env.EXTRACT_OUT_DIR || "readonly");
   const sql = (name) => readFileSync(resolve(root, "scripts", name), "utf8");
   const writeJson = (name, value) => writeFileSync(resolve(outDir, name), `${JSON.stringify(value, null, 2)}\n`, "utf8");
 
@@ -73,6 +74,18 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(maskSecrets(`Read-only extract failed: ${error?.message ?? String(error)}`));
+  const rawMessage = error?.message ?? String(error);
+  const message = maskSecrets(rawMessage).replace(/(?:postgres(?:ql)?:\/\/)[^\s]+/gi, "[connection redacted]");
+  try {
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(
+      resolve(outDir, "error.json"),
+      `${JSON.stringify({ message, code: typeof error?.code === "string" ? error.code : null }, null, 2)}\n`,
+      "utf8",
+    );
+  } catch {
+    // Logging must never hide the original failure or expose a connection string.
+  }
+  console.error(maskSecrets(`Read-only extract failed: ${message}`));
   process.exitCode = 1;
 });
