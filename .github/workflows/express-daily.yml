@@ -65,7 +65,7 @@ jobs:
               key: data.get(key)
               for key in (
                   "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
-                  "forced", "ready", "reason", "eventCount", "predictionCount", "candidateCount",
+                  "forced", "ready", "reason", "storageError", "eventCount", "predictionCount", "candidateCount",
                   "candidatePickCount", "candidateEventKeys", "availableCandidateCount",
                   "availableCandidateEventKeys", "existingTarget", "written", "deleted",
               )
