@@ -1,4 +1,14 @@
-import type { Odds, SourceTag } from "./types";
+import type { Enrich, Odds, SourceTag } from "./types";
+
+/** True only when at least one usable bookmaker row is present. */
+export function hasOddsLines(value: Odds | null | undefined): boolean {
+  return Boolean(
+    value &&
+      [value.books, value.ot, value.dc, value.btts, value.totals, value.hcps].some(
+        (list) => Array.isArray(list) && list.length > 0,
+      ),
+  );
+}
 
 /**
  * Объединяет линии разных агрегаторов, не смешивая рынки одной конторы.
@@ -44,13 +54,14 @@ export function mergeOdds(...parts: (Odds | null | undefined)[]): Odds | null {
   out.btts.sort((a, b) => a.prio - b.prio);
   out.totals.sort((a, b) => a.prio - b.prio || a.line - b.line);
   out.hcps.sort((a, b) => a.prio - b.prio || Math.abs(a.line) - Math.abs(b.line));
-  if (!out.books.length && !out.ot.length && !out.dc.length && !out.btts.length && !out.totals.length && !out.hcps.length) return null;
+  if (!hasOddsLines(out)) return null;
 
   const names = [...new Set(present.map((part) => part.source?.name).filter((name): name is string => Boolean(name)))];
   const statuses = new Set<SourceTag["status"]>();
   for (const part of present) if (part.source) statuses.add(part.source.status);
-  if (names.length === 1 && present.length === 1) out.source = present[0].source;
-  else if (names.length) {
+  if (names.length === 1 && (present.length === 1 || statuses.size === 1)) {
+    out.source = present.find((part) => part.source?.name === names[0])?.source;
+  } else if (names.length) {
     out.source = {
       name: names.join(" + "),
       status: statuses.size === 1 ? [...statuses][0]! : "ok",
@@ -58,4 +69,19 @@ export function mergeOdds(...parts: (Odds | null | undefined)[]): Odds | null {
     };
   }
   return out;
+}
+
+/**
+ * Display line for an enrichment. New records already contain the combined
+ * `odds`; older/partial records may only have the separate SportScore field.
+ * Avoid merging an already combined source twice (which would duplicate its
+ * attribution name).
+ */
+export function eventDisplayOdds(en?: Pick<Enrich, "odds" | "sportScoreOdds" | "oddsChecks"> | null): Odds | null {
+  const alreadyCombined = Boolean(
+    en?.odds?.source?.name?.includes("SportScore") ||
+      (!en?.sportScoreOdds &&
+        en?.oddsChecks?.some((check) => check.name.startsWith("SportScore · котировки") && check.status === "ok")),
+  );
+  return alreadyCombined ? (en?.odds ?? null) : mergeOdds(en?.odds, en?.sportScoreOdds);
 }

@@ -404,7 +404,13 @@ export function sportScoreMatchToGame(match: SportScoreMatch, perspective: "home
 }
 
 /** H2Hteam1/team2 должны совпасть с обеими сторонами матча, иначе пропускаем запись. */
-export function sportScoreH2HToGames(payload: unknown, team1: string, team2: string, now = Date.now()): Game[] {
+export function sportScoreH2HToGames(
+  payload: unknown,
+  team1: string,
+  team2: string,
+  now = Date.now(),
+  matchesTeam: (a: string, b: string) => boolean = sameTeam,
+): Game[] {
   const root = record(payload);
   const rows = Array.isArray(root?.matches) ? (root.matches as SportScoreMatch[]) : [];
   const out: Game[] = [];
@@ -415,10 +421,10 @@ export function sportScoreH2HToGames(payload: unknown, team1: string, team2: str
     const awaySlug = text(match.away_slug);
     const home = text(match.home);
     const away = text(match.away);
-    const firstHome = sameTeam(team1, homeSlug) || sameTeam(team1, home);
-    const firstAway = sameTeam(team1, awaySlug) || sameTeam(team1, away);
-    const secondHome = sameTeam(team2, homeSlug) || sameTeam(team2, home);
-    const secondAway = sameTeam(team2, awaySlug) || sameTeam(team2, away);
+    const firstHome = matchesTeam(team1, homeSlug) || matchesTeam(team1, home);
+    const firstAway = matchesTeam(team1, awaySlug) || matchesTeam(team1, away);
+    const secondHome = matchesTeam(team2, homeSlug) || matchesTeam(team2, home);
+    const secondAway = matchesTeam(team2, awaySlug) || matchesTeam(team2, away);
     const perspective = firstHome && secondAway ? "home" : firstAway && secondHome ? "away" : null;
     if (!perspective) continue;
     const game = sportScoreMatchToGame(match, perspective, now);

@@ -315,7 +315,13 @@ export interface Enrich {
   home: Game[];
   away: Game[];
   h2h: Game[];
+  /** Все реальные bookmaker rows для отображения, включая дополнительные источники. */
   odds: Odds | null;
+  /** Линия, которую модель и расчёт impact используют как входные данные.
+   * Optional только для старых кэшированных записей: там odds ещё был единственной линией. */
+  modelOdds?: Odds | null;
+  /** Последние реальные bookmaker rows SportScore, сохранённые отдельно для обновления кэша. */
+  sportScoreOdds?: Odds | null;
   oddsChecks?: SourceCheck[];
   injuries: { home: Injury[]; away: Injury[] } | null;
   injurySource: SourceTag;

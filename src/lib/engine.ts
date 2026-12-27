@@ -57,8 +57,9 @@ import {
   type LiveTennisMatch,
   type LiveTennisStatus,
 } from "./livetennisapi";
-import { fetchSportScoreFixtures, fetchSportScoreMatch, fillSportScoreOdds, sportScoreIncidents, sportScoreMatchId, sportScoreMatchToEvent, sportScoreStats } from "./sportscore";
-import { alignSportScoreMatch, applySportScoreMetadata, fetchSportScoreTennisFallback, flipSportScoreIncidents, flipSportScoreStats, usesSportScoreEnrich } from "./sportscoreFallback";
+import { fetchSportScoreFixtures, sportScoreMatchToEvent } from "./sportscore";
+import { alignSportScoreMatch, applySportScoreMetadata, usesSportScoreEnrich } from "./sportscoreFallback";
+import { applyCombinedSportScoreMetadata, archiveEventForm, fetchCombinedSportScoreFallback, sportScoreEventSport } from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, pickFactors, settleExpress } from "./express";
@@ -84,7 +85,7 @@ import {
 } from "./leagues";
 import { LP_WIKIS, dotaRoster, dotaTeams, lolRosters, wikiRosters, fetchDotaSeries, fetchLeaguepedia, fetchLiquipedia } from "./esports";
 import { hasMovioddsApi, movioddsLookup } from "./moviodds";
-import { mergeOdds } from "./odds";
+import { eventDisplayOdds, hasOddsLines, mergeOdds } from "./odds";
 import {
   CAT_RU,
   CONFIG,
@@ -245,6 +246,10 @@ function sanitizeEnrich(raw?: Enrich | null): Enrich | null {
     away: recentGames(raw.away, Number.MAX_SAFE_INTEGER),
     h2h: recentGames(raw.h2h, Number.MAX_SAFE_INTEGER),
     odds: sanitizeOdds(raw.odds),
+    // undefined is significant: it identifies a legacy cache record whose
+    // single odds object was also the model input.
+    modelOdds: raw.modelOdds === undefined ? undefined : sanitizeOdds(raw.modelOdds),
+    sportScoreOdds: raw.sportScoreOdds === undefined ? undefined : sanitizeOdds(raw.sportScoreOdds),
     oddsChecks: Array.isArray(raw.oddsChecks) ? raw.oddsChecks : undefined,
     injuries: raw.injuries
       ? {
@@ -1192,11 +1197,15 @@ async function analyseEsports(teams: Map<string, { rating: number }>) {
       e.state === "pre" && e.kind === "esport" && hasMovioddsApi()
         ? await check(oddsChecks, "MoviOdds · bet365", () => movioddsLookup(e), (o) => Boolean(sanitizeOdds(o)))
         : null;
+    const homeGames = games(e, e.home);
+    const awayGames = games(e, e.away);
+    const h2hGames = games(e, e.home, e.away);
     const en: Enrich = {
       at: Date.now(),
-      home: games(e, e.home),
-      away: games(e, e.away),
-      h2h: games(e, e.home, e.away),
+      home: homeGames,
+      away: awayGames,
+      h2h: h2hGames,
+      formChecks: [{ name: "Архив событий сайта", status: homeGames.length || awayGames.length || h2hGames.length ? "ok" : "empty" }],
       odds: sanitizeOdds(moviOdds),
       oddsChecks: oddsChecks.length ? oddsChecks : undefined,
       injuries: null,
@@ -1363,8 +1372,35 @@ async function retryFootballForm(ev: EvFull, en: Enrich): Promise<Enrich> {
   return next;
 }
 
+const SPORTSCORE_ODDS_CHECK = "SportScore · котировки";
+
+function sportScoreOddsCheck(en?: Enrich | null): SourceCheck | undefined {
+  return en?.oddsChecks?.find((item) => item.name.startsWith(SPORTSCORE_ODDS_CHECK));
+}
+
+/**
+ * Existing cards need an explicit enrichment/detail refresh after deployment.
+ * The timestamp is separate from the normal prediction queue so an odds-only
+ * refresh never has to recalculate a published pick.
+ */
+function sportScoreOddsRefreshDue(ev: EvFull, en?: Enrich | null, now = Date.now()): boolean {
+  if (!sportScoreEventSport(ev) || ev.state === "off") return false;
+  if (!en) return true;
+  const last = S.tried.get(`ss-odds:${ev.key}`) ?? 0;
+  // Migrate old combined cache rows once; they do not have a separate
+  // SportScore odds object yet. Respect the same cooldown after a failed
+  // migration so a broken provider cannot cause a reload loop.
+  if (sportScoreOddsCheck(en)?.status === "ok" && !en.sportScoreOdds) {
+    return !last || now - last >= 30 * 60_000;
+  }
+  if (!last) return true;
+  const soon = ev.state === "pre" && ev.ts - now < 90 * 60_000;
+  return now - last >= (soon ? 30 * 60_000 : 6 * HOUR);
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
+  const cachedEnrich = S.enrich.get(ev.key) ?? null;
   const team = ev.cat === "football" || ev.cat === "hockey" || ev.cat === "basketball";
   const checks: SourceCheck[] = [];
   const formChecks: SourceCheck[] = [];
@@ -1376,7 +1412,9 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const hasFsRef = Boolean(ev.ref);
   const emptyGames = { home: [] as Game[], away: [] as Game[], h2h: [] as Game[] };
   const [games, primaryOdds, fsOdds, moviOdds, inj, espnRanks] = await Promise.all([
-    hasFsRef ? fetchH2H(ev) : Promise.resolve(emptyGames),
+    hasFsRef
+      ? check(formChecks, "Flashscore · форма и H2H", () => fetchH2H(ev), (r) => Boolean(r.home.length || r.away.length || r.h2h.length)).then((r) => r ?? emptyGames)
+      : Promise.resolve(emptyGames),
     !post && hasFsRef && process.env.ODDS_API_KEY ? check(oddsChecks, "The Odds API", () => theOddsApiLookup(ev), hasLine) : Promise.resolve(null),
     hasFsRef ? check(oddsChecks, "Flashscore · линии букмекеров", () => fetchOdds(ev, post), hasLine) : Promise.resolve(null),
     !post && ev.cat === "tennis" && hasMovioddsApi()
@@ -1387,30 +1425,22 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     ev.cat === "tennis" && hasFsRef ? ensureRanks(ev).catch(() => null) : Promise.resolve(null),
   ]);
 
-  let sportScoreFallback: Awaited<ReturnType<typeof fetchSportScoreTennisFallback>> = null;
-  const needsSportScore =
-    ev.cat === "tennis" &&
-    (ev.state === "pre" || ev.state === "in") &&
-    Boolean(ev.sportScoreId || ev.sportScoreSlug) &&
-    (!games.home.length || !games.away.length || !games.h2h.length || !(hasLine(primaryOdds) || hasLine(fsOdds) || hasLine(moviOdds)));
-  if (needsSportScore) {
-    sportScoreFallback = await check(
-      formChecks,
-      "SportScore · теннис",
-      () => fetchSportScoreTennisFallback(ev),
-      (result) => Boolean(result && (result.home.length || result.away.length || result.h2h.length || result.odds)),
-    );
-    if (sportScoreFallback) {
-      games.home = mergeGames(games.home, sportScoreFallback.home);
-      games.away = mergeGames(games.away, sportScoreFallback.away);
-      games.h2h = mergeGames(games.h2h, sportScoreFallback.h2h, 20);
-    }
+  const archived = archiveEventForm([...S.events.values()], ev);
+  if (archived.found) {
+    games.home = mergeGames(games.home, archived.home);
+    games.away = mergeGames(games.away, archived.away);
+    games.h2h = mergeGames(games.h2h, archived.h2h, 20);
   }
+  // This marker also lets loadDetail refresh pre-multi-source cached enrichments
+  // once, without changing an already published prediction.
+  formChecks.push({ name: "Архив событий сайта", status: archived.found ? "ok" : "empty" });
 
   // Второй источник формы и личных встреч: 5DollarFootballAPI. Не заменяет Flashscore,
   // а дополняет его — берём объединение, поэтому данных становится больше, а не меньше.
+  // Он идёт до SportScore, чтобы не тратить fallback quota и не менять prediction rules
+  // там, где основной football source уже дал данные.
   let extraForm: FormAndH2H | null = null;
-  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
+  if (ev.cat === "football" && ev.prio >= 66 && ev.ref && hasFootballApi()) {
     extraForm = await check(formChecks, "5DollarFootballAPI · форма и личные встречи", () => formAndH2H(ev), (r) => r.found);
     if (extraForm?.found) {
       games.home = mergeGames(games.home, extraForm.home);
@@ -1419,10 +1449,74 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     }
   }
 
+  const sportScoreSupported = sportScoreEventSport(ev);
+  const sportScoreContext = hasFsRef || Boolean(ev.sportScoreId || ev.sportScoreSlug);
+  const formMissing = !games.home.length || !games.away.length || !games.h2h.length;
+  const sportScoreFormRequested = Boolean(sportScoreSupported) && sportScoreContext && (ev.state === "pre" || ev.state === "in") && formMissing;
+  // SportScore is attempted for every supported sport, not just tennis or
+  // events with a missing primary line. The adapter still requires an exact
+  // participant/time alignment before any bookmaker row is accepted.
+  const sportScoreOddsRequested = Boolean(sportScoreSupported) && sportScoreOddsRefreshDue(ev, cachedEnrich);
+  const needsSportScore = sportScoreFormRequested || sportScoreOddsRequested;
+  if (sportScoreOddsRequested) S.tried.set(`ss-odds:${ev.key}`, Date.now());
+  const previousSportScoreOddsCheck = sportScoreOddsCheck(cachedEnrich);
+  let sportScoreFallback: Awaited<ReturnType<typeof fetchCombinedSportScoreFallback>> = null;
+  if (needsSportScore) {
+    const sportScoreRequestChecks: SourceCheck[] = [];
+    const sportLabel = CAT_RU[ev.cat] ?? ev.cat;
+    sportScoreFallback = await check(
+      sportScoreRequestChecks,
+      `SportScore · ${sportLabel}`,
+      () =>
+        fetchCombinedSportScoreFallback(ev, {
+          homeForm: sportScoreFormRequested && !games.home.length,
+          awayForm: sportScoreFormRequested && !games.away.length,
+          h2h: sportScoreFormRequested && !games.h2h.length,
+          // Odds normally live only in match detail. Form-only lookups can use
+          // the fixture row; an odds lookup always asks for the detail.
+          detail: Boolean(ev.sportScoreId || ev.sportScoreSlug) || sportScoreOddsRequested,
+        }),
+      (result) =>
+        Boolean(
+          result &&
+            (result.home.length || result.away.length || result.h2h.length || result.odds),
+        ),
+    );
+    const requestStatus = sportScoreRequestChecks[0]?.status ?? "empty";
+    const datasetStatus = (found: boolean): SourceCheck["status"] => (requestStatus === "ok" ? (found ? "ok" : "empty") : requestStatus);
+    if (sportScoreFormRequested) {
+      formChecks.push(
+        { name: `SportScore · H2H · ${sportLabel}`, status: datasetStatus(Boolean(sportScoreFallback?.h2h.length)) },
+        { name: `SportScore · форма · ${sportLabel}`, status: datasetStatus(Boolean(sportScoreFallback?.home.length || sportScoreFallback?.away.length)) },
+      );
+    }
+    if (sportScoreOddsRequested || sportScoreFallback?.odds) {
+      oddsChecks.push({
+        name: `SportScore · котировки · ${sportLabel}`,
+        status: sportScoreFallback?.odds ? "ok" : requestStatus === "ok" ? "empty" : requestStatus,
+      });
+    } else if (previousSportScoreOddsCheck) {
+      oddsChecks.push(previousSportScoreOddsCheck);
+    }
+    if (sportScoreFallback) {
+      games.home = mergeGames(games.home, sportScoreFallback.home);
+      games.away = mergeGames(games.away, sportScoreFallback.away);
+      games.h2h = mergeGames(games.h2h, sportScoreFallback.h2h, 20);
+      const metadata = sportScoreFallback.alignment
+        ? applyCombinedSportScoreMetadata(ev, sportScoreFallback.match, sportScoreFallback.alignment)
+        : null;
+      if (metadata && S.events.get(ev.key) === ev) {
+        // Never mutate a concurrently refreshed event in place.
+        S.events.set(ev.key, metadata);
+        S.dirty.add(ev.key);
+      }
+    }
+  }
+
   // Обе забьют от Bet365: один запрос на матч. Дальше модель сама решает,
   // ставить ли ОЗ в прогноз — пороги, калибровка и расчёт результата у неё уже есть.
   let extraBtts: Odds["btts"] = [];
-  if (ev.cat === "football" && ev.prio >= 66 && ev.ref) {
+  if (ev.cat === "football" && ev.prio >= 66 && ev.ref && hasFootballApi()) {
     const bo = await check(oddsChecks, "5DollarFootballAPI · обе забьют", () => fetchBookOdds(ev), (r) => Boolean(r?.btts));
     if (bo?.btts) extraBtts = [{ book: "Bet 365", prio: 2, yes: bo.btts.yes, no: bo.btts.no, openYes: bo.btts.openYes, openNo: bo.btts.openNo }];
   }
@@ -1430,28 +1524,35 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // Для тенниса не отбрасываем Flashscore, когда ответил другой агрегатор:
   // разные конторы нужны для сравнения no-vig и edge. Hockey и остальные виды
   // сохраняют прежний priority/fallback, чтобы не менять старые правила.
-  const combinedOdds =
-    ev.cat === "tennis" ? fillSportScoreOdds(mergeOdds(primaryOdds, fsOdds, moviOdds), sportScoreFallback?.odds) : (primaryOdds ?? fsOdds);
-  let odds = sanitizeOdds(combinedOdds);
-  if (extraBtts.length && odds) {
-    const list = (odds.btts ??= []);
+  const baseOdds = ev.cat === "tennis" ? mergeOdds(primaryOdds, fsOdds, moviOdds) : (primaryOdds ?? fsOdds);
+  // Keep the SportScore-only rows for the next cache refresh. If this pass
+  // actually retried the provider, do not resurrect a stale failed line.
+  const sportScoreOdds = sanitizeOdds(
+    sportScoreFallback?.odds ?? (sportScoreOddsRequested ? null : cachedEnrich?.sportScoreOdds),
+  );
+  let modelOdds = sanitizeOdds(baseOdds);
+  if (extraBtts.length && modelOdds) {
+    const list = (modelOdds.btts ??= []);
     for (const b of extraBtts) if (!list.some((x) => /bet ?365/i.test(x.book))) list.push(b);
-  } else if (extraBtts.length && !odds) {
-    odds = sanitizeOdds({ books: [], ot: [], dc: [], btts: extraBtts, totals: [], hcps: [] });
+  } else if (extraBtts.length && !modelOdds) {
+    modelOdds = sanitizeOdds({ books: [], ot: [], dc: [], btts: extraBtts, totals: [], hcps: [] });
   }
-  if (!odds && !post && espnSlugFor(ev)) {
-    odds = sanitizeOdds(await check(oddsChecks, "ESPN · DraftKings", () => espnOddsFallback(ev), hasLine));
+  if (!modelOdds && !post && espnSlugFor(ev)) {
+    modelOdds = sanitizeOdds(await check(oddsChecks, "ESPN · DraftKings", () => espnOddsFallback(ev), hasLine));
   }
-  if (odds && !odds.source) {
-    odds.source = { name: "Flashscore Odds", status: "ok" };
+  if (modelOdds && !modelOdds.source) {
+    modelOdds.source = { name: "Flashscore Odds", status: "ok" };
   }
+  // The UI gets all real bookmaker rows, while modelOdds deliberately excludes
+  // the SportScore supplement. mergeOdds deduplicates equal book/market rows.
+  const odds = sanitizeOdds(mergeOdds(modelOdds, sportScoreOdds));
 
   let injuries = inj;
   let name = "Flashscore";
   let impact: Enrich["impact"] = null;
   let injuryChecks = checks;
   if (ev.cat === "basketball" && ev.state === "pre") {
-    const news = await basketNews(ev, { home: games.home, away: games.away, odds }, inj, checks, S.enrich.get(ev.key)?.impact).catch((e) => {
+    const news = await basketNews(ev, { home: games.home, away: games.away, odds: modelOdds }, inj, checks, S.enrich.get(ev.key)?.impact).catch((e) => {
       log(`травмы ${ev.home}:`, String(e).slice(0, 120));
       return null;
     });
@@ -1491,6 +1592,8 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
     apiMatches: extraForm?.found ? { home: extraForm.homeMatches.slice(0, 20), away: extraForm.awayMatches.slice(0, 20) } : null,
     standing,
     odds,
+    modelOdds,
+    sportScoreOdds,
     oddsChecks,
     injuries,
     injurySource: { name, status: injuries && filled(injuries) ? "ok" : "no_data" },
@@ -1506,7 +1609,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
             aPts: espnRanks?.aPts ?? null,
             source: r
               ? `Рейтинг ${r.tour || "ATP/WTA"} · Flashscore`
-              : (espnRanks?.source ?? (sportScoreFallback ? "SportScore · форма/H2H, без рейтинга" : "ATP / WTA")),
+              : (espnRanks?.source ?? (sportScoreFormRequested && sportScoreFallback ? "SportScore · форма/H2H, без рейтинга" : "ATP / WTA")),
           }
         : null,
   };
@@ -1540,7 +1643,7 @@ function nextTarget(workerIdx: number): EvFull | null {
       e.kind === "sport" && e.cat === "tennis" && e.state === "pre" && (hasMovioddsApi() || Boolean(e.sportScoreId || e.sportScoreSlug));
     if (e.kind !== "sport" || (!e.ref && !canWithoutFsRef)) continue;
     if (!visible.has(e.key)) continue;
-    if (S.tried.has(`lock:${e.key}`)) continue;
+    if (S.tried.has(`lock:${e.key}`) || S.tried.has(`ss-lock:${e.key}`)) continue;
     const en = S.enrich.get(e.key);
     const tried = S.tried.get(e.key) ?? 0;
     // К контрольным точкам перед стартом пересчитываем вне очереди
@@ -1566,6 +1669,72 @@ function nextTarget(workerIdx: number): EvFull | null {
   }
   if (best) S.tried.set(`lock:${best.key}`, now);
   return top >= 0 ? best : null;
+}
+
+/** Low-priority queue for display-only SportScore bookmaker rows. */
+function nextSportScoreOddsTarget(workerIdx = 0): EvFull | null {
+  const now = Date.now();
+  let best: EvFull | null = null;
+  let top = -Infinity;
+  let idx = 0;
+  for (const e of S.events.values()) {
+    idx++;
+    if (e.kind !== "sport" || !sportScoreEventSport(e) || e.state === "off") continue;
+    if (S.tried.has(`ss-lock:${e.key}`) || S.tried.has(`lock:${e.key}`) || S.detailJobs.has(e.key)) continue;
+    const en = S.enrich.get(e.key);
+    if (!sportScoreOddsRefreshDue(e, en, now)) continue;
+    const last = S.tried.get(`ss-odds:${e.key}`) ?? 0;
+    // A failed/migrated request must not be selected again by the other
+    // workers in the same pass. The provider cache has its own failure TTL.
+    if (last && now - last < 30 * 60_000) continue;
+    const modelInput = en?.modelOdds === undefined ? en?.odds : en?.modelOdds;
+    const soon = e.state === "pre" && e.ts - now < 90 * 60_000;
+    const statePriority = e.state === "pre" ? 300 : e.state === "in" ? 250 : e.ts > now - 40 * HOUR ? 80 : -150;
+    const score =
+      statePriority +
+      (en ? 0 : 400) +
+      (!hasOddsLines(modelInput) ? 180 : 0) +
+      (e.sportScoreId || e.sportScoreSlug ? 80 : 0) +
+      (soon ? 120 : 0) +
+      (e.prio ?? 50) / 100 +
+      ((idx + workerIdx) % 5) / 10;
+    if (score > top) {
+      best = e;
+      top = score;
+    }
+  }
+  if (best) S.tried.set(`ss-lock:${best.key}`, now);
+  return best;
+}
+
+/**
+ * Refresh enrichment/detail without calling applyPick for an existing card.
+ * This is deliberately separate from the normal prediction queue.
+ */
+async function analyseSportScoreOddsNext(workerIdx = 0, deadline = Infinity): Promise<number> {
+  if (Date.now() > deadline) return 0;
+  const ev = nextSportScoreOddsTarget(workerIdx);
+  if (!ev) return 0;
+  const hadEnrichment = Boolean(S.enrich.get(ev.key));
+  try {
+    const en = await buildEnrich(ev);
+    const currentEvent = S.events.get(ev.key) ?? ev;
+    S.enrich.set(ev.key, en);
+    const detail = S.detail.get(ev.key);
+    if (detail) S.detail.set(ev.key, { ...detail, enrich: en, at: Math.max(detail.at, Date.now()) });
+    S.dirty.add(ev.key);
+    // A newly discovered event follows the normal initial prediction path.
+    // Existing cards are display-only refreshes and keep their saved pick.
+    if (!hadEnrichment && !S.preds.has(ev.key)) await applyPick(currentEvent, en);
+    touch();
+  } catch (e) {
+    S.tried.set(`ss-odds:${ev.key}`, Date.now());
+    log(`SportScore котировки ${ev.home} — ${ev.away}:`, String(e).slice(0, 140));
+    await sleep(250);
+  } finally {
+    S.tried.delete(`ss-lock:${ev.key}`);
+  }
+  return 1;
 }
 
 /** Возвращает число обработанных матчей: 0 означает, что очередь пуста. */
@@ -1616,6 +1785,10 @@ async function analyseNext(workerIdx = 0, deadline = Infinity): Promise<number> 
       await loadDetail(t);
       done++;
     }
+  }
+  if (workerIdx === 0 && Date.now() < deadline) {
+    const oddsDone = await analyseSportScoreOddsNext(0, deadline);
+    if (oddsDone) done++;
   }
   return done;
 }
@@ -2349,7 +2522,8 @@ async function prune() {
 // ---------- Сборка аналитики страницы события (EventAnalytics) ----------
 
 function fresh(ev: EvFull, d?: Detail): boolean {
-  if (!d) return false;
+  if (!d || S.detailJobs.has(ev.key)) return false;
+  if (sportScoreOddsRefreshDue(ev, S.enrich.get(ev.key))) return false;
   // Запись от прошлой версии: в ней ещё нет потерь и проверок источников
   if (ev.kind === "sport" ? d.losses === undefined || (d.losses && !d.losses.judged) : !d.leaderChecks?.length) return false;
   if (ev.kind === "esport") return d.enrich?.at === S.enrich.get(ev.key)?.at;
@@ -2446,8 +2620,9 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
   let probs: Detail["probs"] = m ? { h: m.h, d: ev.cat === "football" || ev.cat === "hockey" ? m.d : null, a: m.a } : null;
   let noVigProbs: Detail["noVigProbs"] = null;
 
-  const b = en?.odds?.books?.[0];
-  const ot = en?.odds?.ot?.[0];
+  const modelOdds = en?.modelOdds === undefined ? en?.odds : en?.modelOdds;
+  const b = modelOdds?.books?.[0];
+  const ot = modelOdds?.ot?.[0];
   if (b) {
     const nv = b.d ? noVig(b.h, b.d, b.a) : noVig(b.h, b.a);
     noVigProbs = { h: nv[0], d: b.d ? nv[1] : null, a: b.d ? nv[2] : nv[1], book: b.book };
@@ -2777,20 +2952,51 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   };
 }
 
+/** Local archive fallback for events that have no primary ref and no SportScore selector. */
+function buildArchiveOnlyEnrich(ev: EvFull): Enrich {
+  const archived = archiveEventForm([...S.events.values()], ev);
+  return {
+    at: Date.now(),
+    home: archived.home,
+    away: archived.away,
+    h2h: archived.h2h,
+    odds: null,
+    injuries: null,
+    injurySource: { name: ev.source, status: "no_data" },
+    formChecks: [{ name: "Архив событий сайта", status: archived.found ? "ok" : "empty" }],
+  };
+}
+
 function loadDetail(ev: EvFull): Promise<Detail | null> {
   const run = S.detailJobs.get(ev.key);
   if (run) return run;
   const job = (async () => {
     const now = Date.now();
     const predictionAllowed = bLeaguePredictionAllowed(ev);
-    let en = S.enrich.get(ev.key) ?? null;
-    const sportScoreLiveFallback = ev.cat === "tennis" && (ev.state === "pre" || ev.state === "in") && Boolean(ev.sportScoreId || ev.sportScoreSlug);
-    if (!en && predictionAllowed && (!isSportScoreOnly(ev) || ev.state !== "post") && (ev.ref || sportScoreLiveFallback || (ev.cat === "tennis" && hasMovioddsApi()))) {
-      en = await buildEnrich(ev).catch(() => null);
-      if (en) {
+    const cachedEnrich = S.enrich.get(ev.key) ?? null;
+    let en = cachedEnrich;
+    const sportScoreSupported = Boolean(sportScoreEventSport(ev));
+    const sportScoreLiveFallback = sportScoreSupported && (ev.state === "pre" || ev.state === "in") && Boolean(ev.sportScoreId || ev.sportScoreSlug);
+    const sportScoreOddsRefresh = sportScoreOddsRefreshDue(ev, cachedEnrich);
+    const esportsArchiveFallback = ev.kind === "esport";
+    const needsCombinedRefresh = Boolean(cachedEnrich) && !cachedEnrich?.formChecks?.some((check) => check.name === "Архив событий сайта");
+    const canBuildEnrich =
+      (predictionAllowed || sportScoreOddsRefresh) &&
+      (!isSportScoreOnly(ev) || ev.state !== "post" || sportScoreOddsRefresh) &&
+      (ev.ref || sportScoreLiveFallback || esportsArchiveFallback || (ev.cat === "tennis" && hasMovioddsApi()) || (sportScoreSupported && sportScoreOddsRefresh));
+    if (canBuildEnrich && (!en || needsCombinedRefresh || sportScoreOddsRefresh)) {
+      const refreshed = await buildEnrich(ev).catch(() => null);
+      if (refreshed) {
+        en = refreshed;
         S.enrich.set(ev.key, en);
-        await applyPick(ev, en);
-      }
+        // A cache-format refresh is display-only. Only a previously missing
+        // enrichment follows the normal prediction creation path.
+        if (!cachedEnrich) await applyPick(ev, en);
+      } else if (!cachedEnrich) en = null;
+    } else if (ev.kind === "sport" && !isSportScoreOnly(ev) && !ev.ref && !sportScoreLiveFallback && (!en || needsCombinedRefresh)) {
+      en = buildArchiveOnlyEnrich(ev);
+      S.enrich.set(ev.key, en);
+      S.dirty.add(ev.key);
     }
     const d = baseDetail(ev, en);
     if (ev.ref) {
@@ -2826,27 +3032,20 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
       d.stats = stats;
       d.incidents = inc;
     } else await squadBlocks(ev, en, d).catch(() => {});
-    const sportScoreSelector = ev.sportScoreId ? { id: ev.sportScoreId } : ev.sportScoreSlug ? { slug: ev.sportScoreSlug } : null;
-    if (ev.cat === "tennis" && sportScoreSelector && (ev.state === "in" || ev.state === "post") && (!d.stats.length || !d.incidents.length)) {
-      const sportScoreDetail = await fetchSportScoreMatch("tennis", sportScoreSelector).catch(() => null);
+    if (sportScoreEventSport(ev) && (ev.state === "in" || ev.state === "post") && (!d.stats.length || !d.incidents.length)) {
+      const sportScoreDetail = await fetchCombinedSportScoreFallback(ev, {
+        homeForm: false,
+        awayForm: false,
+        h2h: false,
+        search: false,
+        detail: true,
+      }).catch(() => null);
       if (sportScoreDetail) {
-        const match = sportScoreDetail.data;
-        const alignment = alignSportScoreMatch(match, ev);
-        const returnedId = sportScoreMatchId(match);
-        const ownEvent = ev.source === "SportScore" && (!returnedId || !ev.sportScoreId || returnedId === ev.sportScoreId);
-        const compatible = (!alignment && !ownEvent ? false : !ev.sportScoreId || !returnedId || returnedId === ev.sportScoreId);
-        if (compatible) {
-          const flip = Boolean(alignment?.flip);
-          if (!d.stats.length) {
-            const stats = sportScoreStats(match);
-            d.stats = flip ? flipSportScoreStats(stats) : stats;
-            if (d.stats.length) d.statsSource = { name: "SportScore", status: "fallback", note: "SportScore · протокол матча" };
-          }
-          if (!d.incidents.length) {
-            const incidents = sportScoreIncidents(match);
-            d.incidents = flip ? flipSportScoreIncidents(incidents) : incidents;
-          }
+        if (!d.stats.length && sportScoreDetail.stats.length) {
+          d.stats = sportScoreDetail.stats;
+          d.statsSource = { name: "SportScore", status: "fallback", note: "SportScore · протокол матча" };
         }
+        if (!d.incidents.length && sportScoreDetail.incidents.length) d.incidents = sportScoreDetail.incidents;
       }
     }
     d.at = Date.now();
@@ -2891,8 +3090,10 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
   let d = S.detail.get(key) ?? null;
   let ready = fresh(ev, d ?? undefined);
   if (!ready) {
+    const sportScoreRefresh = sportScoreOddsRefreshDue(ev, S.enrich.get(key));
     const job = loadDetail(ev).catch(() => null);
-    const got = await Promise.race([job, sleep(d ? Math.min(wait, 350) : wait).then(() => null)]);
+    const waitMs = d ? (sportScoreRefresh ? Math.min(wait, 5_000) : Math.min(wait, 350)) : wait;
+    const got = await Promise.race([job, sleep(waitMs).then(() => null)]);
     if (got) [d, ready] = [got, true];
   }
   const cur = S.events.get(key) ?? ev;
@@ -2965,7 +3166,8 @@ function view(e: EvFull, full = false): Ev {
     rest.fallbackNote = rest.fallbackNote?.includes(note) ? rest.fallbackNote : [rest.fallbackNote, note].filter(Boolean).join("; ");
   }
   const predictionAllowed = bLeaguePredictionAllowed(e);
-  const b = en?.odds?.books?.[0] ?? (en?.odds?.ot?.[0] ? { ...en.odds.ot[0], d: null } : null);
+  const displayOdds = eventDisplayOdds(en);
+  const b = displayOdds?.books?.[0] ?? (displayOdds?.ot?.[0] ? { ...displayOdds.ot[0], d: null } : null);
   const restObj = en
     ? (() => {
         const r = computeRest(e.ts, en.home, en.away, S.model.learned?.restWeight);
@@ -3020,7 +3222,9 @@ function view(e: EvFull, full = false): Ev {
     ...rest,
     ...(noCalc ? { noCalc: true } : {}),
     ...(noCalcNote ? { noCalcNote } : {}),
-    line: rest.line ?? (canComputePrediction(e, en) && b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
+    // line is display metadata, not a prediction input. SportScore-only rows
+    // may therefore be shown even when the model is intentionally suppressed.
+    line: rest.line ?? (b ? { h: b.h, d: b.d, a: b.a, book: b.book } : null),
     rest: restObj,
     pred: predView && !full ? slim(predView) : predView,
   };

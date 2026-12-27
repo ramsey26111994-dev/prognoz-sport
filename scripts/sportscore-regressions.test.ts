@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { EvFull, Odds } from "../src/lib/types";
 import { alignSportScoreMatch, applySportScoreMetadata, flipSportScoreIncidents, flipSportScoreOdds, flipSportScoreStats, usesSportScoreEnrich } from "../src/lib/sportscoreFallback";
+import { eventDisplayOdds, hasOddsLines, mergeOdds } from "../src/lib/odds";
 import {
   SPORTSCORE_ATTRIBUTION_TEXT,
   SPORTSCORE_ATTRIBUTION_URL,
@@ -148,6 +149,61 @@ assert.equal(usesSportScoreEnrich({ odds: null }), false);
 assert.equal(usesSportScoreEnrich({ odds: null, formChecks: [{ name: "SportScore · теннис", status: "error" }] }), false);
 assert.equal(usesSportScoreEnrich({ odds: null, formChecks: [{ name: "SportScore · теннис", status: "ok" }] }), true);
 assert.equal(usesSportScoreEnrich({ odds: parsedOdds }), true, "fallback odds also block model recalculation");
+
+const primaryOdds: Odds = {
+  books: [{ book: "bet365", prio: 1, h: 2.1, d: null, a: 3.2 }],
+  ot: [], dc: [], btts: [], totals: [], hcps: [],
+  source: { name: "Flashscore", status: "ok" },
+};
+const supplementalOdds: Odds = {
+  books: [{ book: "Pinnacle", prio: 8, h: 2.0, d: null, a: 3.4 }],
+  ot: [], dc: [], btts: [], totals: [], hcps: [],
+  source: { name: "SportScore", status: "fallback" },
+};
+const mergedOdds = mergeOdds(primaryOdds, supplementalOdds);
+assert.ok(mergedOdds);
+assert.equal(mergedOdds.books.length, 2, "SportScore adds another real bookmaker instead of replacing the primary line");
+assert.equal(mergedOdds.books[0].book, "bet365", "primary bookmaker priority is retained");
+assert.equal(hasOddsLines(mergedOdds), true);
+assert.equal(hasOddsLines({ books: [], ot: [], dc: [], btts: [], totals: [], hcps: [] }), false);
+assert.equal(
+  eventDisplayOdds({ odds: mergedOdds, sportScoreOdds: supplementalOdds, oddsChecks: [] }),
+  mergedOdds,
+  "an already combined display line is not merged and attributed twice",
+);
+const partialDisplay = eventDisplayOdds({ odds: primaryOdds, sportScoreOdds: supplementalOdds, oddsChecks: [] });
+assert.equal(partialDisplay?.books.length, 2, "partial cache payloads still receive the SportScore supplement");
+assert.equal(partialDisplay?.source?.name.includes("SportScore + SportScore"), false);
+assert.equal(
+  eventDisplayOdds({
+    odds: null,
+    sportScoreOdds: supplementalOdds,
+    oddsChecks: [{ name: "SportScore · котировки · Теннис", status: "ok" as const }],
+  })?.books[0].book,
+  "Pinnacle",
+  "a success check never hides a separately cached SportScore line",
+);
+const supplementedEnrich = {
+  odds: mergedOdds,
+  modelOdds: primaryOdds,
+  sportScoreOdds: supplementalOdds,
+  oddsChecks: [{ name: "SportScore · котировки · Теннис", status: "ok" as const }],
+};
+assert.equal(
+  usesSportScoreEnrich(supplementedEnrich),
+  false,
+  "a display-only SportScore supplement does not disable a prediction with a primary model line",
+);
+assert.equal(
+  usesSportScoreEnrich({ ...supplementedEnrich, modelOdds: null }),
+  true,
+  "SportScore-only lines retain the conservative no-recalculation guard",
+);
+assert.equal(
+  usesSportScoreEnrich({ ...supplementedEnrich, formChecks: [{ name: "SportScore · H2H", status: "ok" as const }] }),
+  true,
+  "SportScore form/H2H still follows the existing model guard",
+);
 
 assert.equal(isSportScoreSport("tennis"), true);
 assert.equal(isSportScoreSport("ice-hockey"), false);

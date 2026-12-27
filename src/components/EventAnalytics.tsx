@@ -6,6 +6,7 @@ import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, Rest
 import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { formWindow, gameResult, h2hView, recentGames } from "@/lib/game";
+import { eventDisplayOdds } from "@/lib/odds";
 import { fillLeaderPhotos, leaderNumber, lineupPhotoCandidates } from "@/lib/leaders";
 import { useData } from "./data";
 import { useEventDetails } from "./useEventDetails";
@@ -479,20 +480,27 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
   const losses = d?.losses;
   const impact = en?.impact;
-  const sportScoreH2hUsed = ev.cat === "tennis" && Boolean(en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok"));
+  const sportScoreDataUsed = Boolean(en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok"));
   const h2hSource =
-    ev.source === "SportScore" || (sportScoreH2hUsed && ev.source === "LiveTennisAPI")
+    ev.source === "SportScore"
       ? "SportScore · архив матчей"
-      : sportScoreH2hUsed
-        ? "Flashscore + SportScore · архив матчей"
+      : sportScoreDataUsed
+        ? "Несколько источников · архив матчей"
         : ev.kind === "esport"
           ? ev.source
           : "Flashscore · архив матчей";
   const h2hStatus: SourceCheck["status"] = en ? (en.h2h.length ? "ok" : "empty") : ev.source === "SportScore" ? "empty" : "error";
-  const h2hChecks: SourceCheck[] = [
-    { name: h2hSource, status: h2hStatus },
-    ...(ev.cat === "football" || ev.cat === "tennis" ? (en?.formChecks ?? []) : []),
-  ];
+  const h2hChecks: SourceCheck[] = [{ name: h2hSource, status: h2hStatus }, ...(en?.formChecks ?? [])];
+  const formSource =
+    ev.source === "SportScore"
+      ? "SportScore · форма"
+      : sportScoreDataUsed
+        ? "Несколько источников · форма"
+        : ev.kind === "esport"
+          ? `${ev.source} · форма`
+          : "Flashscore · форма";
+  const formStatus: SourceCheck["status"] = en ? (en.home.length || en.away.length ? "ok" : "empty") : ev.source === "SportScore" ? "empty" : "error";
+  const formSourceChecks: SourceCheck[] = [{ name: formSource, status: formStatus }, ...(en?.formChecks ?? [])];
   const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
   // Старый localStorage может содержать лидеров без foto, хотя текущий состав
   // уже пришёл с фото. Добираем их здесь же, не ожидая пересчёта модели.
@@ -509,13 +517,16 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
     ev.source === "SportScore" ||
       ev.fallbackNote?.includes("SportScore") ||
       en?.odds?.source?.name?.includes("SportScore") ||
+      en?.sportScoreOdds != null ||
       en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
       en?.oddsChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
       d?.statsSource?.name === "SportScore" ||
       d?.tennis?.source?.name?.includes("SportScore"),
   );
   const on = isSaved(ev.key);
-  const odds = en?.odds;
+  // The helper uses the already combined line and also supports older/partial
+  // cache payloads with a separate SportScore odds field.
+  const odds = eventDisplayOdds(en);
   const books = odds?.books ?? [];
   const otBooks = odds?.ot ?? [];
   const dcBooks = odds?.dc ?? [];
@@ -1212,6 +1223,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                   {showAllH2H ? "Свернуть список H2H" : `Показать все ${h2.length} личных встреч`}
                 </button>
               )}
+              <Checks list={h2hChecks} className="mt-2" />
             </div>
           ) : (
             <NoDataBox title="Личных встреч в архиве не найдено" checks={h2hChecks} />
@@ -1221,16 +1233,19 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         {/* 6. ФОРМА КОМАНД + ГРАФИК */}
         <Block sub="Форма команд" title="Последние матчи и график результативности" hint="вверх забито · вниз пропущено">
           {gh.length > 0 || ga.length > 0 ? (
-            <div className="space-y-4">
-              <FormBars games={gh} side={home} color={HOME} />
-              <FormBars games={ga} side={away} color={AWAY} />
-              <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                <RecentMatchList games={gh} side={home} isTennis={ev.cat === "tennis"} />
-                <RecentMatchList games={ga} side={away} isTennis={ev.cat === "tennis"} />
+            <>
+              <div className="space-y-4">
+                <FormBars games={gh} side={home} color={HOME} />
+                <FormBars games={ga} side={away} color={AWAY} />
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  <RecentMatchList games={gh} side={home} isTennis={ev.cat === "tennis"} />
+                  <RecentMatchList games={ga} side={away} isTennis={ev.cat === "tennis"} />
+                </div>
               </div>
-            </div>
+              <Checks list={formSourceChecks} className="mt-2" />
+            </>
           ) : (
-            <NoDataBox title="История последних матчей не найдена" checks={h2hChecks} />
+            <NoDataBox title="История последних матчей не найдена" checks={formSourceChecks} />
           )}
         </Block>
 

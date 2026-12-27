@@ -76,13 +76,32 @@ export interface SportScoreAlignment {
   score: number;
 }
 
-/** True only when SportScore contributed usable data to an enrichment. */
-export function usesSportScoreEnrich(en?: Pick<Enrich, "formChecks" | "oddsChecks" | "odds"> | null): boolean {
-  return Boolean(
-    en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
-      en?.oddsChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
-      en?.odds?.source?.name?.includes("SportScore"),
-  );
+const hasBookmakerLines = (odds?: Odds | null): boolean =>
+  Boolean(odds && [odds.books, odds.ot, odds.dc, odds.btts, odds.totals, odds.hcps].some((list) => list?.length));
+
+/**
+ * True when SportScore data must keep the old conservative model behavior.
+ *
+ * New enrichments separate display odds (`odds`) from model input (`modelOdds`).
+ * A SportScore supplement therefore does not disable a prediction when a primary
+ * line exists. SportScore-only lines and SportScore form/H2H keep the legacy
+ * no-recalculation guard. Old cache records have no modelOdds and retain the
+ * original behavior exactly.
+ */
+export function usesSportScoreEnrich(
+  en?: Pick<Enrich, "formChecks" | "oddsChecks" | "odds" | "modelOdds" | "sportScoreOdds"> | null,
+): boolean {
+  const formUsed = Boolean(en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok"));
+  if (en?.modelOdds === undefined) {
+    return Boolean(
+      formUsed ||
+        en?.oddsChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
+        en?.odds?.source?.name?.includes("SportScore") ||
+        (en?.sportScoreOdds && !en?.odds),
+    );
+  }
+  if (formUsed) return true;
+  return Boolean(en?.sportScoreOdds && !hasBookmakerLines(en.modelOdds));
 }
 
 /** Match both players and a nearby start; ambiguous orientations are rejected. */

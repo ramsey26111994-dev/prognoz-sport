@@ -679,7 +679,9 @@ function expectedScore(
 export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const lw = st.learned ?? freshLearned();
   const m = statModel(ev.cat, e, ev.bo, ev.surface, lw, ev.ts);
-  const o = e.odds;
+  // SportScore can add display-only bookmaker rows. Never let those rows
+  // silently become a second model input; old cache records keep their odds.
+  const o = e.modelOdds === undefined ? e.odds : e.modelOdds;
   if (!m && !o) return null;
 
   const homeG = modelGames(e.home);
