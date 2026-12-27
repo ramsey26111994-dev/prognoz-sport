@@ -28,7 +28,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 16,
+  rulesRev: 17,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -354,6 +354,128 @@ const h2hAverageTotal = (g: Game[]): number | null => {
   });
   return weight ? total / weight : null;
 };
+
+export interface WeakMatchupAnalysis {
+  /** True only for a future match with two weak sides and no clear advantage. */
+  active: boolean;
+  clearAdvantage: boolean;
+  formTotal: number | null;
+  h2hTotal: number | null;
+  expectedTotal: number | null;
+  samples: number;
+  /** Empirical over probability for a total line, or null when there is no basis. */
+  probability: (line: number) => number | null;
+}
+
+const gameTotal = (game: Game): number | null =>
+  Number.isFinite(game.gf + game.ga) && game.gf + game.ga >= 0 ? game.gf + game.ga : null;
+const winShare = (games: Game[]): number => {
+  if (!games.length) return 0.5;
+  return games.reduce((sum, game) => {
+    const result = gameResult(game);
+    return sum + (result === "W" ? 1 : result === "D" ? 0.5 : 0);
+  }, 0) / games.length;
+};
+
+/**
+ * A conservative fallback for weak-vs-weak meetings. It is deliberately not a
+ * general claim that two teams are bad: both recent form and, when available,
+ * the table must support that reading. A clear table/H2H edge disables the
+ * guard; other confident non-handicap markets still keep their priority.
+ *
+ * The total estimate uses the last 10 unique games per side and the last 10
+ * H2H meetings. H2H has a smaller weight because it is often a small sample.
+ */
+export function analyzeWeakMatchup(
+  ev: {
+    cat: EvFull["cat"];
+    kind: EvFull["kind"];
+    state: EvFull["state"];
+    ts: number;
+    bo?: number | null;
+  },
+  home: Game[],
+  away: Game[],
+  h2h: Game[],
+  standing?: Enrich["standing"],
+  now = Date.now(),
+): WeakMatchupAnalysis {
+  const homeForm = recentGames(home, 10);
+  const awayForm = recentGames(away, 10);
+  const h2hAll = recentGames(h2h, 20);
+  const h2hForm = h2hAll.slice(0, 10);
+  const supported = ev.cat !== "basketball";
+  const future = ev.state === "pre" && ev.ts > now;
+
+  const standingWeak = Boolean(standing && standing.hWinPct < 0.5 && standing.aWinPct < 0.5);
+  const formWeak =
+    homeForm.length >= 3 &&
+    awayForm.length >= 3 &&
+    winShare(homeForm) <= 0.5 &&
+    winShare(awayForm) <= 0.5;
+  const weak = standingWeak || formWeak;
+
+  const standingClear = Boolean(
+    standing &&
+      Number.isFinite(standing.hPos) &&
+      Number.isFinite(standing.aPos) &&
+      ((Math.abs(standing.hPos - standing.aPos) >= 5 && Math.abs(standing.hWinPct - standing.aWinPct) >= 0.1) ||
+        Math.abs(standing.hWinPct - standing.aWinPct) >= 0.2),
+  );
+  const h2hHomeWins = h2hAll.filter((game) => gameResult(game) === "W").length;
+  const h2hAwayWins = h2hAll.filter((game) => gameResult(game) === "L").length;
+  const h2hClear =
+    h2hAll.length >= 3 &&
+    Math.abs(h2hHomeWins - h2hAwayWins) >= 2 &&
+    Math.abs(h2hHomeWins - h2hAwayWins) / h2hAll.length >= 0.25;
+  const clearAdvantage = standingClear || h2hClear;
+  const active = future && supported && weak && !clearAdvantage;
+
+  const sideTotals = [homeForm, awayForm]
+    .map((games) => games.map(gameTotal).filter((value): value is number => value != null))
+    .filter((values) => values.length > 0)
+    .map(avg);
+  const formTotal = sideTotals.length ? avg(sideTotals) : null;
+  const h2hTotals = h2hForm.map(gameTotal).filter((value): value is number => value != null);
+  const h2hTotal = h2hTotals.length ? avg(h2hTotals) : null;
+  const h2hWeight = h2hTotals.length >= 3 ? 0.35 : h2hTotals.length === 2 ? 0.2 : 0;
+  const expectedTotal =
+    formTotal == null
+      ? h2hTotal
+      : h2hTotal == null || !h2hWeight
+        ? formTotal
+        : formTotal * (1 - h2hWeight) + h2hTotal * h2hWeight;
+  const allTotals = [
+    ...homeForm.map(gameTotal),
+    ...awayForm.map(gameTotal),
+    ...h2hTotals,
+  ].filter((value): value is number => value != null);
+  const samples = allTotals.length;
+  const minSigma = ev.cat === "football" || ev.cat === "hockey" ? 1.25 : 0.8;
+  const sigma = expectedTotal == null
+    ? null
+    : clamp(
+        Math.sqrt(samples ? avg(allTotals.map((value) => (value - expectedTotal) ** 2)) : 0),
+        samples < 4 ? Math.max(minSigma, 1.2) : minSigma,
+        ev.cat === "football" || ev.cat === "hockey" ? 4 : 2.5,
+      );
+  const best = ev.cat === "volleyball" ? 5 : ev.cat === "tennis" || ev.cat === "esports" ? ev.bo ?? 3 : null;
+
+  return {
+    active,
+    clearAdvantage,
+    formTotal,
+    h2hTotal,
+    expectedTotal,
+    samples,
+    probability: (line: number) => {
+      if (!active || expectedTotal == null || sigma == null || !Number.isFinite(line)) return null;
+      // Do not turn an impossible set/map line into a confident total.
+      if (best != null && line > best + 0.6) return null;
+      return clamp(1 - cdf((line - expectedTotal) / sigma), 0.03, 0.97);
+    },
+  };
+}
 
 export interface StatModel {
   n: number;
@@ -687,6 +809,17 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const homeG = modelGames(e.home);
   const awayG = modelGames(e.away);
   const h2hGames = modelGames(e.h2h);
+  const weakMatchup = analyzeWeakMatchup(ev, homeG, awayG, h2hGames, e.standing);
+  const totalStat = (line: number, unit: LineUnit | null): number | null => {
+    if (unit === "games") return null;
+    const base = m?.total(line) ?? null;
+    if (!weakMatchup.active) return base;
+    const empirical = weakMatchup.probability(line);
+    if (empirical == null) return base;
+    // Keep the structural set/map model as a small safeguard, while making
+    // the requested recent scoring/H2H calculation the main total signal.
+    return base == null ? empirical : clamp(base * 0.25 + empirical * 0.75, 0.03, 0.97);
+  };
   // Защита рейтинга относится только к ещё не начавшимся прогнозам. Ретро-
   // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
   // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
@@ -767,13 +900,22 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     // линии ограничиваем жёстче — именно такие расхождения чаще всего дают
     // промах «статистика завысила шанс». Когда статистика осторожнее рынка,
     // полный допуск guard оставляем.
+    const weakTotal = market === "total" && weakMatchup.active && unit !== "games";
     const guardedStat =
-      noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, pS > noVigP ? guard * 0.7 : guard) : pS;
+      weakTotal && pS != null
+        ? pS
+        : noVigP != null && pS != null
+          ? noVigP + clamp(pS - noVigP, -guard, pS > noVigP ? guard * 0.7 : guard)
+          : pS;
     // Тоталы по сетам/играм (теннис, волейбол, киберспорт): вероятность третьего
     // сета рынок систематически занижает, а стат-модель считает её по форме и
     // рейтингу напрямую. Поэтому здесь вес статистики минимум 35%, а не 5–12%:
     // иначе «ТМ 2.5 сетов 78%» при реальной оценке ~65% повторяет только котировку.
-    const wsEff = market === "total" && (unit === "sets" || unit === "games") ? Math.max(ws, 0.35) : ws;
+    const wsEff = weakTotal
+      ? Math.max(ws, 0.65)
+      : market === "total" && (unit === "sets" || unit === "games")
+        ? Math.max(ws, 0.35)
+        : ws;
     const rawBlend =
       noVigP == null
         ? 0.5 + (guardedStat! - 0.5) * 0.88
@@ -991,7 +1133,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   for (const { line, unit, arr } of byLine("total", o?.totals ?? [])) {
     const pO = avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[0]));
-    const s = m && unit !== "games" ? m.total(line) : null;
+    const s = unit !== "games" ? totalStat(line, unit) : null;
     const qO = bestQuote(arr, (t) => t.over, (t) => t.openOver);
     const qU = bestQuote(arr, (t) => t.under, (t) => t.openUnder);
     add("total", "over", `ТБ ${line}${unitName(unit, ev)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
@@ -1022,8 +1164,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
                 : [2.5];
     const unit = ev.kind === "esport" ? " карт" : ev.cat === "volleyball" || ev.cat === "tennis" ? " сетов" : "";
     for (const l of lines) {
-      add("total", "over", `ТБ ${l}${unit}`, l, null, m.total(l), 0, null, null, null, (h, a) => h + a > l);
-      add("total", "under", `ТМ ${l}${unit}`, l, null, 1 - m.total(l), 0, null, null, null, (h, a) => h + a < l);
+      const totalP = totalStat(l, null);
+      if (totalP == null) continue;
+      add("total", "over", `ТБ ${l}${unit}`, l, null, totalP, 0, null, null, null, (h, a) => h + a > l);
+      add("total", "under", `ТМ ${l}${unit}`, l, null, 1 - totalP, 0, null, null, null, (h, a) => h + a < l);
     }
     if (ev.cat === "basketball" && m.mean) {
       const diff = Math.round(m.mean[0] - m.mean[1]);
@@ -1037,6 +1181,11 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       add("hcp", "2", `Фора ${ev.away} (+1.5)`, 1.5, null, 1 - m.cover(-1.5), -1, null, null, null, (h, a) => a + 1.5 > h);
     }
   }
+
+  // Weak-vs-weak meetings do not get a handicap without a clear table/H2H
+  // (or other explicit) advantage. Totals remain available and are calculated
+  // above from recent scoring and H2H, including for fallback/recs/expresses.
+  if (weakMatchup.active) cands = cands.filter((c) => c.market !== "hcp");
 
   // Временный хоккейный режим: ТМ не попадают ни в главный прогноз, ни в
   // fallback/lowConf, ни в рекомендации. Это не меняет ретро-расчёты.
@@ -1149,6 +1298,12 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const handicaps = list.filter((c) => c.market === "hcp");
     return handicaps.length ? handicaps : list;
   };
+  const weakTotalFirst = (list: Pick[]): Pick[] =>
+    weakMatchup.active
+      ? [...list].sort(
+          (a, b) => Number(b.market === "total") - Number(a.market === "total") || rankScore(b) - rankScore(a),
+        )
+      : list;
   const pool = bLeagueHandicapsFirst(
     favoriteFirst(
       mainCands.filter(
@@ -1161,19 +1316,40 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // не на одной котировке. Показываем самый вероятный исход как display-only
   // (published=false: вне банка, статистики и экспрессов) с пометкой
   // «низкая уверенность». События без m (только котировка) сюда не попадают.
-  const fallback = bLeagueHandicapsFirst(
-    favoriteFirst(
-      !hasData && m
-        ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
-        : [],
-    ),
-  );
+  const fallbackCandidates = !hasData && m
+    ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
+    : [];
+  if (weakMatchup.active) {
+    // Even with a sufficient form sample, a weak matchup may have no value
+    // pick at the bookmaker. Keep a display-only calculated total fallback;
+    // it remains outside the bank/statistics because pool is empty.
+    for (const candidate of mainCands.filter(
+      (c) => c.market === "total" && c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin),
+    )) {
+      if (!fallbackCandidates.includes(candidate)) fallbackCandidates.push(candidate);
+    }
+  }
+  const fallback = bLeagueHandicapsFirst(favoriteFirst(fallbackCandidates));
+  // If there is no confident non-total pick, use the calculated total as the
+  // fallback instead of reviving a handicap. A confident ML/DC pick keeps its
+  // normal priority, as requested.
+  const confidentNonTotal = pool.filter((c) => c.published && c.market !== "total");
+  const poolForBest = weakMatchup.active
+    ? confidentNonTotal.length
+      ? [...confidentNonTotal].sort((a, b) => rankScore(b) - rankScore(a))
+      : weakTotalFirst(pool)
+    : pool;
+  const fallbackForBest = weakTotalFirst(fallback);
   // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
   // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
-  if (!pool.length && !fallback.length) return null;
+  if (!pool.length && !fallbackForBest.length) return null;
   const best = pool.length
-    ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-    : fallback.reduce((a, b) => (b.p > a.p ? b : a));
+    ? poolForBest === pool
+      ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
+      : poolForBest[0]
+    : weakMatchup.active
+      ? fallbackForBest[0]
+      : fallbackForBest.reduce((a, b) => (b.p > a.p ? b : a));
   if (!pool.length) best.lowConf = true;
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
@@ -1277,6 +1453,26 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
           : h2h.length >= 3
             ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)`
             : "мало данных (вес 0)",
+    });
+  }
+
+  if (weakMatchup.active) {
+    const formPart = (name: string, games: Game[]) =>
+      games.length
+        ? `${name} ${f1(avg(games.slice(0, 10).map((game) => game.gf)))}:${f1(avg(games.slice(0, 10).map((game) => game.ga)))}`
+        : `${name} —`;
+    const recentH2h = h2hGames.slice(0, 10);
+    const h2hPart = recentH2h.length
+      ? `${f1(avg(recentH2h.map((game) => game.gf)))}:${f1(avg(recentH2h.map((game) => game.ga)))} (тотал ${weakMatchup.h2hTotal != null ? f2(weakMatchup.h2hTotal) : "—"})`
+      : "нет данных";
+    best.factors.push("Слабые-vs-слабые: фора отключена");
+    details.push({
+      name: "Форма и H2H для ТБ/ТМ",
+      value: `Последние 10: ${formPart(ev.home, homeG)} / ${formPart(ev.away, awayG)} · H2H забито/пропущено: ${h2hPart} · ожидание тотала: ${weakMatchup.expectedTotal != null ? f2(weakMatchup.expectedTotal) : "—"}`,
+      impact:
+        best.market === "total"
+          ? `Выбран ${best.sel === "over" ? "ТБ" : "ТМ"} по расчёту забитых и пропущенных`
+          : "Фора исключена без явного преимущества; более уверенный другой рынок сохранён",
     });
   }
 
