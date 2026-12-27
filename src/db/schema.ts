@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, real, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -72,9 +72,29 @@ export const expresses = pgTable("expresses", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/** Готовые карточки событий: одна строка на событие, чтобы /api/event/[id] читал 1 запись вместо пересборки. */
+export const eventSnapshots = pgTable("event_snapshots", {
+  eventId: text("event_id").primaryKey(),
+  status: text("status").notNull(),
+  payload: jsonb("payload").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 /** Ответы внешних источников: протоколы сыгранных матчей, отчёты о травмах, рейтинги. */
 export const sourceCache = pgTable("source_cache", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),
   expires: ts("expires").notNull(),
 });
+
+/** Посетители: один хеш IP на день и счётчик просмотров. Сырой IP не храним. */
+export const visits = pgTable(
+  "visits",
+  {
+    day: integer("day").notNull(),
+    ipHash: text("ip_hash").notNull(),
+    views: integer("views").notNull().default(1),
+    firstSeen: ts("first_seen").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.ipHash] }), index("visits_day_idx").on(t.day)],
+);

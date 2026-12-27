@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
-import { fmtDay, fmtTime, pct } from "@/lib/format";
+import { useState } from "react";
+import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
+import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
+import { formWindow, gameResult, h2hView, recentGames } from "@/lib/game";
+import { eventDisplayOdds } from "@/lib/odds";
+import { fillLeaderPhotos, leaderNumber, lineupPhotoCandidates } from "@/lib/leaders";
 import { useData } from "./data";
+import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
 import { AWAY, Compare, FormBars, HOME, Outcome, ScoreMap, type Side } from "./charts";
 import { IconBookmark, IconChevron } from "./icons";
+import { SportScoreAttribution } from "./SportScoreAttribution";
 import { Block, Card, CatIcon, Checks, Flag, FormPill, JerseyBadge, LiveDot, Logo, NoDataBox, Photo, Status } from "./ui";
 
 const avg = (g: Game[], f: (x: Game) => number) => (g.length ? g.reduce((s, x) => s + f(x), 0) / g.length : 0);
@@ -16,13 +21,37 @@ const f1 = (n: number) => n.toFixed(1).replace(".", ",");
 const fmtDateShort = (ts: number) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "2-digit" }).format(ts);
 
-const Dots = ({ g }: { g: Game[] }) => (
-  <span className="flex gap-1" aria-label="Форма: последние пять матчей">
-    {g.slice(0, 5).reverse().map((x) => (
-      <span key={x.id} title={`${x.opp} ${x.gf}:${x.ga}`} className={`h-2 w-2 rounded-full ${x.r === "W" ? "bg-ok" : x.r === "L" ? "bg-bad" : "bg-mut2"}`} />
-    ))}
-  </span>
-);
+const Dots = ({ g }: { g: Game[] }) => {
+  // Не показываем короткий список, если история пришла из двух источников
+  // с дублями. Пустые слоты подписаны: мы не выдумываем отсутствующие матчи.
+  const games = formWindow(g, 5);
+  const slots: (Game | null)[] = [...Array<null>(5 - games.length).fill(null), ...games];
+  return (
+    <span className="flex gap-1" aria-label={`Форма: последние пять матчей, доступно ${games.length}`}>
+      {slots.map((x, i) => {
+        if (!x)
+          return (
+            <span
+              key={`empty-${i}`}
+              title="Нет данных об этом матче"
+              aria-label="Нет данных"
+              className="h-2 w-2 rounded-full border border-dashed border-mut2/60 bg-mut2/10"
+            />
+          );
+        const result = gameResult(x);
+        const label = result === "W" ? "победа" : result === "L" ? "поражение" : "ничья";
+        return (
+          <span
+            key={x.id}
+            title={`${x.opp} ${x.gf}:${x.ga} · ${label}`}
+            aria-label={label}
+            className={`h-2 w-2 rounded-full ${result === "W" ? "bg-ok" : result === "L" ? "bg-bad" : "bg-gold"}`}
+          />
+        );
+      })}
+    </span>
+  );
+};
 
 const REST_TONE: Record<RestSide["tone"], { badge: string; bar: string; text: string }> = {
   danger: {
@@ -191,13 +220,13 @@ function LeadersGroup({ list, side, color, max }: { list: Leader[]; side: Side; 
       </div>
       {!list.length && <p className="rounded-lg bg-panel2 px-2.5 py-2 text-[11.5px] text-mut2">Протоколов последних матчей с фамилиями нет</p>}
       <div className="space-y-1.5">
-        {list.map((l, i) => (
+        {list.slice(0, 3).map((l, i) => (
           <div key={`${l.name}-${i}`} className="rounded-xl border border-line bg-panel2 p-2.5">
             <div className="flex items-center gap-2.5">
               <span className="tnum flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-raise text-[11px] font-bold text-mut">
                 {i + 1}
               </span>
-              <Photo src={l.photo} name={l.name} size={34} />
+              <Photo src={l.photo} name={l.name} number={leaderNumber(l)} size={34} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[13px] font-bold">
                   <Flag src={l.flag} />
@@ -223,6 +252,10 @@ function rankLong(tour: string, r: (number | null)[]) {
 }
 
 function goalDiff(goals: string): number {
+  if (!(goals ?? "").includes(":")) {
+    const v = parseInt(goals ?? "", 10);
+    return isFinite(v) ? v : 0;
+  }
   const [gf, ga] = (goals ?? "").split(":").map((x) => parseInt(x, 10));
   return isFinite(gf) && isFinite(ga) ? gf - ga : 0;
 }
@@ -347,9 +380,9 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
         <span className="truncate">{side.name}</span>
       </div>
       <div className="space-y-1">
-        {games.slice(0, 5).map((g) => (
+        {recentGames(games, 5).map((g) => (
           <div key={g.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2 py-1.5 text-[12px]">
-            <FormPill r={g.r} />
+            <FormPill r={gameResult(g)} />
             <span className="min-w-0 flex-1 truncate text-mut">
               {isTennis ? (g.surface ? `${g.surface} · ` : "") : g.home ? "дома · " : "в гостях · "}
               <span className="font-medium text-fg/90">{g.opp}</span>
@@ -363,27 +396,36 @@ function RecentMatchList({ games, side, isTennis }: { games: Game[]; side: Side;
   );
 }
 
+
+/** Компактный чип ключевого игрока: эмблема клуба, фото, статус (не играет / под вопросом / в строю). */
+function PlayerChangeChip({ c, homeLogo, awayLogo, home, away }: { c: PlayerChange; homeLogo?: string | null; awayLogo?: string | null; home: string; away: string }) {
+  const out = c.status === "out";
+  const back = c.status === "back";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+        out ? "border-bad/40 bg-bad/10" : back ? "border-ok/40 bg-ok/10" : "border-gold/40 bg-gold/10"
+      }`}
+    >
+      {c.side === "h" ? (
+        <Logo src={homeLogo} abbr={home} size={16} framed={false} />
+      ) : c.side === "a" ? (
+        <Logo src={awayLogo} abbr={away} size={16} framed={false} />
+      ) : null}
+      <Photo src={c.photo} name={c.name} size={22} />
+      <span className="max-w-[130px] truncate font-semibold text-fg">{c.name}</span>
+      <b className={out ? "shrink-0 text-bad" : back ? "shrink-0 text-ok" : "shrink-0 text-gold"}>
+        {out ? "✕ не сыграет" : back ? "✓ в строю" : "? под вопросом"}
+      </b>
+    </span>
+  );
+}
+
 export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Detail; ready: boolean }; id: string }) {
-  const [m, setM] = useState(initial);
+  const m = useEventDetails(id, initial);
   const [showAllFactors, setShowAllFactors] = useState(false);
   const [showAllH2H, setShowAllH2H] = useState(false);
   const { snap, isSaved, toggle } = useData();
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      document.visibilityState === "visible" &&
-      fetch(`/api/match?id=${encodeURIComponent(id)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => alive && j && setM(j))
-        .catch(() => {});
-    if (!initial.ready) load();
-    const t = setInterval(load, initial.ev.state === "post" ? 600_000 : 90_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [id, initial]);
 
   const { ev, detail: d } = m;
   const en = d?.enrich ?? null;
@@ -397,7 +439,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   const homeMeta: TeamSideMeta = { ...home, colors: safeColors.home };
   const awayMeta: TeamSideMeta = { ...away, colors: safeColors.away };
   const back = ev.kind === "esport" ? "/esports" : "/";
-  const [gh, ga] = [en?.home ?? [], en?.away ?? []];
+  // Дубли из Flashscore и второго источника не должны съедать места в форме
+  // или искажать статистику карточки. Это только представление данных.
+  const [gh, ga] = [recentGames(en?.home), recentGames(en?.away)];
   const both = gh.length >= 2 && ga.length >= 2;
   const unit =
     ev.cat === "basketball"
@@ -418,13 +462,17 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           [`${unit} за матч`, avg(gh, (x) => x.gf), avg(ga, (x) => x.gf), f1],
           [`${unit} пропущено`, avg(gh, (x) => x.ga), avg(ga, (x) => x.ga), f1],
           ["Средний тотал", avg(gh, (x) => x.gf + x.ga), avg(ga, (x) => x.gf + x.ga), f1],
-          ["Доля побед", avg(gh, (x) => +(x.r === "W")), avg(ga, (x) => +(x.r === "W")), pct],
+          ["Доля побед", avg(gh, (x) => +(gameResult(x) === "W")), avg(ga, (x) => +(gameResult(x) === "W")), pct],
         ] as [string, number, number, (n: number) => string][]
       ).map(([label, hv, av, fn]) => ({ label, hv, av, h: fn(hv), a: fn(av) }))
     : [];
 
-  const h2 = en?.h2h ?? [];
-  const wH2 = [h2.filter((x) => x.r === "W").length, h2.filter((x) => x.r === "D").length, h2.filter((x) => x.r === "L").length];
+  const h2 = recentGames(en?.h2h, 20);
+  const wH2 = [
+    h2.filter((x) => gameResult(x) === "W").length,
+    h2.filter((x) => gameResult(x) === "D").length,
+    h2.filter((x) => gameResult(x) === "L").length,
+  ];
   const h2AvgTotal = h2.length ? avg(h2, (x) => x.gf + x.ga) : 0;
   const h2OverLine = ev.cat === "football" ? 2.5 : ev.cat === "hockey" ? 4.5 : ev.cat === "basketball" ? 160.5 : 3.5;
   const h2OverPct = h2.length ? Math.round((h2.filter((x) => x.gf + x.ga > h2OverLine).length / h2.length) * 100) : 0;
@@ -432,19 +480,66 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
   const losses = d?.losses;
   const impact = en?.impact;
-  const h2hChecks: SourceCheck[] = [{ name: ev.kind === "esport" ? ev.source : "Flashscore · архив матчей", status: en ? "empty" : "error" }];
+  const sportScoreDataUsed = Boolean(en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok"));
+  const h2hSource =
+    ev.source === "SportScore"
+      ? "SportScore · архив матчей"
+      : sportScoreDataUsed
+        ? "Несколько источников · архив матчей"
+        : ev.kind === "esport"
+          ? ev.source
+          : "Flashscore · архив матчей";
+  const h2hStatus: SourceCheck["status"] = en ? (en.h2h.length ? "ok" : "empty") : ev.source === "SportScore" ? "empty" : "error";
+  const h2hChecks: SourceCheck[] = [{ name: h2hSource, status: h2hStatus }, ...(en?.formChecks ?? [])];
+  const formSource =
+    ev.source === "SportScore"
+      ? "SportScore · форма"
+      : sportScoreDataUsed
+        ? "Несколько источников · форма"
+        : ev.kind === "esport"
+          ? `${ev.source} · форма`
+          : "Flashscore · форма";
+  const formStatus: SourceCheck["status"] = en ? (en.home.length || en.away.length ? "ok" : "empty") : ev.source === "SportScore" ? "empty" : "error";
+  const formSourceChecks: SourceCheck[] = [{ name: formSource, status: formStatus }, ...(en?.formChecks ?? [])];
   const Loading = <p className="rounded-xl bg-panel2 px-3 py-4 text-center text-[12px] text-mut">Собираем данные из источников…</p>;
-  const lmax = d?.leaders ? Math.max(1, ...(d.leaders.home ?? []).map((x) => x.value), ...(d.leaders.away ?? []).map((x) => x.value)) : 1;
+  // Старый localStorage может содержать лидеров без foto, хотя текущий состав
+  // уже пришёл с фото. Добираем их здесь же, не ожидая пересчёта модели.
+  const leaders = d?.leaders
+    ? {
+        ...d.leaders,
+        home: fillLeaderPhotos(d.leaders.home ?? [], lineupPhotoCandidates(d.lineups?.home)),
+        away: fillLeaderPhotos(d.leaders.away ?? [], lineupPhotoCandidates(d.lineups?.away)),
+      }
+    : null;
+  const lmax = leaders ? Math.max(1, ...(leaders.home ?? []).map((x) => x.value), ...(leaders.away ?? []).map((x) => x.value)) : 1;
   const played = ev.state === "in" || ev.state === "post";
+  const sportScoreUsed = Boolean(
+    ev.source === "SportScore" ||
+      ev.fallbackNote?.includes("SportScore") ||
+      en?.odds?.source?.name?.includes("SportScore") ||
+      en?.sportScoreOdds != null ||
+      en?.formChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
+      en?.oddsChecks?.some((check) => check.name.includes("SportScore") && check.status === "ok") ||
+      d?.statsSource?.name === "SportScore" ||
+      d?.tennis?.source?.name?.includes("SportScore"),
+  );
   const on = isSaved(ev.key);
-  const odds = en?.odds;
+  // The helper uses the already combined line and also supports older/partial
+  // cache payloads with a separate SportScore odds field.
+  const odds = eventDisplayOdds(en);
   const books = odds?.books ?? [];
   const otBooks = odds?.ot ?? [];
+  const dcBooks = odds?.dc ?? [];
   const bttsBooks = odds?.btts ?? [];
+  const hcpBooks = odds?.hcps ?? [];
+  const marketUnit = (unit?: "sets" | "games" | null) =>
+    unit === "games" ? " геймов" : unit === "sets" ? (ev.kind === "esport" ? " карт" : " сетов") : ev.kind === "esport" ? " карт" : "";
   // Основная линия тотала: та, где «больше» и «меньше» почти равны
   const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
-  const recs = d?.recommendations ?? [];
+  // Коэффициенты ниже 1.2 в событиях не показываем вовсе — ни в главном прогнозе,
+  // ни в рекомендациях модели (MIN_COEF в lib/format).
+  const recs = (d?.recommendations ?? []).filter((r) => coefOk(r.odds, r.fair));
   const mainTier = probTier(p?.p ?? 0.56);
 
   const verdictStatus =
@@ -562,6 +657,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     <div className="mt-0.5 text-[17px] font-extrabold leading-tight text-fg">
                       <span className={`mr-1 ${mainTier.textCls}`}>★</span>
                       {p.label}
+                      {p.superseded?.length ? (
+                        <span className="ml-2 align-middle rounded-md bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">обновлён</span>
+                      ) : null}
                     </div>
                   </div>
                   {p.modelName && (
@@ -577,8 +675,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                     <div className="mt-1 text-[10.5px] text-mut">Вероятность</div>
                   </div>
                   <div>
-                    <div className="tnum text-[19px] font-extrabold leading-none text-fg">{(p.odds ?? p.fair).toFixed(2)}</div>
-                    <div className="mt-1 truncate text-[10.5px] text-mut">{p.odds ? `Кф ${p.book}` : "Кф модели"}</div>
+                    <div className="tnum text-[19px] font-extrabold leading-none text-fg">{coefText(p.odds, p.fair) ?? "—"}</div>
+                    <div className="mt-1 truncate text-[10.5px] text-mut">{coefText(p.odds, p.fair) ? (p.odds ? `Кф ${p.book}` : "Кф модели") : "Кф ниже 1.20 не показываем"}</div>
                   </div>
                   <div>
                     <div className={`tnum text-[19px] font-extrabold leading-none ${(p.edge ?? 0) >= 0.03 ? "text-ok" : "text-fg"}`}>
@@ -593,6 +691,18 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               </div>
 
+              {p.clv != null && p.firstOdds != null && p.odds != null && (
+                <div className="tnum mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] text-mut">
+                  <span className="font-semibold text-mut2">Движение линии:</span>
+                  <span>
+                    открытие {p.firstOdds.toFixed(2)} → сейчас {p.odds.toFixed(2)}
+                  </span>
+                  <span className={`font-bold ${p.clv >= 0 ? "text-ok" : "text-bad"}`}>
+                    CLV {p.clv >= 0 ? "+" : ""}
+                    {(p.clv * 100).toFixed(1).replace(".", ",")}% — {p.clv >= 0 ? "линия в нашу пользу" : "линия против"}
+                  </span>
+                </div>
+              )}
               {p.uncertain && (
                 <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
                   <b className="text-gold">Много потерь в составе.</b> Ротация непредсказуема, поэтому уверенность снижена, а ставка отбирается только при перевесе от 4%.
@@ -603,6 +713,16 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                   <b className="text-gold">Поздняя новость о составе.</b> Линия букмекера могла её ещё не учесть, прогноз пересчитан.
                 </div>
               )}
+              {p.superseded?.[0]?.changes?.length ? (
+                <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wide text-gold">⚡ Важные изменения состава</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {p.superseded[0].changes!.map((c) => (
+                      <PlayerChangeChip key={c.name} c={c} homeLogo={ev.homeLogo} awayLogo={ev.awayLogo} home={ev.home} away={ev.away} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {p.superseded?.map((x) => (
                 <div key={x.at} className="mt-2.5 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] leading-snug text-mut2">
                   <b className="text-mut">Архивный прогноз</b> ({fmtDay(x.at)}, {fmtTime(x.at)}): <s>{x.label}</s>, {pct(x.p)}
@@ -670,8 +790,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         <Block sub="Рекомендации модели" title="Оценка рынков по шансу захода" hint={recs.length ? `${recs.length} рынка` : undefined}>
           <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
             <span className="inline-flex items-center gap-1 rounded-md bg-ok/12 px-1.5 py-0.5 font-semibold text-ok">● ≥75% макс. шанс</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 60–74% средний</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-bad/12 px-1.5 py-0.5 font-semibold text-bad">● &lt;60% слабый</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 65–74% уверенный</span>
+            <span className="text-mut2">ниже 65% прогнозы не берём</span>
           </div>
 
           {recs.length > 0 ? (
@@ -679,23 +799,32 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               <div className="space-y-1.5">
                 {recs.map((r) => {
                   const rt = probTier(r.p);
+                  const decided = r.status === "won" || r.status === "lost" || r.status === "void";
                   return (
                     <div
                       key={`${r.market}-${r.sel}-${r.line}`}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls}`}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls} ${decided ? "opacity-90" : ""}`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-bold text-fg">
+                        <div className="break-words font-bold leading-snug text-fg">
                           <span className={`mr-1 ${rt.textCls}`}>●</span>
                           {r.label}
                         </div>
                         <div className="tnum text-[10.5px] text-mut">
-                          {r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`}
+                          {coefText(r.odds, r.fair) ? (r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`) : "кф ниже 1.20 не показываем"}
                           {r.edge != null ? ` · edge ${r.edge >= 0 ? "+" : ""}${(r.edge * 100).toFixed(1)}%` : ""}
                         </div>
                       </div>
                       <b className={`tnum shrink-0 text-[14px] font-extrabold ${rt.textCls}`}>{pct(r.p)}</b>
-                      <Status s={r.status} live={ev.state === "in"} />
+                      {r.status === "won" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-ok/20 px-2 py-1 text-[11px] font-extrabold text-ok border border-ok/40">✓ зашло</span>
+                      ) : r.status === "lost" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-bad/20 px-2 py-1 text-[11px] font-extrabold text-bad border border-bad/40">✗ мимо</span>
+                      ) : r.status === "void" ? (
+                        <span className="inline-flex shrink-0 items-center rounded-md bg-raise px-2 py-1 text-[11px] font-bold text-mut border border-line">↺ возврат</span>
+                      ) : (
+                        <Status s={r.status} live={ev.state === "in"} />
+                      )}
                     </div>
                   );
                 })}
@@ -729,7 +858,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               )}
             </>
           ) : (
-            <NoDataBox title="Рынки ещё рассчитываются" checks={en?.oddsChecks} />
+            <NoDataBox title="Рынки ещё рассчитываются" note={ev.noCalcNote} checks={en?.oddsChecks} />
           )}
         </Block>
 
@@ -744,14 +873,14 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           title="Линия букмекера / оценка модели"
           source={odds?.source}
         >
-          {books.length > 0 || otBooks.length > 0 || totalBooks.length > 0 ? (
+          {books.length > 0 || otBooks.length > 0 || dcBooks.length > 0 || bttsBooks.length > 0 || totalBooks.length > 0 || hcpBooks.length > 0 ? (
             <div className="space-y-2">
               {books.slice(0, 4).map((b) => {
                 const margin = (1 / b.h + (b.d ? 1 / b.d : 0) + 1 / b.a - 1) * 100;
                 const nv = b.d ? [1 / b.h, 1 / b.d, 1 / b.a] : [1 / b.h, 1 / b.a];
                 const nvSum = nv.reduce((s, v) => s + v, 0);
                 return (
-                  <div key={b.book} className="rounded-xl bg-panel2 p-2.5 text-[12px]">
+                  <div key={`${b.book}:${b.d ? "3" : "2"}`} className="rounded-xl bg-panel2 p-2.5 text-[12px]">
                     <div className="mb-1.5 flex items-center justify-between">
                       <b className="text-fg">{b.book}</b>
                       <span className="tnum text-[10.5px] text-mut2">
@@ -819,36 +948,127 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               )}
 
-              {totalBooks.length > 0 && (
-                <div className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+              {totalBooks.slice(0, 4).map((t) => (
+                <div key={`${t.book}:${t.unit ?? ""}:${t.line}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
                   <span className="text-mut">
-                    Тотал {totalBooks[0].line} ({totalBooks[0].book})
+                    Тотал {t.line}{marketUnit(t.unit)} ({t.book})
                   </span>
                   <span className="flex gap-2">
                     <span className="rounded bg-panel px-2 py-0.5">
-                      ТБ <b>{totalBooks[0].over.toFixed(2)}</b>
+                      ТБ <b>{t.over.toFixed(2)}</b>
                     </span>
                     <span className="rounded bg-panel px-2 py-0.5">
-                      ТМ <b>{totalBooks[0].under.toFixed(2)}</b>
+                      ТМ <b>{t.under.toFixed(2)}</b>
                     </span>
                   </span>
                 </div>
-              )}
+              ))}
+
+              {dcBooks.slice(0, 2).map((d) => (
+                <div key={`${d.book}:${d.hx}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+                  <span className="text-mut">Двойной шанс ({d.book})</span>
+                  <span className="flex gap-2">
+                    <span className="rounded bg-panel px-2 py-0.5">1X <b>{d.hx.toFixed(2)}</b></span>
+                    <span className="rounded bg-panel px-2 py-0.5">X2 <b>{d.xa.toFixed(2)}</b></span>
+                  </span>
+                </div>
+              ))}
+
+              {hcpBooks.slice(0, 4).map((h) => (
+                <div key={`${h.book}:${h.unit ?? ""}:${h.line}`} className="tnum flex items-center justify-between rounded-xl bg-panel2 px-2.5 py-2 text-[12px]">
+                  <span className="text-mut">
+                    Фора {h.line > 0 ? "+" : ""}{h.line}{marketUnit(h.unit)} ({h.book})
+                  </span>
+                  <span className="flex gap-2">
+                    <span className="rounded bg-panel px-2 py-0.5">П1 <b>{h.h.toFixed(2)}</b></span>
+                    <span className="rounded bg-panel px-2 py-0.5">П2 <b>{h.a.toFixed(2)}</b></span>
+                  </span>
+                </div>
+              ))}
             </div>
           ) : (
             <NoDataBox
-              title="Букмекерская котировка не опубликована — в расчёте использована собственная линия модели"
-              note={
+              title={ev.noCalcNote ? "Линия загружена, но прогноза пока нет" : "Букмекерская котировка не опубликована — в расчёте использована собственная линия модели"}
+              note={ev.noCalcNote ?? (
                 d?.probs
-                  ? `Справедливые кф модели: П1 ${(1 / Math.max(0.05, d.probs.h)).toFixed(2)}${
-                      d.probs.d ? ` · Х ${(1 / Math.max(0.05, d.probs.d)).toFixed(2)}` : ""
-                    } · П2 ${(1 / Math.max(0.05, d.probs.a)).toFixed(2)}`
+                  ? `Справедливые кф модели: ${
+                      [
+                        ["П1", d.probs.h] as const,
+                        ...(d.probs.d ? [["Х", d.probs.d] as const] : []),
+                        ["П2", d.probs.a] as const,
+                      ]
+                        .map(([n, p]) => [n, 1 / Math.max(0.05, p)] as const)
+                        .filter(([, c]) => c >= 1.2)
+                        .map(([n, c]) => `${n} ${c.toFixed(2)}`)
+                        .join(" · ") || "все исходы ниже 1.20 — такие коэффициенты не показываем"
+                    }`
                   : undefined
-              }
+              )}
               checks={en?.oddsChecks}
             />
           )}
         </Block>
+
+        {/* 3а. СПЕЦИАЛЬНЫЕ РЫНКИ: угловые, карточки, фолы, обе забьют */}
+        {ev.cat === "football" && d?.corners && (d.corners.lines.length > 0 || d.corners.missing.length > 0) && (
+          <Block
+            sub="Специальные рынки"
+            title="Угловые, карточки, фолы, обе забьют"
+            source={d.corners.source ?? undefined}
+            hint={d.corners.lines.length ? `${d.corners.lines.length} линий` : undefined}
+          >
+            {d.corners.lines.length > 0 && (
+              <div className="space-y-1.5">
+                {d.corners.lines.slice(0, 14).map((l) => (
+                  <div key={`${l.kind}-${l.label}-${l.sel}-${l.line}`} className="flex items-center gap-2 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[12px]">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words font-bold leading-snug text-fg">
+                        {l.label}
+                        {l.label === "Обе забьют"
+                          ? l.sel === "yes"
+                            ? " · да"
+                            : " · нет"
+                          : ` · ${l.sel === "over" ? "больше" : l.sel === "under" ? "меньше" : l.sel === "1" ? "хозяева" : l.sel === "2" ? "гости" : l.sel} ${Math.abs(l.line)}`}
+                      </div>
+                      <div className="tnum text-[10.5px] text-mut">
+                        {l.odds != null ? `${l.book ?? "букмекер"}: кф ${l.odds.toFixed(2)}` : `кф модели ${l.p != null ? (1 / l.p).toFixed(2) : "—"}`}
+                        {l.noVigP != null ? ` · без маржи ${pct(l.noVigP)}` : ""}
+                        {l.n ? ` · по ${l.n} матч.` : ""}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="tnum text-[15px] font-extrabold leading-none text-fg">{l.p != null ? pct(l.p) : "—"}</div>
+                      <div className="text-[10px] text-mut">наша оценка</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`tnum text-[12px] font-bold leading-none ${(l.edge ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
+                        {l.edge != null ? `${l.edge >= 0 ? "+" : ""}${(l.edge * 100).toFixed(1)}%` : "—"}
+                      </div>
+                      <div className="text-[10px] text-mut">{l.edge != null ? "edge" : "нет линии"}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`tnum text-[12px] font-bold leading-none ${(l.ev ?? 0) >= 0.03 ? "text-ok" : "text-mut2"}`}>
+                        {l.ev != null ? `${l.ev >= 0 ? "+" : ""}${(l.ev * 100).toFixed(1)}%` : "—"}
+                      </div>
+                      <div className="text-[10px] text-mut">EV</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* По каждому рынку без линии пишем прямо, какой именно недоступен */}
+            {d.corners.missing.map((m) => (
+              <div key={m} className="mt-1.5 rounded-xl bg-panel2 px-2.5 py-2 text-[12px] text-mut">
+                {m}
+              </div>
+            ))}
+            <div className="mt-2 text-[10.5px] text-mut2">
+              {d.corners.avg.n ? `Угловые в среднем по ${d.corners.avg.n} матч.: ${ev.home} — ${d.corners.avg.home ?? "—"}, ${ev.away} — ${d.corners.avg.away ?? "—"}. ` : ""}
+              {d.corners.cards.n ? `Карточки: ${ev.home} — ${d.corners.cards.home ?? "—"}, ${ev.away} — ${d.corners.cards.away ?? "—"}. ` : ""}
+              {d.corners.note}
+            </div>
+          </Block>
+        )}
 
         {/* 4. ТУРНИРНАЯ ТАБЛИЦА / ПРОФИЛЬ ТЕННИСА */}
         {ev.cat === "tennis" ? (
@@ -958,7 +1178,21 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
               <div className="mt-2.5 space-y-1">
                 {(showAllH2H ? h2 : h2.slice(0, 6)).map((x) => {
-                  const winSide = x.r === "W" ? home : x.r === "L" ? away : null;
+                  const view = h2hView(x, home.logo, away.logo);
+                  const [leftLogo, rightLogo] = view.logos;
+                  const [leftName, rightName] = x.home ? [home.name, away.name] : [away.name, home.name];
+                  const [leftAbbr, rightAbbr] = x.home ? [home.abbr, away.abbr] : [away.abbr, home.abbr];
+                  const result = view.result;
+                  const scoreTone =
+                    result === "D"
+                      ? "text-mut"
+                      : result === "W"
+                        ? x.home
+                          ? "text-home"
+                          : "text-away"
+                        : x.home
+                          ? "text-away"
+                          : "text-home";
                   return (
                     <div key={x.id} className="flex items-center gap-2 rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
                       <span className="tnum w-14 shrink-0 text-[10.5px] text-mut2">{fmtDateShort(x.ts)}</span>
@@ -966,9 +1200,14 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                         {x.league || ev.league}
                         {x.surface ? ` · ${x.surface}` : ""}
                       </span>
-                      {winSide && <Logo src={winSide.logo} abbr={winSide.abbr} size={16} framed={false} />}
-                      <b className={`tnum w-11 text-right font-bold ${x.r === "W" ? "text-home" : x.r === "L" ? "text-away" : "text-mut"}`}>
-                        {x.gf}:{x.ga}
+                      {/* В H2H всегда показываем обе эмблемы: ничья — тоже строка,
+                          а не пропущенный ряд. Порядок совпадает со счётом. */}
+                      <span className="flex shrink-0 items-center gap-1" aria-label={`${leftName} — ${rightName}`}>
+                        <Logo src={leftLogo} abbr={leftAbbr} size={16} framed={false} />
+                        <Logo src={rightLogo} abbr={rightAbbr} size={16} framed={false} />
+                      </span>
+                      <b className={`tnum w-11 text-right font-bold ${scoreTone}`}>
+                        {view.score[0]}:{view.score[1]}
                       </b>
                     </div>
                   );
@@ -984,6 +1223,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                   {showAllH2H ? "Свернуть список H2H" : `Показать все ${h2.length} личных встреч`}
                 </button>
               )}
+              <Checks list={h2hChecks} className="mt-2" />
             </div>
           ) : (
             <NoDataBox title="Личных встреч в архиве не найдено" checks={h2hChecks} />
@@ -993,16 +1233,19 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         {/* 6. ФОРМА КОМАНД + ГРАФИК */}
         <Block sub="Форма команд" title="Последние матчи и график результативности" hint="вверх забито · вниз пропущено">
           {gh.length > 0 || ga.length > 0 ? (
-            <div className="space-y-4">
-              <FormBars games={gh} side={home} color={HOME} />
-              <FormBars games={ga} side={away} color={AWAY} />
-              <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                <RecentMatchList games={gh} side={home} isTennis={ev.cat === "tennis"} />
-                <RecentMatchList games={ga} side={away} isTennis={ev.cat === "tennis"} />
+            <>
+              <div className="space-y-4">
+                <FormBars games={gh} side={home} color={HOME} />
+                <FormBars games={ga} side={away} color={AWAY} />
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  <RecentMatchList games={gh} side={home} isTennis={ev.cat === "tennis"} />
+                  <RecentMatchList games={ga} side={away} isTennis={ev.cat === "tennis"} />
+                </div>
               </div>
-            </div>
+              <Checks list={formSourceChecks} className="mt-2" />
+            </>
           ) : (
-            <NoDataBox title="История последних матчей не найдена" checks={h2hChecks} />
+            <NoDataBox title="История последних матчей не найдена" checks={formSourceChecks} />
           )}
         </Block>
 
@@ -1023,7 +1266,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         )}
 
         {(d?.stats?.length ?? 0) > 0 && (
-          <Block sub="Протокол игры" title="Статистика матча" source={{ name: "Flashscore", status: "ok" }}>
+          <Block
+            sub="Протокол игры"
+            title="Статистика матча"
+            source={d.statsSource ?? { name: ev.source === "SportScore" ? "SportScore" : "Flashscore", status: ev.source === "SportScore" ? "fallback" : "ok" }}
+          >
             <Compare rows={d.stats} />
           </Block>
         )}
@@ -1084,12 +1331,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         )}
 
         {/* 8. ЛИДЕРЫ КОМАНД */}
-        <Block sub={ev.cat === "tennis" ? "Форма игроков" : "Лидеры команд"} title={ev.cat === "tennis" ? "Победы и баланс сетов" : "Топ-3 игрока каждой команды"} hint={d?.leaders?.label}>
-          {d?.leaders && ((d.leaders.home?.length ?? 0) > 0 || (d.leaders.away?.length ?? 0) > 0) ? (
+        <Block sub={ev.cat === "tennis" ? "Форма игроков" : "Лидеры команд"} title={ev.cat === "tennis" ? "Победы и баланс сетов" : "Топ-3 игрока каждой команды"} hint={leaders?.label}>
+          {leaders && ((leaders.home?.length ?? 0) > 0 || (leaders.away?.length ?? 0) > 0) ? (
             <div className="space-y-3">
-              {d.leaders.source.note && <p className="text-[11.5px] text-gold">{d.leaders.source.note}</p>}
-              <LeadersGroup list={d.leaders.home ?? []} side={home} color={HOME} max={lmax} />
-              <LeadersGroup list={d.leaders.away ?? []} side={away} color={AWAY} max={lmax} />
+              {leaders.source.note && <p className="text-[11.5px] text-gold">{leaders.source.note}</p>}
+              <LeadersGroup list={leaders.home ?? []} side={home} color={HOME} max={lmax} />
+              <LeadersGroup list={leaders.away ?? []} side={away} color={AWAY} max={lmax} />
               <Checks list={d.leaderChecks} />
             </div>
           ) : ev.cat === "tennis" && d?.tennis ? (
@@ -1154,6 +1401,12 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           </Block>
         )}
       </div>
+
+      {sportScoreUsed && (
+        <div className="mt-3 flex justify-end">
+          <SportScoreAttribution />
+        </div>
+      )}
 
       <p className="mt-1 text-[11.5px] text-mut2">
         Расчёт модели · {ev.source} · {p?.modelVer ?? snap.stats.config.modelVersion} · обновлено в {fmtTime(d?.at || snap.now)} МСК.

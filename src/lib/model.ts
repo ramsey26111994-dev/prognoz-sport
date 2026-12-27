@@ -17,21 +17,29 @@ import type {
   RestSide,
 } from "./types";
 import { clamp } from "./http";
+import { isJapaneseBLeague } from "./leagueRules";
+import { gameResult, recentGames } from "./game";
+
+/** Модель всегда получает уникальную историю от новых матчей к старым. */
+const modelGames = (games: Game[] | undefined) => recentGames(games, Number.MAX_SAFE_INTEGER);
 
 /** Единственный источник базовых параметров модели: страница «Статистика» читает их напрямую. */
 export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
+  /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
+   *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
+  rulesRev: 18,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
-  h2hWeight: 0.12,
+  h2hWeight: 0.18,
   injuryStep: 0.008,
   restBaseWeight: 0.018,
   formGames: 10,
   homeEdge: { football: 1.12, hockey: 1.06, basketball: 2.6 },
   dixonColesRho: -0.11,
   hockeyNegBinR: 14,
-  pFallback: 0.6,
+  pFallback: 0.65,
   quoteSpread: 1.12,
   pMin: 0.68,
   oddsMin: 1.2,
@@ -40,6 +48,7 @@ export const CONFIG: Config = {
   evMin: 0.03,
   pStrong: 0.72,
   evStrong: 0.02,
+  edgeStrong: 0.02,
   edgeUncertain: 0.045,
   evUncertain: 0.045,
   thrBase: 68,
@@ -75,7 +84,7 @@ export const freshLearned = (): LearnedWeights => ({
     football: 0.15,
     hockey: 0.3,
     basketball: 0.25,
-    tennis: 0.05,
+    tennis: 0.12,
     volleyball: 0.2,
     esports: 0.3,
   },
@@ -98,12 +107,17 @@ export const freshLearned = (): LearnedWeights => ({
   restWeight: CONFIG.restBaseWeight,
   sosGuard: 0.13,
   trainedCount: 0,
+  edgeBumpByKey: {},
+  edgeBumpByLeague: {},
+  edgeBumpLeagueMeta: {},
 });
 
 export const freshModel = (): ModelState => ({
   thr: { ml: 68, dc: 68, total: 68, hcp: 68, btts: 68 },
   statWeight: CONFIG.statWeight,
   recent: { ml: [], dc: [], total: [], hcp: [], btts: [] },
+  keyRecent: {},
+  keyRecentLeague: {},
   streak: 0,
   platt: {},
   learned: freshLearned(),
@@ -214,8 +228,8 @@ function evalRestSide(evTs: number, games: Game[]): { side: RestSide; index: num
 }
 
 export function computeRest(evTs: number, homeGames: Game[], awayGames: Game[], restWeight = CONFIG.restBaseWeight, homeName = "Хозяева", awayName = "Гости"): RestComparison {
-  const h = evalRestSide(evTs, homeGames);
-  const a = evalRestSide(evTs, awayGames);
+  const h = evalRestSide(evTs, modelGames(homeGames));
+  const a = evalRestSide(evTs, modelGames(awayGames));
   const hasBoth = h.side.days != null && a.side.days != null;
   const diffDays = hasBoth ? Math.round((h.side.days! - a.side.days!) * 10) / 10 : null;
   const rawShift = hasBoth ? clamp((h.index - a.index) * restWeight, -0.032, 0.032) : 0;
@@ -280,7 +294,188 @@ function rates(games: Game[], mean: number) {
 }
 
 const winRate = (g: Game[], prior = 2) =>
-  (g.filter((x) => x.r === "W").length + 0.5 * g.filter((x) => x.r === "D").length + prior * 0.5) / (g.length + prior);
+  (g.filter((x) => gameResult(x) === "W").length + 0.5 * g.filter((x) => gameResult(x) === "D").length + prior * 0.5) / (g.length + prior);
+
+type TennisSide = "h" | "a";
+type TennisRankGuard = {
+  favorite: TennisSide;
+  underdog: TennisSide;
+  rankGap: number;
+  underdogStreak: number;
+};
+
+/** Текущая серия побед: форма приходит от свежих матчей к более старым. */
+const currentWinStreak = (games: Game[]): number => {
+  let streak = 0;
+  for (const game of [...games].sort((a, b) => b.ts - a.ts)) {
+    if (gameResult(game) !== "W") break;
+    streak++;
+  }
+  return streak;
+};
+
+/** Сторона, на которую напрямую сделан исход; тоталы не привязаны к игроку. */
+const tennisPickSide = (market: Market, sel: string): TennisSide | null => {
+  if (market === "ml" || market === "hcp") return sel === "1" ? "h" : sel === "2" ? "a" : null;
+  if (market === "dc") return sel === "1X" ? "h" : sel === "X2" ? "a" : null;
+  return null;
+};
+
+/** H2H с затуханием по давности: последние 5 встреч (массив — от свежих к старым).
+ *  Плоское среднее по 20 давало 0, когда баланс 10:10, хотя команда могла
+ *  выиграть все 5 последних личных встреч — именно это и должно двигать модель. */
+const h2hRecent = (g: Game[]) => {
+  if (g.length < 3) return 0.5;
+  let w = 0;
+  let wins = 0;
+  g.slice(0, 5).forEach((x, i) => {
+    const k = 0.85 ** i;
+    w += k;
+    const result = gameResult(x);
+    if (result === "W") wins += k;
+    else if (result === "D") wins += 0.5 * k;
+  });
+  return (wins + 1) / (w + 2); // априор — 2 условные встречи на 50/50
+};
+const h2hShiftPp = (g: Game[]) => (h2hRecent(g) - 0.5) * CONFIG.h2hWeight * 100;
+
+/** Средний тотал очных встреч с затуханием по давности. Для футбола это
+ *  отдельный сигнал по ТМ/ТБ: форма команд может говорить о высоком тотале,
+ *  а их личные встречи — о низком. Не смешиваем его с балансом побед. */
+const h2hAverageTotal = (g: Game[]): number | null => {
+  if (g.length < 3) return null;
+  let weight = 0;
+  let total = 0;
+  g.slice(0, 12).forEach((x, i) => {
+    const k = 0.9 ** i;
+    if (!Number.isFinite(x.gf + x.ga) || x.gf + x.ga < 0) return;
+    weight += k;
+    total += k * (x.gf + x.ga);
+  });
+  return weight ? total / weight : null;
+};
+
+export interface WeakMatchupAnalysis {
+  /** True only for a future match with two weak sides and no clear advantage. */
+  active: boolean;
+  clearAdvantage: boolean;
+  formTotal: number | null;
+  h2hTotal: number | null;
+  expectedTotal: number | null;
+  samples: number;
+  /** Empirical over probability for a total line, or null when there is no basis. */
+  probability: (line: number) => number | null;
+}
+
+const gameTotal = (game: Game): number | null =>
+  Number.isFinite(game.gf + game.ga) && game.gf + game.ga >= 0 ? game.gf + game.ga : null;
+const winShare = (games: Game[]): number => {
+  if (!games.length) return 0.5;
+  return games.reduce((sum, game) => {
+    const result = gameResult(game);
+    return sum + (result === "W" ? 1 : result === "D" ? 0.5 : 0);
+  }, 0) / games.length;
+};
+
+/**
+ * A conservative fallback for weak-vs-weak meetings. It is deliberately not a
+ * general claim that two teams are bad: both recent form and, when available,
+ * the table must support that reading. A clear table/H2H edge disables the
+ * guard; other confident non-handicap markets still keep their priority.
+ *
+ * The total estimate uses the last 10 unique games per side and the last 10
+ * H2H meetings. H2H has a smaller weight because it is often a small sample.
+ */
+export function analyzeWeakMatchup(
+  ev: {
+    cat: EvFull["cat"];
+    kind: EvFull["kind"];
+    state: EvFull["state"];
+    ts: number;
+    bo?: number | null;
+  },
+  home: Game[],
+  away: Game[],
+  h2h: Game[],
+  standing?: Enrich["standing"],
+  now = Date.now(),
+): WeakMatchupAnalysis {
+  const homeForm = recentGames(home, 10);
+  const awayForm = recentGames(away, 10);
+  const h2hAll = recentGames(h2h, 20);
+  const h2hForm = h2hAll.slice(0, 10);
+  const supported = ev.cat !== "basketball";
+  const future = ev.state === "pre" && ev.ts > now;
+
+  const standingWeak = Boolean(standing && standing.hWinPct < 0.5 && standing.aWinPct < 0.5);
+  const formWeak =
+    homeForm.length >= 3 &&
+    awayForm.length >= 3 &&
+    winShare(homeForm) <= 0.5 &&
+    winShare(awayForm) <= 0.5;
+  const weak = standingWeak || formWeak;
+
+  const standingClear = Boolean(
+    standing &&
+      Number.isFinite(standing.hPos) &&
+      Number.isFinite(standing.aPos) &&
+      ((Math.abs(standing.hPos - standing.aPos) >= 5 && Math.abs(standing.hWinPct - standing.aWinPct) >= 0.1) ||
+        Math.abs(standing.hWinPct - standing.aWinPct) >= 0.2),
+  );
+  const h2hHomeWins = h2hAll.filter((game) => gameResult(game) === "W").length;
+  const h2hAwayWins = h2hAll.filter((game) => gameResult(game) === "L").length;
+  const h2hClear =
+    h2hAll.length >= 3 &&
+    Math.abs(h2hHomeWins - h2hAwayWins) >= 2 &&
+    Math.abs(h2hHomeWins - h2hAwayWins) / h2hAll.length >= 0.25;
+  const clearAdvantage = standingClear || h2hClear;
+  const active = future && supported && weak && !clearAdvantage;
+
+  const sideTotals = [homeForm, awayForm]
+    .map((games) => games.map(gameTotal).filter((value): value is number => value != null))
+    .filter((values) => values.length > 0)
+    .map(avg);
+  const formTotal = sideTotals.length ? avg(sideTotals) : null;
+  const h2hTotals = h2hForm.map(gameTotal).filter((value): value is number => value != null);
+  const h2hTotal = h2hTotals.length ? avg(h2hTotals) : null;
+  const h2hWeight = h2hTotals.length >= 3 ? 0.35 : h2hTotals.length === 2 ? 0.2 : 0;
+  const expectedTotal =
+    formTotal == null
+      ? h2hTotal
+      : h2hTotal == null || !h2hWeight
+        ? formTotal
+        : formTotal * (1 - h2hWeight) + h2hTotal * h2hWeight;
+  const allTotals = [
+    ...homeForm.map(gameTotal),
+    ...awayForm.map(gameTotal),
+    ...h2hTotals,
+  ].filter((value): value is number => value != null);
+  const samples = allTotals.length;
+  const minSigma = ev.cat === "football" || ev.cat === "hockey" ? 1.25 : 0.8;
+  const sigma = expectedTotal == null
+    ? null
+    : clamp(
+        Math.sqrt(samples ? avg(allTotals.map((value) => (value - expectedTotal) ** 2)) : 0),
+        samples < 4 ? Math.max(minSigma, 1.2) : minSigma,
+        ev.cat === "football" || ev.cat === "hockey" ? 4 : 2.5,
+      );
+  const best = ev.cat === "volleyball" ? 5 : ev.cat === "tennis" || ev.cat === "esports" ? ev.bo ?? 3 : null;
+
+  return {
+    active,
+    clearAdvantage,
+    formTotal,
+    h2hTotal,
+    expectedTotal,
+    samples,
+    probability: (line: number) => {
+      if (!active || expectedTotal == null || sigma == null || !Number.isFinite(line)) return null;
+      // Do not turn an impossible set/map line into a confident total.
+      if (best != null && line > best + 0.6) return null;
+      return clamp(1 - cdf((line - expectedTotal) / sigma), 0.03, 0.97);
+    },
+  };
+}
 
 export interface StatModel {
   n: number;
@@ -299,8 +494,8 @@ export interface StatModel {
 }
 
 export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: string | null, learned?: LearnedWeights, evTs?: number): StatModel | null {
-  const homeG = e?.home ?? [];
-  const awayG = e?.away ?? [];
+  const homeG = modelGames(e?.home);
+  const awayG = modelGames(e?.away);
   const n = Math.min(homeG.length, awayG.length);
   if (cat === "esports" ? homeG.length + awayG.length < 1 && !e?.rating : n < 1 && !e?.tennisRanks && !e?.rating) return null;
 
@@ -315,8 +510,22 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
     const mean = 1.35;
     const [H, A] = [rates(homeG, mean), rates(awayG, mean)];
     const edge = CONFIG.homeEdge.football * homeMod * energyRatio;
-    const lh = clamp(((H.gf * A.ga) / mean) * edge * goalScale, 0.25, 5.2);
-    const la = clamp((((A.gf * H.ga) / mean) / edge) * goalScale, 0.25, 5.2);
+    const formLh = clamp(((H.gf * A.ga) / mean) * edge * goalScale, 0.25, 5.2);
+    const formLa = clamp((((A.gf * H.ga) / mean) / edge) * goalScale, 0.25, 5.2);
+    // Личные встречи по тоталам: если команды в H2H систематически играют выше
+    // или ниже, чем даёт текущая форма, смещаем ожидаемый тотал в их сторону.
+    // Это напрямую меняет вероятности ТМ/ТБ (m.total), а не только текст
+    // объяснения. Вес умеренный: старые очные встречи не должны полностью
+    // отменять текущую форму и котировку.
+    const h2hT = modelGames(e?.h2h);
+    const h2hTotal = h2hAverageTotal(h2hT);
+    const wH2h = h2hTotal == null ? 0 : clamp(h2hT.length / 36, 0.08, 0.3);
+    const formTotal = formLh + formLa;
+    const totalRatio = h2hTotal == null || formTotal <= 0
+      ? 1
+      : clamp(((1 - wH2h) * formTotal + wH2h * h2hTotal) / formTotal, 0.75, 1.25);
+    const lh = clamp(formLh * totalRatio, 0.25, 5.2);
+    const la = clamp(formLa * totalRatio, 0.25, 5.2);
     const N = 10;
     const [ph, pa] = [pois(lh, N), pois(la, N)];
     const rho = CONFIG.dixonColesRho;
@@ -436,8 +645,15 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
       }
       const rk = e?.tennisRanks;
       if (rk?.hRank && rk?.aRank) {
-        const rankP = 1 / (1 + (rk.hRank / rk.aRank) ** 0.62);
-        h = n >= 3 ? 0.65 * h + 0.35 * rankP : 0.4 * h + 0.6 * rankP;
+        // ITF-уровень (оба рейтинга ниже топ-300): разрыв в рейтинге — слабый
+        // сигнал, он отражает очки прошлого года, а не текущую форму (игрок
+        // может расти и уже быть сильнее своего рейтинга). Сжимаем rankP к 0.5
+        // и снижаем вес рейтинга в смеси — форма и покрытие говорят громче.
+        const itf = rk.hRank > 300 && rk.aRank > 300;
+        const rankP0 = 1 / (1 + (rk.hRank / rk.aRank) ** 0.62);
+        const rankP = itf ? 0.5 + (rankP0 - 0.5) * 0.55 : rankP0;
+        const rankW = itf ? (n >= 3 ? 0.25 : 0.4) : n >= 3 ? 0.35 : 0.6;
+        h = (1 - rankW) * h + rankW * rankP;
       }
     } else if (cat === "volleyball") {
       const setShare = (gs: Game[]) => {
@@ -455,7 +671,33 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
   const need = Math.ceil(best / 2);
   // Партии одного матча не независимы: у команды бывает удачный или неудачный день. Поэтому шанс на партию
   // берём не одним числом, а средним по двум сценариям, q ± разброс (в логитах). Без этого завышена доля долгих матчей.
-  const spread = SET_SPREAD[cat] ?? 0;
+  const spreadBase = SET_SPREAD[cat] ?? 0;
+  // Тотал сетов не должен считаться только из вероятности победы: если обе команды
+  // недавно играют длинные матчи (много сетов выиграно и проиграно), затяжные
+  // серии вероятнее — ТМ слабеет, а ТБ крепнет. Длина недавних матчей (затухание
+  // как в rates) и длина личных встреч смешивают дисперсию сценариев «день команды».
+  let spread = spreadBase;
+  if (spreadBase) {
+    const wLen = (gs: Game[]) => {
+      let w = 0;
+      let s = 0;
+      gs.slice(0, CONFIG.formGames).forEach((g, i) => {
+        const k = 0.92 ** i;
+        w += k;
+        s += k * (g.gf + g.ga);
+      });
+      return w ? s / w : null;
+    };
+    const h2hArr = e?.h2h ?? [];
+    const h2hLen = h2hArr.length >= 3 ? avg(h2hArr.slice(0, 10).map((x) => x.gf + x.ga)) : null;
+    const lens = [wLen(homeG), wLen(awayG), h2hLen].filter((x): x is number => x != null);
+    if (lens.length) {
+      const baseLen = best >= 5 ? 3.7 : best === 3 ? 2.55 : 1;
+      // Длинные матчи → серии менее «решительные»: spread вниз, доля 4–5 сетов растёт.
+      // Короткие матчи (много 3:0) → spread вверх, ТБ слабеет.
+      spread = spreadBase * clamp(baseLen / avg(lens), 0.7, 1.3);
+    }
+  }
   const days = (q: number) => (spread ? [sigmoid(logit(q) - spread), sigmoid(logit(q) + spread)] : [q]);
   const series = (q: number) => {
     let s = 0;
@@ -491,24 +733,45 @@ export function statModel(cat: Cat, e: Enrich, bo?: number | null, surface?: str
 const sgn = (l: number) => (l > 0 ? `+${l}` : `${l}`);
 const f1 = (x: number) => x.toFixed(1).replace(".", ",");
 const f2 = (x: number) => x.toFixed(2);
-const wl = (g: Game[]) => `${g.filter((x) => x.r === "W").length}–${g.filter((x) => x.r === "L").length}`;
+const wl = (g: Game[]) => `${g.filter((x) => gameResult(x) === "W").length}–${g.filter((x) => gameResult(x) === "L").length}`;
 
-function expectedScore(cat: Cat, m: StatModel | null, ok: (h: number, a: number) => boolean, bo?: number | null, favHome = true): [number, number] {
+function expectedScore(
+  cat: Cat,
+  m: StatModel | null,
+  ok: (h: number, a: number) => boolean,
+  bo?: number | null,
+  favHome = true,
+  fav: "h" | "a" | null = null,
+): [number, number] {
   if (m?.matrix) {
-    let best: [number, number] | null = null;
-    let bp = -1;
-    m.matrix.forEach((r, h) =>
-      r.forEach((p, a) => {
-        if (p > bp && ok(h, a)) {
-          bp = p;
-          best = [h, a];
-        }
-      }),
-    );
+    const matrix = m.matrix;
+    // Счёт должен отражать фаворита по аналитике (смесь линии и статистики),
+    // а не только стат-матрицу: первый проход — только победы фаворита.
+    // Если такой ячейки под рынок нет (ставка на аутсайдера), второй проход —
+    // как раньше: самая вероятная ячейка рынка, без ничьих при явном фаворите.
+    const scan = (favWinOnly: boolean) => {
+      let best: [number, number] | null = null;
+      let bp = -1;
+      matrix.forEach((r, h) =>
+        r.forEach((p, a) => {
+          if (fav && h === a) return;
+          if (favWinOnly && fav && ((fav === "h" && h <= a) || (fav === "a" && h >= a))) return;
+          if (p > bp && ok(h, a)) {
+            bp = p;
+            best = [h, a];
+          }
+        }),
+      );
+      return best;
+    };
+    const first = fav ? scan(true) : null;
+    const best = first ?? scan(false);
     if (best) return best;
   }
   if (cat === "basketball" && m?.mean) {
     let [h, a] = [Math.round(m.mean[0]), Math.round(m.mean[1])];
+    if (fav === "h" && h <= a) h = a + 2;
+    else if (fav === "a" && a <= h) a = h + 2;
     if (h === a) h += favHome ? 2 : -2;
     for (let i = 0; i < 60 && !ok(h, a); i++) {
       if (ok(h + 1, a - 1)) { h++; a--; break; }
@@ -517,14 +780,18 @@ function expectedScore(cat: Cat, m: StatModel | null, ok: (h: number, a: number)
       if (ok(h, a + i)) { a += i; break; }
       if (ok(h - i, a - i)) { h -= i; a -= i; break; }
     }
+    // Счёт не должен показывать победу нефаворита при явном перевесе смеси
+    if (fav === "h" && h <= a) h = a + 2;
+    else if (fav === "a" && a <= h) a = h + 2;
     return [h, a];
   }
-  if (cat === "football") return favHome ? [2, 1] : [1, 2];
-  if (cat === "hockey") return favHome ? [3, 2] : [2, 3];
-  if (cat === "basketball") return favHome ? [86, 79] : [79, 86];
+  const fh = fav ?? (favHome ? "h" : "a");
+  if (cat === "football") return fh === "h" ? [2, 1] : [1, 2];
+  if (cat === "hockey") return fh === "h" ? [3, 2] : [2, 3];
+  if (cat === "basketball") return fh === "h" ? [86, 79] : [79, 86];
   const need = Math.ceil((bo && bo > 0 ? bo : cat === "volleyball" ? 5 : 3) / 2);
   const opts: [number, number][] = [];
-  const mh = m ? m.h >= 0.5 : favHome;
+  const mh = fav ? fav === "h" : m ? m.h >= 0.5 : favHome;
   for (let k = 0; k < need; k++)
     opts.push(...((mh ? [[need, k], [k, need]] : [[k, need], [need, k]]) as [number, number][]));
   return opts.find(([h, a]) => ok(h, a)) ?? [mh ? need : Math.max(0, need - 1), mh ? Math.max(0, need - 1) : need];
@@ -534,19 +801,67 @@ function expectedScore(cat: Cat, m: StatModel | null, ok: (h: number, a: number)
 export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const lw = st.learned ?? freshLearned();
   const m = statModel(ev.cat, e, ev.bo, ev.surface, lw, ev.ts);
-  const o = e.odds;
+  // SportScore can add display-only bookmaker rows. Never let those rows
+  // silently become a second model input; old cache records keep their odds.
+  const o = e.modelOdds === undefined ? e.odds : e.modelOdds;
   if (!m && !o) return null;
 
-  const homeG = e.home ?? [];
-  const awayG = e.away ?? [];
-  const h2h = (e.h2h ?? []).slice(0, 20);
-  const catStatW = lw.statWeightByCat[ev.cat] ?? st.statWeight;
+  const homeG = modelGames(e.home);
+  const awayG = modelGames(e.away);
+  const h2hGames = modelGames(e.h2h);
+  const weakMatchup = analyzeWeakMatchup(ev, homeG, awayG, h2hGames, e.standing);
+  const totalStat = (line: number, unit: LineUnit | null): number | null => {
+    if (unit === "games") return null;
+    const base = m?.total(line) ?? null;
+    if (!weakMatchup.active) return base;
+    const empirical = weakMatchup.probability(line);
+    if (empirical == null) return base;
+    // Keep the structural set/map model as a small safeguard, while making
+    // the requested recent scoring/H2H calculation the main total signal.
+    return base == null ? empirical : clamp(base * 0.25 + empirical * 0.75, 0.03, 0.97);
+  };
+  // Защита рейтинга относится только к ещё не начавшимся прогнозам. Ретро-
+  // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
+  // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
+  const rankGuard: TennisRankGuard | null = ((): TennisRankGuard | null => {
+    if (ev.cat !== "tennis" || ev.state !== "pre" || ev.ts <= Date.now()) return null;
+    const ranks = e.tennisRanks;
+    if (ranks?.hRank == null || ranks.aRank == null) return null;
+    const rankGap = Math.abs(ranks.hRank - ranks.aRank);
+    if (rankGap <= 200) return null;
+    const homeIsFavorite = ranks.hRank < ranks.aRank;
+    const underdog: TennisSide = homeIsFavorite ? "a" : "h";
+    const underdogStreak = currentWinStreak(underdog === "h" ? homeG : awayG);
+    // Аутсайдер с разрывом больше 200 позиций требует хотя бы четырёх побед
+    // подряд. Без такой формы его исходы не должны попадать ни в один прогноз.
+    if (underdogStreak >= 4) return null;
+    return { favorite: homeIsFavorite ? "h" : "a", underdog, rankGap, underdogStreak };
+  })();
+  const h2h = h2hGames.slice(0, 20);
+  // Теннис: статистика (форма + рейтинги) не должна быть декорацией — минимум
+  // 12% веса, иначе прогноз повторяет только котировку (рейтинг 413 против 1079
+  // давал 64%, а модель печатала 74% из рынка).
+  const catStatW = Math.max(lw.statWeightByCat[ev.cat] ?? st.statWeight, ev.cat === "tennis" ? 0.12 : 0);
   const sampleScale = m ? clamp(m.n / 6, 0.35, 1) : 0;
   const ws = m ? catStatW * sampleScale : 0;
+  // Независимая от котировки база: не меньше трёх игр у более слабой стороны,
+  // либо Elo-рейтинг, либо оба теннисных рейтинга. Без неё оценка — это почти
+  // чистая котировка букмекера, и такие события прогнозом не берём.
+  const hasData = Boolean(m && ((m.n ?? 0) >= 3 || e.rating || (e.tennisRanks?.hRank && e.tennisRanks?.aRank)));
 
   const restInfo = computeRest(ev.ts, homeG, awayG, lw.restWeight, ev.home, ev.away);
   let shift = restInfo.shiftPp / 100;
-  if (h2h.length >= 3) shift += (winRate(h2h, 2) - 0.5) * CONFIG.h2hWeight;
+  if (h2h.length >= 3) shift += h2hShiftPp(h2h) / 100;
+  // Сила по сезону: доля побед, место в таблице и живая серия. Лидер конференции
+  // с серией побед не должен уступать фаворита середняку только из-за 10 игр.
+  const stg = e.standing;
+  let standingShift = 0;
+  if (stg && stg.hPos != null && stg.aPos != null) {
+    standingShift = clamp(stg.hWinPct - stg.aWinPct, -0.12, 0.12) * 0.5
+      + clamp(stg.aPos - stg.hPos, -10, 10) * 0.002
+      + clamp(stg.hStreak - stg.aStreak, -3, 3) * 0.01;
+    shift += clamp(standingShift, -0.08, 0.08);
+  }
   // В баскетболе вклад каждого игрока посчитан отдельно и уже внутри статистической модели (см. impact.ts)
   const imp = ev.cat === "basketball" ? (e.impact ?? null) : null;
   const inj = e.injuries && !imp ? [e.injuries.home ?? [], e.injuries.away ?? []].map((x) => x.filter((i) => !i.unsure).length) : [0, 0];
@@ -560,7 +875,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       ? clamp(((imp.home.off + imp.home.def + imp.away.off + imp.away.def) * clamp((late * 100) / net, 0, 1)) / m.sigmaTotal, -0.7, 0.7) * 0.39
       : 0;
 
-  const cands: Pick[] = [];
+  let cands: Pick[] = [];
   const plattParams = st.platt[`${ev.cat}:${ev.kind}`] ?? st.platt[ev.cat];
   const guard = lw.sosGuard ?? 0.13;
 
@@ -581,13 +896,32 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     if (noVigP == null && pS == null) return;
     // Исход, который выполняется всегда (ТБ 2.5 карт в серии до трёх побед), прогнозом не является
     if (pS != null && (pS >= 0.999 || pS <= 0.001) && !m?.mean) return;
-    const guardedStat = noVigP != null && pS != null ? noVigP + clamp(pS - noVigP, -guard, guard) : pS;
+    // Асимметрия: когда статистика оптимистичнее рынка (pS > noVigP), отход от
+    // линии ограничиваем жёстче — именно такие расхождения чаще всего дают
+    // промах «статистика завысила шанс». Когда статистика осторожнее рынка,
+    // полный допуск guard оставляем.
+    const weakTotal = market === "total" && weakMatchup.active && unit !== "games";
+    const guardedStat =
+      weakTotal && pS != null
+        ? pS
+        : noVigP != null && pS != null
+          ? noVigP + clamp(pS - noVigP, -guard, pS > noVigP ? guard * 0.7 : guard)
+          : pS;
+    // Тоталы по сетам/играм (теннис, волейбол, киберспорт): вероятность третьего
+    // сета рынок систематически занижает, а стат-модель считает её по форме и
+    // рейтингу напрямую. Поэтому здесь вес статистики минимум 35%, а не 5–12%:
+    // иначе «ТМ 2.5 сетов 78%» при реальной оценке ~65% повторяет только котировку.
+    const wsEff = weakTotal
+      ? Math.max(ws, 0.65)
+      : market === "total" && (unit === "sets" || unit === "games")
+        ? Math.max(ws, 0.35)
+        : ws;
     const rawBlend =
       noVigP == null
         ? 0.5 + (guardedStat! - 0.5) * 0.88
         : guardedStat == null
           ? noVigP
-          : (1 - ws) * noVigP + ws * guardedStat;
+          : (1 - wsEff) * noVigP + wsEff * guardedStat;
     const news = noVigP == null ? 0 : market === "total" ? (sel === "over" ? lateTotal : -lateTotal) : dir * late;
     const known = clamp(rawBlend + dir * shift * (noVigP == null ? 1 : 0.78) + news, 0.03, 0.96);
     // Массовые потери: кто выйдет и сколько сыграет, неизвестно, поэтому стягиваем оценку к середине
@@ -599,15 +933,30 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
     const hasValidOdds = odds != null && odds >= CONFIG.oddsMin && odds <= CONFIG.oddsMax;
     const marketSupport = noVigP == null || noVigP >= 0.62;
+    // Адаптивная надбавка к требуемому edge: если по этому виду ставок модель
+    // уже систематически завышала шансы (см. learnFromOutcome), планку поднимаем.
+    const bump = Math.max(
+      lw.edgeBumpByKey?.[`${ev.cat}:${market}`] ?? 0,
+      ev.leagueKey ? (lw.edgeBumpByLeague?.[`${ev.cat}:${ev.leagueKey}`] ?? 0) : 0,
+    );
     const valueOk =
       hasValidOdds &&
       marketSupport &&
+      // Тотал сетов/игр без стат-оценки — чистая котировка, публиковать нельзя.
+      (unit !== "sets" && unit !== "games" || pS != null) &&
       p >= Math.max(CONFIG.pMin, thrMarket) &&
       (uncertain
-        ? edge != null && edge >= CONFIG.edgeUncertain && evVal != null && evVal >= CONFIG.evUncertain
-        : (edge != null && edge >= CONFIG.edgeMin && evVal != null && evVal >= CONFIG.evMin) ||
-          (p >= CONFIG.pStrong && evVal != null && evVal >= CONFIG.evStrong));
-    const modelLineOk = !uncertain && odds == null && p >= CONFIG.noLineMinP && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
+        ? edge != null && edge >= CONFIG.edgeUncertain + bump && evVal != null && evVal >= CONFIG.evUncertain
+        : (edge != null && edge >= CONFIG.edgeMin + bump && evVal != null && evVal >= CONFIG.evMin) ||
+          (p >= CONFIG.pStrong && edge != null && edge >= CONFIG.edgeStrong + bump && evVal != null && evVal >= CONFIG.evStrong));
+    // Без линии букмекера показываем свою, но её кф (1/p) тоже не может быть ниже 1.2.
+    const modelLineOk =
+      !uncertain && odds == null && p >= CONFIG.noLineMinP && p <= 1 / CONFIG.oddsMin && ((m?.n ?? 0) >= 3 || Boolean(e.rating) || Boolean(e.tennisRanks?.hRank));
+
+    // Коэффициент ниже 1.2 не показываем нигде в событии: ни букмекерский, ни модельный
+    // (fair = 1/p при высокой вероятности уходит в 1.05–1.18, а такие ставки не нужны).
+    const shownCoef = odds ?? Math.round((1 / p) * 100) / 100;
+    if (shownCoef < CONFIG.oddsMin) return;
 
     cands.push({
       market,
@@ -626,8 +975,30 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       fair: Math.round((1 / p) * 100) / 100,
       edge,
       ev: evVal,
-      published: valueOk || modelLineOk,
-      score: expectedScore(ev.cat, m, ok, ev.bo, sel !== "2" && sel !== "X2"),
+      published: hasData && (valueOk || modelLineOk),
+      // Фаворит по модели: перевес ≥ 8 п.п. по победам в основное время —
+      // счёт должен это отражать, а не выглядеть как ничья 2:2.
+      score: expectedScore(
+        ev.cat,
+        m,
+        ok,
+        ev.bo,
+        sel !== "2" && sel !== "X2",
+        favBlend ??
+          (h2h.length >= 3 && Math.abs(h2hRecent(h2h) - 0.5) >= 0.22
+          ? h2hRecent(h2h) > 0.5
+            ? "h"
+            : "a"
+          : stg && stg.hPos != null && stg.aPos != null && ((stg.hWinPct - stg.aWinPct >= 0.12 && stg.hPos < stg.aPos) || (stg.aWinPct - stg.hWinPct >= 0.12 && stg.aPos < stg.hPos))
+            ? stg.hWinPct > stg.aWinPct
+              ? "h"
+              : "a"
+          : m && Math.abs(m.h - m.a) >= 0.08
+            ? m.h > m.a
+              ? "h"
+              : "a"
+            : null),
+      ),
       restShiftPp: restInfo.shiftPp,
       factors: [],
       why: "",
@@ -639,14 +1010,64 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const two = ev.cat === "hockey" ? (o?.ot ?? []) : (o?.books ?? []).filter((b) => !b.d);
   const p3 = three.length ? [0, 1, 2].map((i) => avg(three.slice(0, 2).map((b) => noVig(b.h, b.d!, b.a)[i]))) : null;
   const pOt = m ? m.h + m.d / 2 : null;
+  // Фаворит по смешанной аналитике (линия без маржи + стат-модель), а не по
+  // одной стат-матрице: счёт не должен показывать победу нефаворита при 90% на П1.
+  // При сработавшей рейтинговой защите счёт тоже должен идти за рейтинговым
+  // фаворитом, а не показывать победу аутсайдера из-за его текущей формы.
+  const favBlend: "h" | "a" | null = rankGuard ? rankGuard.favorite : (() => {
+    const p2 = two.length ? avg(two.slice(0, 2).map((b) => noVig(b.h, b.a)[0])) : null;
+    const hp = p3 ? (1 - ws) * p3[0] + ws * (m?.h ?? p3[0]) : p2 != null ? (1 - ws) * p2 + ws * (m?.h ?? p2) : m?.h;
+    const ap = p3 ? (1 - ws) * p3[2] + ws * (m?.a ?? p3[2]) : p2 != null ? (1 - ws) * (1 - p2) + ws * (m?.a ?? 1 - p2) : m?.a;
+    return hp != null && ap != null && Math.abs(hp - ap) >= 0.08 ? (hp > ap ? "h" : "a") : null;
+  })();
+
+  // Футбол: отдельная защита от противоречивого 1X хозяев. Используем
+  // уже существующие пороги модели: 0.08 для фаворита/формы и 0.22 для H2H,
+  // а также существующий минимум 3 матча. Новых числовых порогов нет;
+  // вероятности, счёт и остальные рынки этим блоком не изменяются.
+  // Для H2H берём общий архив, а не только затухающие последние пять встреч:
+  // они могут скрыть доминирование гостя за весь архив.
+  const futureFootball = ev.cat === "football" && ev.state === "pre" && ev.ts > Date.now();
+  const statFavorite: "h" | "a" | null =
+    m && Math.abs(m.h - m.a) >= 0.08 ? (m.h > m.a ? "h" : "a") : null;
+  const recentWins = (games: Game[]) => games.slice(0, 5).filter((x) => gameResult(x) === "W").length;
+  const formAwayFavorite =
+    hasData &&
+    homeG.length > 0 &&
+    awayG.length > 0 &&
+    recentWins(awayG) > recentWins(homeG) &&
+    winRate(awayG.slice(0, 5)) - winRate(homeG.slice(0, 5)) >= 0.08;
+  const h2hHomeWins = h2h.filter((x) => gameResult(x) === "W").length;
+  const h2hDraws = h2h.filter((x) => gameResult(x) === "D").length;
+  const h2hAwayWins = h2h.filter((x) => gameResult(x) === "L").length;
+  const h2hAwayFavorite =
+    h2h.length >= 3 &&
+    h2hAwayWins > h2hDraws &&
+    (h2hAwayWins - h2hHomeWins) / h2h.length >= 0.22;
+  const footballHome1XGuard = futureFootball && statFavorite === "a" && formAwayFavorite && h2hAwayFavorite;
+
+  // Временная защита хоккея: после серии промахов на ТМ не выдаём такие
+  // рынки как уверенный главный прогноз. Правило действует только до старта;
+  // завершённые матчи и их исторические расчеты не перезаписываются.
+  const futureHockey = ev.cat === "hockey" && ev.state === "pre" && ev.ts > Date.now();
+  const futureBLeague = isJapaneseBLeague(ev) && ev.state === "pre";
+  const hockeyFavorite: "h" | "a" | null = futureHockey ? favBlend : null;
+  const hockeySide = (c: Pick): "h" | "a" | null => {
+    if (c.market === "ml" || c.market === "hcp") return c.sel === "1" ? "h" : c.sel === "2" ? "a" : null;
+    if (c.market === "dc") return c.sel === "1X" ? "h" : c.sel === "X2" ? "a" : null;
+    return null;
+  };
 
   const bestQuote = <T extends { book: string }>(all: T[], getV: (x: T) => number, getOpen?: (x: T) => number | null | undefined) => {
     if (!all.length) return { odds: null, open: null, book: null };
     // Контора, у которой коэффициент намного выше остальных, просто не обновила линию: выгоды там нет
     const mid = all.map(getV).sort((a, b) => a - b)[Math.floor((all.length - 1) / 2)];
     const arr = all.filter((x) => getV(x) <= mid * CONFIG.quoteSpread);
+    // Коэффициент ниже 1.2 не показываем никогда: если таких линий нет,
+    // линии нет вовсе — дальше считаем по собственной модели.
     const inRange = arr.filter((x) => getV(x) >= CONFIG.oddsMin);
-    const chosen = (inRange.length ? inRange : arr).reduce((a, b) => (getV(b) > getV(a) ? b : a));
+    if (!inRange.length) return { odds: null, open: null, book: null };
+    const chosen = inRange.reduce((a, b) => (getV(b) > getV(a) ? b : a));
     return { odds: getV(chosen), open: getOpen ? (getOpen(chosen) ?? null) : null, book: chosen.book };
   };
 
@@ -707,15 +1128,16 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
     return out.values();
   };
-  const unitName = (u: LineUnit | null) => (u === "games" ? " геймов" : u === "sets" ? " сетов" : "");
+  const unitName = (u: LineUnit | null, event?: EvFull) =>
+    u === "games" ? " геймов" : u === "sets" ? (event?.kind === "esport" ? " карт" : " сетов") : event?.kind === "esport" ? " карт" : "";
 
   for (const { line, unit, arr } of byLine("total", o?.totals ?? [])) {
     const pO = avg(arr.slice(0, 2).map((t) => noVig(t.over, t.under)[0]));
-    const s = m && unit !== "games" ? m.total(line) : null;
+    const s = unit !== "games" ? totalStat(line, unit) : null;
     const qO = bestQuote(arr, (t) => t.over, (t) => t.openOver);
     const qU = bestQuote(arr, (t) => t.under, (t) => t.openUnder);
-    add("total", "over", `ТБ ${line}${unitName(unit)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
-    add("total", "under", `ТМ ${line}${unitName(unit)}`, line, 1 - pO, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line, unit);
+    add("total", "over", `ТБ ${line}${unitName(unit, ev)}`, line, pO, s, 0, qO.odds, qO.open, qO.book, (h, a) => h + a > line, unit);
+    add("total", "under", `ТМ ${line}${unitName(unit, ev)}`, line, 1 - pO, s == null ? null : 1 - s, 0, qU.odds, qU.open, qU.book, (h, a) => h + a < line, unit);
   }
 
   for (const { line, unit, arr } of byLine("hcp", o?.hcps ?? [])) {
@@ -723,8 +1145,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     const s = m && unit !== "games" ? m.cover(line) : null;
     const qH = bestQuote(arr, (t) => t.h, (t) => t.openH);
     const qA = bestQuote(arr, (t) => t.a, (t) => t.openA);
-    add("hcp", "1", `Фора ${ev.home} (${sgn(line)}${unitName(unit)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a, unit);
-    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)}${unitName(unit)})`, -line, 1 - pH, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h, unit);
+    add("hcp", "1", `Фора ${ev.home} (${sgn(line)}${unitName(unit, ev)})`, line, pH, s, 1, qH.odds, qH.open, qH.book, (h, a) => h + line > a, unit);
+    add("hcp", "2", `Фора ${ev.away} (${sgn(-line)}${unitName(unit, ev)})`, -line, 1 - pH, s == null ? null : 1 - s, -1, qA.odds, qA.open, qA.book, (h, a) => a - line > h, unit);
   }
 
   if (!o && m) {
@@ -742,8 +1164,10 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
                 : [2.5];
     const unit = ev.kind === "esport" ? " карт" : ev.cat === "volleyball" || ev.cat === "tennis" ? " сетов" : "";
     for (const l of lines) {
-      add("total", "over", `ТБ ${l}${unit}`, l, null, m.total(l), 0, null, null, null, (h, a) => h + a > l);
-      add("total", "under", `ТМ ${l}${unit}`, l, null, 1 - m.total(l), 0, null, null, null, (h, a) => h + a < l);
+      const totalP = totalStat(l, null);
+      if (totalP == null) continue;
+      add("total", "over", `ТБ ${l}${unit}`, l, null, totalP, 0, null, null, null, (h, a) => h + a > l);
+      add("total", "under", `ТМ ${l}${unit}`, l, null, 1 - totalP, 0, null, null, null, (h, a) => h + a < l);
     }
     if (ev.cat === "basketball" && m.mean) {
       const diff = Math.round(m.mean[0] - m.mean[1]);
@@ -758,24 +1182,215 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     }
   }
 
+  // Weak-vs-weak meetings do not get a handicap without a clear table/H2H
+  // (or other explicit) advantage. Totals remain available and are calculated
+  // above from recent scoring and H2H, including for fallback/recs/expresses.
+  if (weakMatchup.active) cands = cands.filter((c) => c.market !== "hcp");
+
+  // Временный хоккейный режим: ТМ не попадают ни в главный прогноз, ни в
+  // fallback/lowConf, ни в рекомендации. Это не меняет ретро-расчёты.
+  if (futureHockey) cands = cands.filter((c) => c.market !== "total" || c.sel !== "under");
+  // Японская B.League пока даёт слишком много промахов на П1/П2 и тоталах.
+  // Для ещё не начавшихся матчей форы получают приоритет, но не являются
+  // обязательным рынком: если подходящей форы нет, можно выбрать другой рынок.
+  // Завершённые ретро-расчёты и уже зафиксированный банк этим не меняются.
+  // Фильтруем кандидатов до всех способов выбора: главный прогноз, fallback,
+  // lowConf и блок recs не могут обойти рейтинговое ограничение. Нейтральные
+  // тоталы остаются доступными, поскольку они не являются прогнозом на аутсайдера.
+  if (rankGuard) cands = cands.filter((c) => tennisPickSide(c.market, c.sel) !== rankGuard.underdog);
   if (!cands.length) return null;
 
-  const pub = cands.filter((c) => c.published);
-  const rankScore = (c: Pick) => c.p * 0.72 + clamp(c.ev ?? 0, -0.2, 0.25) * 0.9 + (c.odds ? 0.08 : 0);
-  // Перевеса нет ни у одного рынка: главным становится самый вероятный исход. Аутсайдера с высоким коэффициентом
-  // не берём: счёт побед и поражений ведётся одинаковым шагом, и там важен только шанс.
-  const fair = cands.filter((c) => (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback);
-  const best = pub.length
-    ? pub.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
-    : (fair.length ? fair : cands).reduce((a, b) => (b.p > a.p ? b : a));
+  // ТМ 2.5 сетов в теннисе (матч закончится в два сета) — слишком рискованно
+  // для главного прогноза: на ITF аутсайдер регулярно выигрывает всухую.
+  // В «Рекомендациях» рынок остаётся, главным стать не может.
+  // Фора +1.5 сетов для слабой стороны — то же: если по статистике соперник
+  // выигрывает ≥65%, «+1.5» аутсайдера — ставка против счёта 2:0, а смесь с
+  // рынком (no-vig ~75% на кэф 1.32) маскирует это. Главный прогноз должен
+  // идти за фаворитом модели, а не против него.
+  // Глубокая фора аутсайдера по геймам — та же ловушка, только тоньше: среди
+  // линий всегда найдётся «+7.5» с вероятностью ~74% при кф 1.31, и отбор по
+  // максимальной вероятности выберет её вместо лидера, даже если лидер оценён
+  // в 83% на победу (Беднарж — Милованова, 25.12.2026: рейтинг 748 против 421,
+  // форма 1–3 против 4–1, рынок 4.6/1.16 — а главным ушёл «+7.5» аутсайдера).
+  // Поэтому при явном лидере по смешанной оценке (линия без маржи + статистика,
+  // не одна стат-модель) форы проигравшей стороны главным прогнозом не становятся:
+  // выбираем котировку на лидера — его победу, если кф не ниже 1.2, или его фору.
+  const mlCandP = (sel: string) => cands.find((c) => c.market === "ml" && c.sel === sel)?.p;
+  const [candPh, candPa] = [mlCandP("1"), mlCandP("2")];
+  const blendHomeWinP =
+    candPh != null && candPa != null && candPh + candPa > 0 ? candPh / (candPh + candPa) : m ? m.h + m.d / 2 : null;
+  const clearTennisFav: "1" | "2" | null = rankGuard
+    ? rankGuard.favorite === "h"
+      ? "1"
+      : "2"
+    : ev.cat === "tennis" && blendHomeWinP != null && Math.abs(blendHomeWinP - 0.5) >= 0.2
+      ? blendHomeWinP > 0.5
+        ? "1"
+        : "2"
+      : null;
+  const mainCands = cands.filter((c) => {
+    // Футбол: при согласованном гостевом фаворите 1X хозяев не может
+    // стать главным прогнозом или fallback. Рекомендации фильтруются
+    // отдельно ниже, чтобы защиту не обходила внутренняя сборка экспрессов.
+    if (footballHome1XGuard && c.market === "dc" && c.sel === "1X") return false;
+    // Коэффициенты ниже 1.2 не берём ни в одном виде спорта — ни букмекерские,
+    // ни модельные (fair = 1/p при отсутствии линии).
+    if ((c.odds ?? c.fair) < CONFIG.oddsMin) return false;
+    if (ev.cat === "tennis" && c.market === "total" && c.sel === "under" && c.line === 2.5) return false;
+    if (ev.cat === "tennis" && c.market === "hcp" && c.line === 1.5 && m && Math.abs(m.h - 0.5) >= 0.15) {
+      if ((c.sel === "1" && m.h < 0.5) || (c.sel === "2" && m.h > 0.5)) return false;
+    }
+    // Явный лидер в теннисе (≥70% по смешанной оценке): фора аутсайдера не может
+    // быть главным прогнозом — смотрим котировки на лидера (П1/П2 или его фору).
+    if (clearTennisFav && c.market === "hcp" && c.sel !== clearTennisFav) return false;
+    // Иранская Премьер-лига: на 67-71% проигрывала сериями — берём только ≥83%.
+    if (ev.cat === "football" && /иран|iran/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) && c.p < 0.83) return false;
+    // Суперлига России (баскетбол): серия поражений на 66–73% — главный прогноз
+    // только при ≥83%. Отличаем от Суперлиги Замбии и других по стране/URL.
+    if (
+      ev.cat === "basketball" &&
+      /суперлига|superliga/i.test(ev.league) &&
+      /росси|russia/i.test(`${ev.country} ${ev.ref?.url ?? ""}`) &&
+      c.p < 0.83
+    )
+      return false;
+    // Ближний Восток (футбол и баскетбол): регион непредсказуемый — главный
+    // прогноз только при ≥82%. Иран по футболу уже жёстче (≥83% выше).
+    if (
+      (ev.cat === "football" || ev.cat === "basketball") &&
+      /саудов|saudi|катар|qatar|оаэ|uae|иран|iran|ирак|iraq|иордан|jordan|кувейт|kuwait|бахрейн|bahrain|оман|oman|йемен|yemen|ливан|lebanon|сири|syria|израил|israel|турци|turkey|turkiye|египет|egypt/i.test(
+        `${ev.country} ${ev.ref?.url ?? ""}`,
+      ) &&
+      c.p < 0.82
+    )
+      return false;
+    // Женский баскетбол: форы проигрывают чаще всего — главный прогноз без фор.
+    if (
+      ev.cat === "basketball" &&
+      /женщин|women|\(Ж\)/i.test(`${ev.league} ${ev.home} ${ev.away} ${ev.ref?.url ?? ""}`) &&
+      c.market === "hcp"
+    )
+      return false;
+    return true;
+  });
+  if (!mainCands.length) return null;
+
+  // Главный прогноз — самый уверенный из всех допустимых кандидатов (опубликованных
+  // по value И fair с шансом от pFallback), а не «первый по tiers»: опубликованный
+  // тотал с меньшим шансом не должен бить более уверенный исход (П1/П2) только из-за
+  // published-флага. Edge лишь подкручивает порядок при близких шансах.
+  const rankScore = (c: Pick) => c.p + 0.25 * clamp(c.edge ?? -0.05, -0.05, 0.15);
+  // Если у рейтингового фаворита есть допустимая котировка, сначала выбираем
+  // её, а не нейтральный тотал с формально высокой вероятностью.
+  const favoriteFirst = (list: Pick[]) => {
+    if (rankGuard) {
+      const favorite = list.filter((c) => tennisPickSide(c.market, c.sel) === rankGuard.favorite);
+      return favorite.length ? favorite : list;
+    }
+    // Для хоккея при явном фаворите не подменяем его исход нейтральным
+    // тоталом или аутсайдером: если допустимой котировки фаворита нет,
+    // безопаснее не показывать главный прогноз вообще.
+    if (futureHockey && hockeyFavorite) return list.filter((c) => hockeySide(c) === hockeyFavorite);
+    return list;
+  };
+  const bLeagueHandicapsFirst = (list: Pick[]): Pick[] => {
+    if (!futureBLeague) return list;
+    const handicaps = list.filter((c) => c.market === "hcp");
+    return handicaps.length ? handicaps : list;
+  };
+  const calculatedWeakTotal = (c: Pick): boolean =>
+    weakMatchup.active &&
+    c.market === "total" &&
+    c.unit !== "games" &&
+    c.line != null &&
+    c.pStat != null &&
+    weakMatchup.probability(c.line) != null;
+  const weakTotalFirst = (list: Pick[]): Pick[] =>
+    weakMatchup.active
+      ? [...list].sort(
+          (a, b) => Number(calculatedWeakTotal(b)) - Number(calculatedWeakTotal(a)) || rankScore(b) - rankScore(a),
+        )
+      : list;
+  const pool = bLeagueHandicapsFirst(
+    favoriteFirst(
+      mainCands.filter(
+        (c) => c.published || (hasData && (c.odds == null || c.odds >= CONFIG.oddsMin) && c.p >= CONFIG.pFallback),
+      ),
+    ),
+  );
+  // Fallback для слабых данных (товарищеские матчи, ITF/M15, юниоры): независимого
+  // сигнала мало (1–2 игры, только рейтинги), но он есть — стат-модель построена
+  // не на одной котировке. Показываем самый вероятный исход как display-only
+  // (published=false: вне банка, статистики и экспрессов) с пометкой
+  // «низкая уверенность». События без m (только котировка) сюда не попадают.
+  const fallbackCandidates = !hasData && m
+    ? mainCands.filter((c) => c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin))
+    : [];
+  if (weakMatchup.active) {
+    // Even with a sufficient form sample, a weak matchup may have no value
+    // pick at the bookmaker. Keep a display-only calculated total fallback;
+    // it remains outside the bank/statistics because pool is empty.
+    for (const candidate of mainCands.filter(
+      (c) => c.market === "total" && c.pStat != null && c.p >= 0.6 && (c.odds == null || c.odds >= CONFIG.oddsMin),
+    )) {
+      if (!fallbackCandidates.includes(candidate)) fallbackCandidates.push(candidate);
+    }
+  }
+  const fallback = bLeagueHandicapsFirst(favoriteFirst(fallbackCandidates));
+  // If there is no confident non-total pick, use the calculated total as the
+  // fallback instead of reviving a handicap. A confident ML/DC pick keeps its
+  // normal priority, as requested. An already published total is also kept:
+  // the new rule is a fallback preference, not a rewrite of confident picks.
+  const confidentNonTotal = pool.filter((c) => c.published && c.market !== "total");
+  const confidentTotal = pool.filter((c) => c.published && c.market === "total");
+  const weakCalculatedChoice =
+    weakMatchup.active && !confidentNonTotal.length && !confidentTotal.length
+      ? Array.from(new Set([...pool, ...fallback]))
+          .filter(calculatedWeakTotal)
+          .sort((a, b) => rankScore(b) - rankScore(a))
+      : [];
+  const poolForBest = weakMatchup.active
+    ? confidentNonTotal.length
+      ? [...confidentNonTotal].sort((a, b) => rankScore(b) - rankScore(a))
+      : confidentTotal.length
+        ? [...confidentTotal].sort((a, b) => rankScore(b) - rankScore(a))
+        : weakTotalFirst(pool)
+    : pool;
+  const fallbackForBest = weakTotalFirst(fallback);
+  // Жёсткий пол 65% для обычных уровней: ни одного кандидата не ниже него —
+  // прогноза нет. Fallback допускается от 60% — это только показ, не ставка.
+  if (!pool.length && !fallbackForBest.length && !weakCalculatedChoice.length) return null;
+  const best = weakCalculatedChoice.length
+    ? weakCalculatedChoice[0]
+    : pool.length
+      ? poolForBest === pool
+        ? pool.reduce((a, b) => (rankScore(b) > rankScore(a) ? b : a))
+        : poolForBest[0]
+      : weakMatchup.active
+        ? fallbackForBest[0]
+        : fallbackForBest.reduce((a, b) => (b.p > a.p ? b : a));
+  if (!pool.length || !pool.includes(best)) best.lowConf = true;
 
   // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
-  const sortedForRecs = [...cands]
-    .filter((c) => c.p >= 0.42 && (c.odds == null || (c.odds >= 1.13 && c.odds <= 2.65)))
-    .sort((a, b) => b.p - a.p);
-  for (const c of sortedForRecs) {
+  const recCands =
+    futureHockey && hockeyFavorite
+      ? cands.filter((c) => hockeySide(c) === hockeyFavorite)
+      : footballHome1XGuard
+        ? cands.filter((c) => c.market !== "dc" || c.sel !== "1X")
+        : cands;
+  const sortedForRecs = [...recCands]
+    .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
+    .sort((a, b) => {
+      if (rankGuard) {
+        const aFavorite = tennisPickSide(a.market, a.sel) === rankGuard.favorite ? 1 : 0;
+        const bFavorite = tennisPickSide(b.market, b.sel) === rankGuard.favorite ? 1 : 0;
+        if (aFavorite !== bFavorite) return bFavorite - aFavorite;
+      }
+      return b.p - a.p;
+    });
+  for (const c of bLeagueHandicapsFirst(sortedForRecs)) {
     const mKey = `${c.market}:${c.sel}`;
     if (usedKeys.has(mKey)) continue;
     if ([...usedKeys].filter((k) => k.startsWith(`${c.market}:`)).length >= 2) continue;
@@ -785,7 +1400,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       sel: c.sel,
       label: c.label,
       line: c.line,
+      unit: c.unit ?? null,
       p: c.p,
+      pStat: c.pStat,
       noVigP: c.noVigP,
       odds: c.odds,
       fair: c.fair,
@@ -801,6 +1418,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const modelTitle = MODEL_BY_CAT[ev.cat];
   best.modelName = modelTitle;
   best.modelVer = CONFIG.modelVersion;
+  best.rulesRev = CONFIG.rulesRev;
   best.fixedAt = Date.now();
 
   const details: FactorItem[] = [
@@ -844,10 +1462,47 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   if (h2h.length > 0) {
     best.factors.push(`H2H ${h2h.length}/20 (${wl(h2h)})`);
+    const h2hTotal = ev.cat === "football" ? h2hAverageTotal(h2h) : null;
     details.push({
       name: "Очные встречи (H2H)",
-      value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}`,
-      impact: h2h.length >= 3 ? `сдвиг ${((winRate(h2h, 2) - 0.5) * CONFIG.h2hWeight * 100).toFixed(1)} п.п.` : "мало данных (вес 0)",
+      value: `${h2h.length} из 20 в архиве · баланс ${wl(h2h)}${h2hTotal != null ? ` · тотал с затуханием ${h2hTotal.toFixed(2)} голов` : ""}`,
+      impact:
+        h2hTotal != null
+          ? `исход: сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п.; тотал: вероятности ТМ/ТБ смещены к ${h2hTotal.toFixed(2)} (затухание: последние 12 встреч)`
+          : h2h.length >= 3
+            ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)`
+            : "мало данных (вес 0)",
+    });
+  }
+
+  if (weakMatchup.active) {
+    const formPart = (name: string, games: Game[]) =>
+      games.length
+        ? `${name} ${f1(avg(games.slice(0, 10).map((game) => game.gf)))}:${f1(avg(games.slice(0, 10).map((game) => game.ga)))}`
+        : `${name} —`;
+    const recentH2h = h2hGames.slice(0, 10);
+    const h2hPart = recentH2h.length
+      ? `${f1(avg(recentH2h.map((game) => game.gf)))}:${f1(avg(recentH2h.map((game) => game.ga)))} (тотал ${weakMatchup.h2hTotal != null ? f2(weakMatchup.h2hTotal) : "—"})`
+      : "нет данных";
+    best.factors.push("Слабые-vs-слабые: фора отключена");
+    details.push({
+      name: "Форма и H2H для ТБ/ТМ",
+      value: `Последние 10: ${formPart(ev.home, homeG)} / ${formPart(ev.away, awayG)} · H2H забито/пропущено: ${h2hPart} · ожидание тотала: ${weakMatchup.expectedTotal != null ? f2(weakMatchup.expectedTotal) : "—"}`,
+      impact:
+        best.market === "total" && calculatedWeakTotal(best)
+          ? `Выбран ${best.sel === "over" ? "ТБ" : "ТМ"} по расчёту забитых и пропущенных`
+          : best.market === "total"
+            ? "Выбрана другая линия; расчёт по форме/H2H не применён к этой линии"
+            : "Фора исключена без явного преимущества; более уверенный другой рынок сохранён",
+    });
+  }
+
+  if (stg && stg.hPos != null && stg.aPos != null) {
+    best.factors.push(`Таблица #${stg.hPos} / #${stg.aPos}`);
+    details.push({
+      name: "Турнирная таблица и серия",
+      value: `${ev.home}: #${stg.hPos}, ${Math.round(stg.hWinPct * 100)}% побед${stg.hStreak !== 0 ? `, серия ${stg.hStreak > 0 ? `+${stg.hStreak}` : stg.hStreak}` : ""} · ${ev.away}: #${stg.aPos}, ${Math.round(stg.aWinPct * 100)}% побед${stg.aStreak !== 0 ? `, серия ${stg.aStreak > 0 ? `+${stg.aStreak}` : stg.aStreak}` : ""}`,
+      impact: standingShift === 0 ? "баланс 0,0 п.п." : `${standingShift >= 0 ? "+" : ""}${f1(standingShift * 100)} п.п. к хозяевам`,
     });
   }
 
@@ -880,6 +1535,45 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
     });
   }
 
+  if (rankGuard) {
+    const underdogName = rankGuard.underdog === "h" ? ev.home : ev.away;
+    best.factors.push(`Рейтинговый разрыв ${rankGuard.rankGap} · серия аутсайдера ${rankGuard.underdogStreak}/4`);
+    details.push({
+      name: "Защита рейтинга",
+      value: `${underdogName}: разрыв ${rankGuard.rankGap}, текущая серия ${rankGuard.underdogStreak} побед`,
+      impact: "Прогнозы на аутсайдера исключены из будущих главных прогнозов, fallback и recs",
+    });
+  }
+
+  const footballHome1XPresent = cands.some((c) => c.market === "dc" && c.sel === "1X");
+  if (footballHome1XGuard && footballHome1XPresent) {
+    best.factors.push("Футбол · предупреждение: 1X хозяев исключён — гости фаворит по модели, форме и H2H");
+    details.push({
+      name: "Контроль фаворита, формы и H2H",
+      value: `${ev.away} — фаворит статистики; last-five ${wl(homeG.slice(0, 5))} / ${wl(awayG.slice(0, 5))}; H2H ${h2hHomeWins}/${h2hDraws}/${h2hAwayWins}`,
+      impact: "1X хозяев исключён из главного прогноза, fallback, рекомендаций и внутренней сборки экспрессов; предупреждение остаётся в факторах",
+    });
+  }
+
+  if (futureHockey) {
+    best.factors.push("Хоккей · временная защита от ТМ");
+    details.push({
+      name: "Хоккей: осторожный отбор",
+      value: hockeyFavorite
+        ? `Приоритет фавориту: ${hockeyFavorite === "h" ? ev.home : ev.away}`
+        : "Фаворит по смешанной аналитике не определён",
+      impact: "ТМ исключены из главного прогноза, fallback и recs до стабилизации аналитики",
+    });
+  }
+  if (futureBLeague) {
+    best.factors.push("B.League · временный приоритет фор");
+    details.push({
+      name: "B.League: осторожный отбор",
+      value: best.market === "hcp" ? "Выбрано фору из доступных линий" : "Подходящей форы нет — выбран другой рынок",
+      impact: "Форы имеют приоритет, но не запрещают остальные рынки",
+    });
+  }
+
   best.factorDetails = details;
 
   const mlOf = (sel: string) => cands.find((c) => c.market === "ml" && c.sel === sel)?.p;
@@ -890,9 +1584,15 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const favPct = Math.round((ph != null && pa != null ? Math.max(ph, pa) : Math.max(pHomeWin, 1 - pHomeWin)) * 100);
   const withOt = ev.cat === "hockey" ? " с учётом овертайма" : "";
   const scTxt = best.score ? `, ожидаемый счёт ${best.score[0]}:${best.score[1]}` : "";
+  const verdictLeader = rankGuard
+    ? `${rankGuard.favorite === "h" ? ev.home : ev.away} — лидер по рейтингу`
+    : best.published
+      ? `${favName} — фаворит модели`
+      : `${favName} имеет игровой перевес`;
+  const verdictPct = rankGuard ? "" : ` (${favPct}%${withOt})`;
   best.verdict = best.published
-    ? `${favName} — фаворит модели (${favPct}%${withOt})${scTxt}. Главный рынок — «${best.label}» (${Math.round(best.p * 100)}%${best.edge != null ? `, edge +${(best.edge * 100).toFixed(1)}%` : ""}).`
-    : `${favName} имеет игровой перевес (${favPct}%${withOt})${scTxt}. Лучшая оценка среди рынков — «${best.label}» (${Math.round(best.p * 100)}%).`;
+    ? `${verdictLeader}${verdictPct}${scTxt}. Главный рынок — «${best.label}» (${Math.round(best.p * 100)}%${best.edge != null ? `, edge +${(best.edge * 100).toFixed(1)}%` : ""}).`
+    : `${verdictLeader}${verdictPct}${scTxt}. Лучшая оценка среди рынков — «${best.label}» (${Math.round(best.p * 100)}%).`;
 
   if (m?.mean) {
     const [H, A] = [homeG, awayG].map((g) => ({ gf: avg(g.map((x) => x.gf)), ga: avg(g.map((x) => x.ga)) }));
@@ -905,48 +1605,6 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
 
   return best;
 }
-
-/** Предварительная оценка по реальной линии букмекера, пока матч ждёт анализа. Без линии прогноза нет: выдуманные проценты не показываем. */
-export function fallbackInstantPick(ev: EvFull, st: ModelState): PredViewFallback | null {
-  if (ev.line) {
-    const { h, d, a, book } = ev.line;
-    const nv = d ? noVig(h, d, a) : noVig(h, a);
-    const pH = nv[0];
-    const pA = d ? nv[2] : nv[1];
-    const favHome = pH >= pA;
-    const pRaw = favHome ? pH : pA;
-    const odds = favHome ? h : a;
-    const p = plattCalibrate(pRaw, st.platt[ev.cat]);
-    const label = `П${favHome ? "1" : "2"}${ev.cat === "hockey" && !d ? " (с ОТ)" : ""} · ${favHome ? ev.home : ev.away}`;
-    return {
-      market: "ml",
-      sel: favHome ? "1" : "2",
-      label,
-      line: null,
-      p,
-      pStat: null,
-      noVigP: pRaw,
-      pMarket: pRaw,
-      odds,
-      openOdds: odds,
-      book,
-      fair: Math.round((1 / p) * 100) / 100,
-      edge: 0,
-      ev: Math.round((p * odds - 1) * 1000) / 1000,
-      published: false,
-      score: expectedScore(ev.cat, null, () => true, ev.bo, favHome),
-      factors: [`Линия ${book}`],
-      why: "Предварительная рыночная оценка; конвейер догружает H2H и отдых команд.",
-      modelName: MODEL_BY_CAT[ev.cat],
-      modelVer: CONFIG.modelVersion,
-      status: ev.state === "post" ? "void" : "pending",
-      retro: ev.state === "post",
-    };
-  }
-  return null;
-}
-
-type PredViewFallback = Pick & { status: PickStatus; retro: boolean };
 
 export function computeLiveProb(ev: EvFull, en: Enrich | null): { h: number; d: number | null; a: number; note: string } | null {
   if (ev.state !== "in" || ev.hs == null || ev.as == null) return null;
@@ -1024,7 +1682,15 @@ export function settle(ev: EvFull, p: Pick | { market: Market; sel: string; line
   if (p.market === "dc") return yes(p.sel === "1X" ? h >= a : a >= h);
   if (p.market === "btts") return yes(p.sel === "yes" ? h >= 1 && a >= 1 : h === 0 || a === 0);
   if (p.market === "total") return yes(p.sel === "over" ? h + a > p.line! : h + a < p.line!);
-  return yes(p.sel === "1" ? h + p.line! > a : a + p.line! > h);
+  if (p.market === "hcp" && p.line != null) {
+    const margin = p.sel === "1" ? h + p.line - a : a + p.line - h;
+    // В баскетболе целая азиатская фора при точном попадании — возврат,
+    // а не проигрыш обеих сторон. Для остальных видов сохраняем прежнюю
+    // логику settlement, чтобы не менять историю других лиг.
+    if (ev.cat === "basketball" && margin === 0 && Number.isInteger(p.line)) return "void";
+    return yes(margin > 0);
+  }
+  return "void";
 }
 
 export interface Change {
@@ -1042,7 +1708,7 @@ function lessonOf(cat: Cat, p: Pick, rest: RestComparison | null | undefined, re
   if (tiredBacked(p, rest)) out.push("вес короткого отдыха увеличен");
   if (p.pStat != null && p.noVigP != null && Math.abs(p.pStat - p.noVigP) >= 0.005)
     out.push(p.pStat > p.noVigP ? `вес статистики против линии (${name}) уменьшен` : `вес статистики против линии (${name}) увеличен: она была осторожнее букмекера`);
-  const text = retro ? "расчёт задним числом веса модели не меняет" : out.length ? out.join("; ") : "веса не менялись, у этого рынка нет линии букмекера для сравнения";
+  const text = out.length ? out.join("; ") : "веса не менялись, у этого рынка нет линии букмекера для сравнения";
   return `${text[0].toUpperCase()}${text.slice(1)}. Промах учтён в отборе экспрессов по виду «${CAT_RU[cat]} · ${MARKET_NAME[p.market]}».`;
 }
 
@@ -1145,6 +1811,8 @@ export function learnFromOutcome(
   as: number,
   won: boolean,
   rest?: RestComparison | null,
+  leagueKey?: string,
+  leagueLabel?: string,
 ): Change[] {
   const out: Change[] = [];
   st.learned ??= freshLearned();
@@ -1202,6 +1870,63 @@ export function learnFromOutcome(
         to: Math.round(next * 100),
         reason: next < old ? "линия букмекера оказалась точнее статистики" : "статистика оказалась точнее линии букмекера",
       });
+    }
+  }
+
+  // 4. Защитный отбор по виду ставок: если за последние 10 исходов модель
+  // систематически обещала больше, чем заходило (actual < promised − 10 п.п.),
+  // требуемый edge по этому виду ставок поднимаем на 1 п.п. (до +6 п.п.).
+  // Когда заходы вернулись к обещанному — планку плавно опускаем обратно.
+  st.keyRecent ??= {};
+  lw.edgeBumpByKey ??= {};
+  const key = `${cat}:${p.market}`;
+  const hist = [...(st.keyRecent[key] ?? []), { p: p.p, won }].slice(-10);
+  st.keyRecent[key] = hist;
+  if (hist.length >= 5) {
+    const promised = avg(hist.map((h) => h.p));
+    const actual = hist.filter((h) => h.won).length / hist.length;
+    const cur = lw.edgeBumpByKey[key] ?? 0;
+    let next = cur;
+    if (actual < promised - 0.1) next = Math.min(0.06, round4(cur + 0.01));
+    else if (actual >= promised - 0.03 && cur > 0) next = Math.max(0, round4(cur - 0.01));
+    if (next !== cur) {
+      lw.edgeBumpByKey[key] = next;
+      out.push({
+        component: `Требуемый edge: ${CAT_RU[cat]} · ${MARKET_NAME[p.market]}, п.п.`,
+        from: Math.round(cur * 1000) / 10,
+        to: Math.round(next * 1000) / 10,
+        reason: `за 10 исходов обещано ${Math.round(promised * 100)}%, зашло ${Math.round(actual * 100)}%`,
+      });
+    }
+  }
+
+  // 5. Защитный отбор по лиге: та же логика, что в правиле 4, но окно по leagueKey.
+  // Лиги с завышенными шансами (Иран, женский баскетбол Китая) сами поднимают
+  // планку edge, без хардкода названий — и опускают, когда заходы вернулись.
+  if (leagueKey) {
+    st.keyRecentLeague ??= {};
+    lw.edgeBumpByLeague ??= {};
+    const lkey = `${cat}:${leagueKey}`;
+    const lhist = [...(st.keyRecentLeague[lkey] ?? []), { p: p.p, won }].slice(-10);
+    st.keyRecentLeague[lkey] = lhist;
+    if (lhist.length >= 5) {
+      const lpromised = avg(lhist.map((h) => h.p));
+      const lactual = lhist.filter((h) => h.won).length / lhist.length;
+      const lcur = lw.edgeBumpByLeague[lkey] ?? 0;
+      let lnext = lcur;
+      if (lactual < lpromised - 0.1) lnext = Math.min(0.06, round4(lcur + 0.01));
+      else if (lactual >= lpromised - 0.03 && lcur > 0) lnext = Math.max(0, round4(lcur - 0.01));
+      if (lnext !== lcur) {
+        lw.edgeBumpByLeague[lkey] = lnext;
+        lw.edgeBumpLeagueMeta ??= {};
+        lw.edgeBumpLeagueMeta[lkey] = { label: leagueLabel ?? leagueKey, at: Date.now() };
+        out.push({
+          component: `Требуемый edge: ${leagueLabel ?? leagueKey}, п.п.`,
+          from: Math.round(lcur * 1000) / 10,
+          to: Math.round(lnext * 1000) / 10,
+          reason: `за 10 исходов обещано ${Math.round(lpromised * 100)}%, зашло ${Math.round(lactual * 100)}%`,
+        });
+      }
     }
   }
 

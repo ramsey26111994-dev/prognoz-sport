@@ -1,18 +1,137 @@
-import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, Pick, PickStatus } from "./types";
-import { CAT_RU, MARKET_NAME, classifyMiss, settle } from "./model";
+import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, LineUnit, Pick, PickStatus } from "./types";
+import { CAT_RU, MARKET_NAME, classifyMiss, isGamesLine, settle } from "./model";
 import { clamp } from "./http";
+import { isStalePendingExpress } from "./expressOrder";
 
 /** Экспрессы дня: три события в каждом. Состав фиксируется при создании и дальше не меняется. */
 const HOUR = 3_600_000;
 export const LEGS = 3;
-const OPEN_MIN = 3;
+const OPEN_MIN = 5;
 const PER_DAY = 12;
+
+// Экспресс — не просто три главных прогноза матча. Здесь нужен более
+// консервативный отбор: одна неудача обнуляет всю комбинацию. Поэтому не
+// опускаем планку, когда матчей мало, и не подменяем ноги ради красивого кф.
+const EXPRESS_MIN_P = 0.82;
+const EXPRESS_MIN_STAT_P = 0.76;
+const EXPRESS_MIN_MARKET_P = 0.7;
+const EXPRESS_MIN_ODDS = 1.25;
+const EXPRESS_MIN_COMBINED_P = 0.65;
+// Временное исключение только для текущего МСК-дня. Со следующего дня снова 65%.
+const EXPRESS_MIN_COMBINED_P_TODAY = 0.6;
+const EXPRESS_MAX_SOURCE_GAP = 0.15;
+const EXPRESS_MIN_EDGE = 0.02;
+
+/** Одна нога-кандидат. source нужен только для разовой сборки из recs:
+ * старые рекомендации не хранили pStat, поэтому их недостаток не должен
+ * превращаться в выдуманную статистическую оценку. */
+export interface ExpressEvent {
+  ev: EvFull;
+  pick: Pick;
+  status: PickStatus;
+  source?: "main" | "internal";
+}
+
+/** Явно запрошенные исключения для разовой или ежедневной сборки экспрессов. */
+export interface ExpressSelectionOptions {
+  includeAllMarkets?: boolean;
+  minOdds?: number;
+}
+
+/** Параметры сборки, которые не влияют на eligibility отдельных ног. */
+export interface ExpressBuildOptions extends ExpressSelectionOptions {
+  /** Сколько всего карточек должно быть на целевом дне, включая уже существующие. */
+  targetTotal?: number;
+}
+
+type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
+
+function pickKey(pick: Pick): string {
+  return `${pick.market}:${pick.sel}:${pick.line ?? "null"}:${pick.unit ?? "null"}`;
+}
+
+/** В старых recs единицы линии нет. Восстанавливаем её по тем же правилам,
+ * что и при построении модели; для новых записей unit сохраняется явно. */
+function recommendationUnit(ev: EvFull, rec: ExpressRecommendation): LineUnit | null {
+  if (rec.unit != null) return rec.unit;
+  if (rec.line == null) return null;
+  if (isGamesLine(ev.cat, ev.bo, rec.market, rec.line)) return "games";
+  return ev.cat === "tennis" || ev.cat === "volleyball" ? "sets" : null;
+}
+
+function recommendationPick(ev: EvFull, main: Pick, rec: ExpressRecommendation): Pick {
+  return {
+    market: rec.market,
+    sel: rec.sel,
+    label: rec.label,
+    line: rec.line,
+    unit: recommendationUnit(ev, rec),
+    p: rec.p,
+    pStat: rec.pStat ?? null,
+    noVigP: rec.noVigP,
+    odds: rec.odds,
+    openOdds: null,
+    firstOdds: null,
+    book: rec.book,
+    fair: rec.fair,
+    edge: rec.edge,
+    ev: rec.ev,
+    published: rec.safe,
+    lowConf: !rec.safe,
+    uncertain: main.uncertain,
+    score: null,
+    factors: [],
+    why: "",
+    pMarket: rec.noVigP,
+  };
+}
+
+/** Добавляет главный прогноз и каждую внутреннюю рекомендацию события в пул
+ * кандидатов. Одинаковый исход не дублируем, но разные рынки/линии сохраняем.
+ * Обычная генерация экспрессов вызывает этот helper только по явному запросу. */
+export function expandExpressEvents(events: ExpressEvent[]): ExpressEvent[] {
+  const out: ExpressEvent[] = [];
+  for (const item of events) {
+    const seen = new Set<string>();
+    const add = (pick: Pick, source: "main" | "internal") => {
+      const key = pickKey(pick);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ ...item, pick, source });
+    };
+    add(item.pick, item.source ?? "main");
+    for (const rec of item.pick.recs ?? []) add(recommendationPick(item.ev, item.pick, rec), "internal");
+  }
+  return out;
+}
 
 export interface Settled {
   cat: string;
   market: string;
   p: number;
   won: boolean;
+}
+
+interface ExpressLookup {
+  ev?: EvFull;
+  pick?: Pick;
+  /** Сохранённый результат прогноза — резерв, если событие уже не в events. */
+  status?: PickStatus;
+  scoreHome?: number | null;
+  scoreAway?: number | null;
+  /** Актуальная дата старта сохранённого прогноза, если карточка события отсутствует. */
+  commence?: Date | number;
+}
+type FindExpress = (key: string) => ExpressLookup;
+
+function samePick(pick: Pick | undefined, leg: ExpressLeg): boolean {
+  return Boolean(
+    pick &&
+      pick.market === leg.market &&
+      pick.sel === leg.sel &&
+      pick.line === leg.line &&
+      (pick.unit ?? null) === (leg.unit ?? null),
+  );
 }
 
 /**
@@ -33,18 +152,61 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
     .sort((a, b) => b.n - a.n);
 }
 
+/**
+ * Строгий фильтр для ноги экспресса. Главный прогноз матча может быть полезен
+ * и при более низком шансе, но в комбинацию берём только исходы, где форма,
+ * статистика, калиброванная модель и линия bookmaker не противоречат друг другу.
+ * По умолчанию форы исключаем: глубокая фора часто выглядит как 80–90% только
+ * из-за небольшого кф, а одна разница в счёте ломает весь пресс. includeAllMarkets
+ * и minOdds в options нужны только явно запрошенной разовой сборке replacements.
+ */
+export function expressPickEligible(pick: Pick, minP = EXPRESS_MIN_P, factor = 1, allowMissingStat = false, options: ExpressSelectionOptions = {}): boolean {
+  const includeAllMarkets = options.includeAllMarkets ?? false;
+  const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
+  if (!pick.published || pick.lowConf || pick.uncertain) return false;
+  // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
+  // рекомендации pStat не сериализовался; для неё проверяем все доступные
+  // источники, а недостающий pStat не подменяем noVigP.
+  if (pick.pStat == null && !allowMissingStat) return false;
+  if (pick.market === "hcp" && !includeAllMarkets) return false;
+  // Только реальная линия bookmaker: модельный fair не даёт проверить, что
+  // рынок вообще предлагает эту ставку, и не должен создавать видимость надёжности.
+  if (pick.odds == null || pick.odds < minOdds || pick.noVigP == null) return false;
+  if (pick.p < minP || pick.p * factor < minP) return false;
+  if (pick.pStat != null && pick.pStat < EXPRESS_MIN_STAT_P) return false;
+  if (pick.noVigP < EXPRESS_MIN_MARKET_P) return false;
+  if (pick.pStat != null && Math.abs(pick.pStat - pick.noVigP) > EXPRESS_MAX_SOURCE_GAP) return false;
+  // published уже проходит через value-отбор, но проверяем поля явно: старые
+  // записи без edge/EV не должны попадать в новый консервативный пресс.
+  if (pick.edge == null || pick.edge < EXPRESS_MIN_EDGE || pick.ev == null || pick.ev < EXPRESS_MIN_EDGE) return false;
+  return true;
+}
+
 interface Cand {
   leg: ExpressLeg;
   score: number;
+  pick: Pick;
+  source: "main" | "internal";
 }
 
-function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number): Cand[] {
+function candidates(events: ExpressEvent[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number, options: ExpressSelectionOptions = {}): Cand[] {
   const k = new Map(factors.map((f) => [f.key, f.k]));
+  const includeAllMarkets = options.includeAllMarkets ?? false;
   return events
-    .filter(({ ev, pick, status }) => status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && !pick.uncertain && pick.p >= minP)
-    .map(({ ev, pick }) => {
-      const odds = pick.odds ?? pick.fair;
-      const p = pick.p * (k.get(`${ev.cat}:${pick.market}`) ?? 1);
+    .filter(({ ev, pick, status, source }) => {
+      // В обычной генерации временная защита хоккея распространяется на ноги
+      // новых экспрессов: старая pending-нога ТМ не должна обойти правило модели.
+      // Разовая all-markets сборка явно отменяет только это market-ограничение.
+      if (!includeAllMarkets && ev.cat === "hockey" && ev.state === "pre" && pick.market === "total" && pick.sel === "under") return false;
+      const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
+      return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", options);
+    })
+    .map(({ ev, pick, source = "main" }) => {
+      // Историческая поправка может только понизить оценку, но не завышать её:
+      // иначе рынок с плохой статистикой получал бы дополнительный бонус.
+      const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
+      // Фильтр выше уже оставил только реальные коэффициенты.
+      const odds = pick.odds!;
       return {
         leg: {
           key: ev.key,
@@ -62,37 +224,120 @@ function candidates(events: { ev: EvFull; pick: Pick; status: PickStatus }[], no
           label: pick.label,
           p: pick.p,
           odds,
-          real: pick.odds != null,
+          real: true,
           status: "pending" as const,
         },
-        // Реальная линия надёжнее расчётной, отобранный моделью прогноз надёжнее обычного
-        score: p + (pick.odds != null ? 0.03 : -0.04) + (pick.published ? 0.02 : 0) - (odds < 1.12 ? 0.08 : 0),
+        // Рейтингуем по согласованной уверенности, а не по коэффициенту:
+        // дорогая нога с противоречивой статистикой не должна побеждать.
+        score: pick.p * factor + 0.1 * Math.min(pick.pStat ?? 0, pick.noVigP ?? 0) + 0.05 * (pick.edge ?? 0),
+        pick,
+        source,
       };
     })
     .sort((a, b) => b.score - a.score);
 }
 
-/** Достраивает экспрессы так, чтобы всегда было не меньше трёх, где ещё не начался ни один матч. */
-export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick; status: PickStatus }[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"]): Express[] {
-  const open = have.filter((e) => e.status === "pending" && e.legs.every((l) => l.ts > now));
-  const today = have.filter((e) => e.day === day);
-  let need = Math.min(OPEN_MIN - open.length, PER_DAY - today.length);
+/** Кандидаты с теми же строгими фильтрами, для cron-диагностики. В ответе
+ * сохраняем состав ноги, чтобы несколько recs одного события не смешивались. */
+export function expressCandidateSummary(
+  events: ExpressEvent[],
+  now: number,
+  horizon: number,
+  factors: ExpressStats["factors"],
+  minP = EXPRESS_MIN_P,
+  options: ExpressSelectionOptions = {},
+) {
+  return candidates(events, now, horizon, factors, minP, options).map((c) => ({
+    key: c.leg.key,
+    cat: c.leg.cat,
+    p: c.leg.p,
+    score: c.score,
+    market: c.leg.market,
+    sel: c.leg.sel,
+    line: c.leg.line,
+    unit: c.leg.unit ?? null,
+    label: c.leg.label,
+    pStat: c.pick.pStat,
+    noVigP: c.pick.noVigP,
+    odds: c.pick.odds,
+    edge: c.pick.edge,
+    ev: c.pick.ev,
+    source: c.source,
+  }));
+}
+
+/** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
+ *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
+ *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
+ *  minLegP и options — явные параметры операции; по умолчанию сохраняются
+ *  строгая планка, minOdds=1.25 и обычные market-фильтры. */
+export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
+  const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
+  const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
+  // Старый pending не должен ни занимать место в цели дня, ни блокировать
+  // подходящие ноги новым экспрессам. Рассчитанная история остаётся в have.
+  const active = have.filter((x) => !isStalePendingExpress(x, now));
+  const open = active.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
+  const today = active.filter((e) => e.day === day);
+  // Для обычной генерации сохраняем прежнюю цель по открытым карточкам.
+  // Ежедневная вечерняя сборка явно задаёт общее количество на день, включая уже
+  // существующие карточки, чтобы не создавать лишние дубли после повторного запуска.
+  const targetTotal = options.targetTotal;
+  let need = targetTotal == null
+    ? Math.min(OPEN_MIN - open.length, PER_DAY - today.length)
+    : Math.min(targetTotal - today.length, PER_DAY - today.length);
   if (need <= 0) return [];
-  const used = new Set(have.filter((e) => e.status === "pending").flatMap((e) => e.legs.map((l) => l.key)));
+  // Заняты только ещё не рассчитанные ноги активных экспрессов. Уже сыгравшая
+  // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
+  // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
+  const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => l.key)));
   const out: Express[] = [];
-  // Сначала матчи этого дня с высокой уверенностью; не хватает — берём завтрашние, потом чуть снижаем планку
-  for (const [horizon, minP] of [[dayEnd, 0.72], [dayEnd + 24 * HOUR, 0.72], [dayEnd + 24 * HOUR, 0.66], [dayEnd + 48 * HOUR, 0.6]] as const) {
-    const pool = candidates(events, now, horizon, factors, minP).filter((c) => !used.has(c.leg.key));
+  // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
+  // Горизонт расширяем, а минимальную уверенность — нет.
+  for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
+    const pool = candidates(events, now, horizon, factors, minLegP, options).filter((c) => !used.has(c.leg.key));
+    const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
     while (need > 0) {
-      const legs: ExpressLeg[] = [];
+      const greedy: ExpressLeg[] = [];
       for (const cap of [1, 2, 3])
         for (const c of pool) {
-          if (legs.length >= LEGS) break;
-          if (used.has(c.leg.key) || legs.some((l) => l.key === c.leg.key)) continue;
-          if (legs.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
-          legs.push(c.leg);
+          if (greedy.length >= LEGS) break;
+          if (used.has(c.leg.key) || greedy.some((l) => l.key === c.leg.key)) continue;
+          if (greedy.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
+          greedy.push(c.leg);
         }
-      if (legs.length < LEGS) break;
+      const attempts: ExpressLeg[][] = [greedy];
+      // Неудачный или просто менее вероятный жадный набор не должен скрывать
+      // другую допустимую комбинацию. Каждый cap пробуем независимо, а при cap=3
+      // ищем самую вероятную тройку по p.
+      for (const cap of [1, 2, 3]) {
+        const attempt: ExpressLeg[] = [];
+        const attemptPool = cap === 3 ? qualityPool : pool;
+        for (const c of attemptPool) {
+          if (attempt.length >= LEGS) break;
+          if (used.has(c.leg.key) || attempt.some((l) => l.key === c.leg.key)) continue;
+          if (attempt.filter((l) => l.cat === c.leg.cat).length >= cap) continue;
+          attempt.push(c.leg);
+        }
+        if (attempt.length === LEGS) attempts.push(attempt);
+      }
+      let legs: ExpressLeg[] | null = null;
+      let combinedP = 0;
+      // Сначала сохраняем прежний порядок выбора и планку 65% для всех дней.
+      // Только для текущего дня, если нет допустимой тройки >=65%, пробуем 60%.
+      const thresholds = day === currentDay ? [EXPRESS_MIN_COMBINED_P, minCombinedP] : [EXPRESS_MIN_COMBINED_P];
+      for (const threshold of thresholds) {
+        for (const attempt of attempts) {
+          if (attempt.length !== LEGS) continue;
+          const probability = attempt.reduce((s, l) => s * l.p, 1);
+          if (probability < threshold) continue;
+          legs = attempt;
+          combinedP = probability;
+          break;
+        }
+        if (legs) break;
+      }
+      if (!legs) break;
       legs.forEach((l) => used.add(l.key));
       legs.sort((a, b) => a.ts - b.ts);
       const n = Math.max(0, ...[...today, ...out].map((e) => +(e.id.split("-")[1] ?? 0))) + 1;
@@ -101,7 +346,7 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
         day,
         createdAt: now,
         legs,
-        p: legs.reduce((s, l) => s * l.p, 1),
+        p: combinedP,
         odds: Math.round(legs.reduce((s, l) => s * l.odds, 1) * 100) / 100,
         status: "pending",
         settledAt: null,
@@ -114,44 +359,65 @@ export function buildExpresses(have: Express[], events: { ev: EvFull; pick: Pick
 }
 
 /** Обновляет исход каждого события. Возвращает новый экспресс, если что-то изменилось. */
-export function settleExpress(x: Express, find: (key: string) => { ev?: EvFull; pick?: Pick }, now: number): Express | null {
+export function settleExpress(x: Express, find: FindExpress, now: number): Express | null {
   if (x.status !== "pending") return null;
   let changed = false;
   const legs = x.legs.map((l) => {
     if (l.status !== "pending") return l;
-    const { ev } = find(l.key);
+    const { ev, pick, status: savedStatus, scoreHome, scoreAway, commence } = find(l.key);
     let status: PickStatus = "pending";
-    if (ev?.state === "post") status = settle(ev, l);
-    else if (now - l.ts > 48 * HOUR || (ev?.state === "off" && now - l.ts > 3 * HOUR)) status = "void";
+    let score: string | undefined;
+    if (ev?.state === "post") {
+      status = settle(ev, l);
+      score = ev.hs != null && ev.as != null ? `${ev.hs}:${ev.as}` : undefined;
+    }
+    const legTs = ev?.ts ?? (commence != null ? +commence : l.ts);
+    const expired =
+      now - legTs > 48 * HOUR ||
+      (ev?.state === "off" && now - legTs > 3 * HOUR) ||
+      (ev?.state === "pre" && ev.hs == null && ev.as == null && now - ev.ts > 4 * HOUR);
+    // Главный прогноз и экспресс могут быть посчитаны в разные проходы. Если
+    // карточки события нет, сохранённый результат той же ноги — резерв. Не
+    // переносим его на перенесённый вперёд матч: актуальный commence защищает
+    // от ошибочного возврата или исхода. Возврат также завершает ногу.
+    const savedResultIsCurrent = !ev && samePick(pick, l) && savedStatus && savedStatus !== "pending" && (commence == null || +commence <= now);
+    if (status === "pending" && !expired && savedResultIsCurrent) {
+      status = savedStatus;
+      score = scoreHome != null && scoreAway != null ? `${scoreHome}:${scoreAway}` : score;
+    } else if (status === "pending" && expired) status = "void";
     if (status === "pending") return l;
     changed = true;
-    return { ...l, status, score: ev?.hs != null && ev.as != null ? `${ev.hs}:${ev.as}` : undefined };
+    return { ...l, status, score };
   });
-  if (!changed) return null;
   const lost = legs.filter((l) => l.status === "lost");
   const waiting = legs.some((l) => l.status === "pending");
-  // Одно мимо, и экспресс не зашёл. Остальные события всё равно досчитываем, чтобы разбор был полным
-  const status: PickStatus = lost.length ? "lost" : waiting ? "pending" : legs.some((l) => l.status === "won") ? "won" : "void";
-  return { ...x, legs, status, settledAt: status === "pending" ? null : now, analysis: lost.length ? explain(lost, find) : undefined };
+  // Если ноги уже рассчитаны, а у экспресса остался старый pending, всё равно
+  // закрываем его. Иначе такая карточка висит бесконечно и не даёт собрать новые.
+  if (!changed && waiting) return null;
+  // Экспресс считаем закрытым только когда подсчитаны все три ноги: пока есть
+  // ожидающие, показываем «в игре» и индивидуальные исходы каждой ноги.
+  const status: PickStatus = waiting ? "pending" : lost.length ? "lost" : legs.some((l) => l.status === "won") ? "won" : "void";
+  return { ...x, legs, status, settledAt: status === "pending" ? null : now, analysis: !waiting && lost.length ? explain(lost, find) : undefined };
 }
 
-/** Проигравший экспресс с недосчитанными событиями: дополняем результаты, исход уже не изменится. */
-export function finishLegs(x: Express, find: (key: string) => { ev?: EvFull; pick?: Pick }, now: number): Express | null {
-  if (x.status !== "lost" || !x.legs.some((l) => l.status === "pending")) return null;
-  const done = settleExpress({ ...x, status: "pending" }, find, now);
-  return done ? { ...done, status: "lost", settledAt: x.settledAt } : null;
+/** Экспресс, закрытый по старому правилу при ещё ожидающих ногах: досчитываем
+ *  остальные и возвращаем его в «в игре», пока все ноги не подсчитаны. */
+export function finishLegs(x: Express, find: FindExpress, now: number): Express | null {
+  if (x.status === "pending" || !x.legs.some((l) => l.status === "pending")) return null;
+  return settleExpress({ ...x, status: "pending", settledAt: null }, find, now);
 }
 
-function explain(lost: ExpressLeg[], find: (key: string) => { ev?: EvFull; pick?: Pick }): Express["analysis"] {
+function explain(lost: ExpressLeg[], find: FindExpress): Express["analysis"] {
   return lost.map((l) => {
     const { ev, pick } = find(l.key);
-    const same = pick && pick.market === l.market && pick.sel === l.sel && pick.line === l.line;
     const [hs, as] = [ev?.hs ?? 0, ev?.as ?? 0];
-    const base: Pick = same ? pick : { market: l.market, sel: l.sel, label: l.label, line: l.line, unit: l.unit, p: l.p, pStat: null, noVigP: null, pMarket: null, odds: l.real ? l.odds : null, openOdds: null, book: null, fair: l.odds, edge: null, ev: null, published: true, score: null, factors: [], why: "" };
+    const base: Pick = pick && samePick(pick, l) ? pick : { market: l.market, sel: l.sel, label: l.label, line: l.line, unit: l.unit, p: l.p, pStat: null, noVigP: null, pMarket: null, odds: l.real ? l.odds : null, openOdds: null, book: null, fair: l.odds, edge: null, ev: null, published: true, score: null, factors: [], why: "" };
     const info = classifyMiss(l.cat, ev?.status ?? "", hs, as, base, null);
     return { key: l.key, label: `${l.home} — ${l.away} · ${l.label}`, tag: info.tagLabel, why: info.why, lesson: `Вид ставки «${CAT_RU[l.cat]} · ${MARKET_NAME[l.market]}» получил более низкий приоритет при отборе следующих экспрессов.` };
   });
 }
+
+export { sortExpressesByLostLeg } from "./expressOrder";
 
 export function expressStats(all: Express[], factors: ExpressStats["factors"]): ExpressStats {
   const done = all.filter((x) => x.status === "won" || x.status === "lost");

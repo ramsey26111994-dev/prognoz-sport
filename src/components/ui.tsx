@@ -2,7 +2,27 @@
 
 import { useId, useState, type ReactNode } from "react";
 import type { Cat, CheckStatus, PickStatus, SourceCheck, SourceTag, TeamColors } from "@/lib/types";
+import { proxiedImageUrl } from "@/lib/image";
 import { IconBasketball, IconFootball, IconGamepad, IconHockey, IconTennis, IconVolleyball } from "./icons";
+
+/** Прямая картинка имеет приоритет; известный CDN повторяется через same-origin proxy. */
+function useRemoteImage(src: string | null | undefined) {
+  const [directFailed, setDirectFailed] = useState<string | null>(null);
+  const [proxyFailed, setProxyFailed] = useState<string | null>(null);
+  // Legacy localStorage не прошёл проверку типа: не даём object/number попасть
+  // в DOM как src и не вызываем startsWith у не-string значения.
+  const safeSrc = typeof src === "string" && src.trim() ? src : null;
+  const proxy = proxiedImageUrl(safeSrc);
+  const useProxy = Boolean(safeSrc && proxy !== safeSrc && directFailed === safeSrc);
+  const failed = safeSrc != null && (useProxy ? proxyFailed === safeSrc : directFailed === safeSrc);
+  const imageSrc = useProxy ? proxy : safeSrc;
+  const onError = () => {
+    if (!safeSrc) return;
+    if (useProxy) setProxyFailed(safeSrc);
+    else setDirectFailed(safeSrc);
+  };
+  return { src: imageSrc, failed, onError };
+}
 
 export const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <section className={`rounded-[14px] border border-line bg-panel ${className}`}>{children}</section>
@@ -105,8 +125,9 @@ export function Logo({
   framed?: boolean;
   tint?: string;
 }) {
-  const [bad, setBad] = useState<string | null>(null);
-  const ok = Boolean(src) && bad !== src;
+  const image = useRemoteImage(src);
+  const label = typeof abbr === "string" ? abbr : "";
+  const ok = Boolean(image.src) && !image.failed;
   const pad = size >= 56 ? 7 : size >= 28 ? 3 : 2;
   const radius = size >= 56 ? "rounded-2xl" : "rounded-lg";
   return (
@@ -124,14 +145,14 @@ export function Logo({
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src!}
-          alt={abbr}
+          src={image.src!}
+          alt={label}
           width={size}
           height={size}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setBad(src!)}
+          onError={image.onError}
           className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
         />
       ) : (
@@ -139,7 +160,7 @@ export function Logo({
           className="flex h-full w-full items-center justify-center font-extrabold tracking-tight text-fg/90"
           style={{ fontSize: Math.max(9, Math.round(size * 0.34)) }}
         >
-          {abbr.slice(0, 3).toUpperCase()}
+          {label.slice(0, 3).toUpperCase()}
         </span>
       )}
     </span>
@@ -226,34 +247,38 @@ export function FormPill({ r }: { r: "W" | "D" | "L" }) {
 }
 
 export function Flag({ src, title }: { src: string | null; title?: string | null }) {
-  const [bad, setBad] = useState(false);
-  if (!src || bad) return null;
+  const image = useRemoteImage(src);
+  if (!image.src || image.failed) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
+      src={image.src}
       alt={title ?? ""}
       title={title ?? undefined}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setBad(true)}
+      onError={image.onError}
       className="h-3.5 w-[18px] shrink-0 rounded-[2px] object-contain"
     />
   );
 }
 
 export function Photo({ src, name, number, size = 34 }: { src: string | null; name: string; number?: string | null; size?: number }) {
-  const [bad, setBad] = useState(false);
-  const parts = name.trim().split(/\s+/);
-  const mono = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
+  // Запоминаем неудачный URL, а не «bad forever»: после дозагрузки фото
+  // того же игрока новый src должен снова попытаться отобразиться.
+  const image = useRemoteImage(src);
+  const bad = image.failed;
+  const safeName = typeof name === "string" ? name : "";
+  const parts = safeName.trim().split(/\s+/);
+  const mono = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase() : safeName.slice(0, 2).toUpperCase();
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-raise text-[10.5px] font-bold text-mut"
       style={{ width: size, height: size }}
     >
-      {src && !bad ? (
+      {image.src && !bad ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-cover object-top" />
+        <img src={image.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={image.onError} className="h-full w-full object-cover object-top" />
       ) : (
         number ? `№${number}` : mono
       )}

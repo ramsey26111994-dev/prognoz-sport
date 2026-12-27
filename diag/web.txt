@@ -1,0 +1,30 @@
+Поиск скрытых запросов котировок 2026-12-25T06:36:34.782Z
+страница https://www.flashscorekz.com/: HTTP 200, 300095 знаков
+  скриптов найдено 35: https://cdn.cookielaw.org/scripttemplates/otSDKStub.js, /x/js/browsercompatibility_5.js, /x/js/translations-livetable.46.865e0217.js, /x/js/translations-myteamsmenu.46.7a187c53.js, /x/js/translations-headermenu.46.d4957a01.js, /x/js/translations-headerpromobar.46.561cb859.js
+  в странице «CORNER» 2 раз
+  в странице «pq_graphql» 1 раз
+страница https://www.flashscore.com/: HTTP 200, 617747 знаков
+  скриптов найдено 35: https://cdn.cookielaw.org/scripttemplates/otSDKStub.js, https://static.flashscore.com/x/js/browsercompatibility_5.js, https://static.flashscore.com/x/js/translations-livetable.2.164f6fb5.js, https://static.flashscore.com/x/js/translations-myteamsmenu.2.c3c8a579.js, https://static.flashscore.com/x/js/translations-headermenu.2.1fdcfbe9.js, https://static.flashscore.com/x/js/translations-headerpromobar.2.179cb15e.js
+  в странице «CORNER» 2 раз
+  в странице «Corner» 2 раз
+  в странице «corner» 2 раз
+  в странице «pq_graphql» 1 раз
+страница https://www.flashscorekz.com/football/england/premier-league/: HTTP 200, 542441 знаков
+  скриптов найдено 38: https://cdn.cookielaw.org/scripttemplates/otSDKStub.js, /x/js/browsercompatibility_5.js, /x/js/translations-livetable.46.865e0217.js, /x/js/translations-myteamsmenu.46.7a187c53.js, /x/js/translations-headermenu.46.d4957a01.js, /x/js/translations-headerpromobar.46.561cb859.js
+  в странице «CORNER» 2 раз
+  в странице «pq_graphql» 5 раз
+
+разбираю скрипты (12 из 71)
+  [1] https://cdn.cookielaw.org/scripttemplates/otSDKStub.js: 26819 знаков, нужных слов нет
+  [2] https://www.flashscorekz.com/x/js/browsercompatibility_5.js: 1131 знаков, нужных слов нет
+  [3] .flashscorekz.com/x/js/translations-livetable.46.865e0217.js: 89928 знаков, находки: CORNER×2, YELLOW_CARDS×1
+      …и","TRANS_BOXING_RESULT_MAJORITY":"Большинство","TRANS_BOXING_RESULT_ARMBAR":"Подрыв","TRANS_BOXING_RESULT_STRAIGHT_ARMBAR":"Рычаг локтя","TRANS_BOXING_RESULT_UPKICK":"Удар снизу","TRANS_BOXING_RESULT_BROKEN_EYE_SOCKET":"Сломана глазница","TRANS_BOXING_RESULT_CORNER_STOPPAGE":"Остановка боя между раундами","TRANS_BOXING_RESULT_KNEE":"Колено","TRANS_BOXING_RESULT_KIMURA":"Кимура (узел плеча)","TRANS_BOXING_RESULT_ELBOW":"Локоть","TRANS_BOXING_RESULT_KEYLOCK":"Зажим","TRANS_BOXING_RESULT_ILLEGAL_DOWNWARD_ELBOWS":"Зап
+  [4] lashscorekz.com/x/js/translations-myteamsmenu.46.7a187c53.js: 202 знаков, нужных слов нет
+  [5] flashscorekz.com/x/js/translations-headermenu.46.d4957a01.js: 12387 знаков, нужных слов нет
+  [6] hscorekz.com/x/js/translations-headerpromobar.46.561cb859.js: 702 знаков, нужных слов нет
+  [7] ttps://www.flashscorekz.com/res/_fs/build/runtime.BvRk9ki.js: 0 знаков, нужных слов нет
+  [8] ps://www.flashscorekz.com/res/_fs/build/constants.cN8-Wrw.js: 63306 знаков, нужных слов нет
+  [9] https://www.flashscorekz.com/res/_fs/build/loader.DvH3X8q.js: 13767 знаков, нужных слов нет
+  [10] ://www.flashscorekz.com/res/_fs/build/myTeamsMenu.CMtAhyU.js: 9126 знаков, нужных слов нет
+  [11] ps://www.flashscorekz.com/res/_fs/build/framework.CyUpSW-.js: 46467 знаков, нужных слов нет
+  [12] ttps://www.flashscorekz.com/res/_fs/build/core-js.CmjiQiT.js: 131054 знаков, нужных слов нет

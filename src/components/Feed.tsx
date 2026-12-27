@@ -7,8 +7,9 @@ import { fmtLong, fmtTime, pct, plural } from "@/lib/format";
 import { ExpressBlock } from "./Express";
 import { dayOf, useData } from "./data";
 import { MatchRow } from "./MatchRow";
+import { warmEventDetails } from "./useEventDetails";
 import { IconGamepad, IconGrid, IconRefresh } from "./icons";
-import { Card, CatIcon, LiveDot } from "./ui";
+import { Card, CatIcon, LiveDot, Logo } from "./ui";
 
 const DAYS: [Day, string][] = [
   ["today", "Сегодня"],
@@ -125,6 +126,58 @@ function HighlightLegend() {
   );
 }
 
+
+/** «Сенсация дня»: одно событие, где модель сильнее всего расходится с коэффициентом. Компактная карточка. */
+function SensationalCard({ ev }: { ev: Ev }) {
+  const p = ev.pred!;
+  const marketP = p.noVigP ?? (p.odds ? 1 / p.odds : null);
+  const gap = marketP != null ? Math.round((p.p - marketP) * 100) : null;
+  return (
+    <Link
+      href={`/match/${encodeURIComponent(ev.key)}`}
+      prefetch={false}
+      onMouseEnter={() => warmEventDetails(ev.key)}
+      onTouchStart={() => warmEventDetails(ev.key)}
+      className="mb-2.5 block overflow-hidden rounded-lg border border-gold/45 bg-gradient-to-br from-gold/12 via-panel to-panel px-2.5 py-2 hover:border-gold/65"
+    >
+      <div className="flex items-center gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-gold px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wide text-ink">
+          💥 Сенсация дня
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-mut">
+          {ev.league} · {fmtTime(ev.ts)} МСК
+        </span>
+        <span className="shrink-0 text-[11px] font-semibold text-gold">Открыть →</span>
+      </div>
+
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <Logo src={ev.homeLogo} abbr={ev.home} size={20} />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{ev.home}</span>
+        <span className="text-[11px] font-bold text-mut2">—</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[13px] font-bold">{ev.away}</span>
+        <Logo src={ev.awayLogo} abbr={ev.away} size={20} />
+      </div>
+
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">
+          <span className="text-gold">★</span> {p.label}
+        </span>
+        <span className="tnum shrink-0 text-[17px] font-extrabold leading-none text-gold">{(p.odds ?? p.fair).toFixed(2)}</span>
+        <span className="shrink-0 text-[10px] text-mut">{p.odds ? `кф ${p.book}` : "кф модели"}</span>
+      </div>
+
+      <div className="tnum mt-0.5 truncate text-[10.5px] leading-snug text-mut">
+        модель {pct(p.p)}
+        {marketP != null ? ` · рынок ${pct(marketP)}` : ""}
+        {gap != null && gap >= 3 ? ` · расхождение +${gap} п.п.` : ""}
+        {p.score ? ` · счёт ${p.score.join(":")}` : ""}
+        {p.edge != null ? ` · edge +${(p.edge * 100).toFixed(1).replace(".", ",")}%` : ""}
+        {p.ev != null ? ` · EV +${(p.ev * 100).toFixed(1).replace(".", ",")}%` : ""}
+      </div>
+    </Link>
+  );
+}
+
 export function Feed({ kind }: { kind: "sport" | "esport" }) {
   const { snap, busy, refresh } = useData();
   const sport = kind === "sport";
@@ -141,14 +194,18 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
   // В «Прошедших» сортируем СТРОГО сверху вниз от только что завершившихся новых к более старым!
   const list = useMemo(() => {
+    // Чип «Задержка матча»: только просроченные события, независимо от дня
+    if (cat === "delayed" && day === "live") {
+      return snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed");
+    }
     const filtered = bucket.filter((e) => cat === "all" || (sport ? e.cat : e.game) === cat);
     if (day === "past") {
       return [...filtered].sort((a, b) => (b.finishedAt ?? b.ts) - (a.finishedAt ?? a.ts) || b.ts - a.ts);
     }
     return filtered;
-  }, [bucket, cat, sport, day]);
+  }, [bucket, cat, sport, day, snap, kind, expand]);
 
-  const total = counts[day][cat] ?? list.length;
+  const total = cat === "delayed" ? list.length : counts[day][cat] ?? list.length;
 
   const groups = useMemo(() => {
     if (day === "past") return [];
@@ -157,11 +214,29 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
     return [...m.values()];
   }, [list, limit, day]);
 
+  // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча».
+  // Они показываются отдельной группой, но не обязаны получать LIVE-статус:
+  // «Not started» здесь означает именно запаздывающий pre, а не идущий матч.
+  const delayedGroups = useMemo(() => {
+    if (day !== "live") return [];
+    if (cat === "delayed") return []; // список уже показывает только задержанные
+    const m = new Map<string, Ev[]>();
+    for (const e of snap.events) {
+      if (e.kind !== kind || dayOf(e, snap.now, expand) !== "delayed") continue;
+      if (cat !== "all" && (sport ? e.cat : e.game) !== cat) continue;
+      m.set(e.leagueKey, [...(m.get(e.leagueKey) ?? []), e]);
+    }
+    return [...m.values()];
+  }, [snap, kind, day, cat, sport, expand]);
+
+  const delayedTotal = useMemo(
+    () => snap.events.filter((e) => e.kind === kind && dayOf(e, snap.now, expand) === "delayed").length,
+    [snap, kind, expand],
+  );
+
   const es = snap.stats.esports;
   const esN = Object.values(snap.counts.esport).reduce((s, c) => s + (c.all ?? 0), 0);
   const greenCount = list.filter((e) => (e.pred?.p ?? 0) >= 0.75).length;
-  const settled = day === "past" ? list.filter((e) => e.pred?.status === "won" || e.pred?.status === "lost") : [];
-  const passed = settled.filter((e) => e.pred!.status === "won").length;
   const synced = sport ? snap.syncedAt : snap.esportsAt;
 
   return (
@@ -185,12 +260,15 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
 
       <HighlightLegend />
 
+      {day === "today" && snap.sensational ? <SensationalCard ev={snap.sensational} /> : null}
+
       <div role="group" aria-label="Период" className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">
         {DAYS.map(([d, t]) => (
           <button
             key={d}
             onClick={() => {
               setDay(d);
+              setCat((current) => (current === "delayed" ? "all" : current));
               setLimit(40);
             }}
             aria-pressed={day === d}
@@ -225,10 +303,39 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 })}
           />
         ))}
+        {sport && day === "live" && (
+          <Tile
+            label="Задержка матча"
+            n={delayedTotal}
+            icon={
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            }
+            on={cat === "delayed"}
+            onClick={() => {
+              setCat("delayed");
+              setLimit(40);
+            }}
+          />
+        )}
       </div>
 
       {sport ? (
-        <ExpressBlock />
+        <>
+          <div className="mb-1 flex justify-end">
+            <button
+              type="button"
+              aria-label="Открыть экспрессы дня"
+              onClick={() => window.dispatchEvent(new CustomEvent("prognoz:toggle-expresses"))}
+              className="rounded-full border border-gold/50 bg-gold/10 px-2.5 py-0.5 text-[11px] font-bold text-gold hover:bg-gold/20"
+            >
+              (нажми) ↓
+            </button>
+          </div>
+          <ExpressBlock />
+        </>
       ) : (
         <div className="mb-4 grid grid-cols-4 gap-2">
           {[
@@ -252,17 +359,39 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
         </h2>
         <span className="tnum text-[12px] text-mut2">
           {total} {plural(total, "событие", "события", "событий")}
-          {settled.length > 0 && (
-            <>
-              {" · "}
-              <b className="text-ok">зашло {passed}</b> · <b className="text-bad">мимо {settled.length - passed}</b>
-            </>
-          )}
           {day !== "past" && ` · высокий шанс (≥75%): ${greenCount}`}
         </span>
       </div>
 
-      {!list.length ? (
+      {day === "live" && delayedGroups.length > 0 && (
+        <div className="mb-4">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-[15px] font-bold">Задержка матча</span>
+            <span className="tnum rounded-full border border-gold/35 bg-gold/12 px-2 py-0.5 text-[11px] font-bold text-gold">
+              {delayedGroups.reduce((n, g) => n + g.length, 0)}
+            </span>
+            <span className="text-[11px] text-mut">старт пропущен, фид ещё не обновил статус</span>
+          </div>
+          <div className="gap-3 md:columns-2">
+            {delayedGroups.map((g) => (
+              <Card key={`delayed-${g[0].leagueKey}`} className="mb-3 break-inside-avoid overflow-hidden border-gold/25">
+                <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+                  <span className="text-mut">
+                    <CatIcon cat={g[0].cat} size={15} />
+                  </span>
+                  <span className="truncate text-[13.5px] font-bold">{g[0].league}</span>
+                  <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
+                </div>
+                {g.map((e) => (
+                  <MatchRow key={e.key} ev={e} />
+                ))}
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!list.length && !delayedGroups.length ? (
         <Card className="px-4 py-8 text-center text-[13px] text-mut">
           {day === "live"
             ? "В выбранной категории сейчас нет идущих матчей."
@@ -300,7 +429,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                 <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
               </div>
               {g.map((e) => (
-                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} />
+                <MatchRow key={e.key} ev={e} date={day === "tomorrow"} live={day === "live"} />
               ))}
             </Card>
           ))}

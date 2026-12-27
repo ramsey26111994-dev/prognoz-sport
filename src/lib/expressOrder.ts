@@ -1,0 +1,63 @@
+import type { Express, ExpressLeg } from "./types";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const mskDay = (now: number) => Math.floor((now + 3 * HOUR) / DAY);
+
+/** Только карточки текущего МСК-дня показываем как экспрессы дня. */
+export function isCurrentDayExpress(x: Express, now: number): boolean {
+  return x.day === mskDay(now);
+}
+
+/** На главной сейчас нужны также завтрашние карточки по отдельному запросу владельца. */
+export function isCurrentOrTomorrowDayExpress(x: Express, now: number): boolean {
+  const day = mskDay(now);
+  return x.day === day || x.day === day + 1;
+}
+
+/**
+ * Pending предыдущего МСК-дня уже не является открытым экспрессом.
+ * Рассчитанные карточки специально не фильтруем: их история остаётся в хранилище.
+ */
+export function isStalePendingExpress(x: Express, now: number): boolean {
+  return x.status === "pending" && x.day < mskDay(now);
+}
+
+/** Стабильно опускает экспрессы с уже проигранной ногой, не меняя остальной порядок. */
+export function sortExpressesByLostLeg(list: Express[]): Express[] {
+  const lost = (x: Express) => x.legs.some((l) => l.status === "lost");
+  return [...list].sort((a, b) => Number(lost(a)) - Number(lost(b)));
+}
+
+/**
+ * Порядок для главной: незавершённые старые карточки остаются сверху,
+ * новые pending идут ниже, а завершённая история — в конце.
+ * Внутри одного дня сохраняем прежнюю логику lost/started и времени старта.
+ */
+export function sortExpressesForDisplay(list: Express[], now: number): Express[] {
+  const lost = (x: Express) => x.legs.some((l) => l.status === "lost");
+  const started = (x: Express) => x.legs.some((l) => l.ts <= now);
+  return [...list].sort((a, b) => {
+    const aPending = a.status === "pending";
+    const bPending = b.status === "pending";
+    if (aPending !== bPending) return aPending ? -1 : 1;
+    if (aPending && a.day !== b.day) return a.day - b.day;
+    const lostDiff = Number(lost(a)) - Number(lost(b));
+    if (lostDiff) return lostDiff;
+    if (aPending) {
+      const startedDiff = Number(started(a)) - Number(started(b));
+      if (startedDiff) return startedDiff;
+      return (a.legs[0]?.ts ?? 0) - (b.legs[0]?.ts ?? 0) || a.id.localeCompare(b.id);
+    }
+    // Для завершённых карточек приоритет имеет время расчёта.
+    return (b.settledAt ?? 0) - (a.settledAt ?? 0) || (b.legs[0]?.ts ?? 0) - (a.legs[0]?.ts ?? 0) || a.id.localeCompare(b.id);
+  });
+}
+
+/**
+ * Внутри карточки живые/выигрышные/возвратные ноги остаются сверху, а
+ * проигранные — внизу; относительный порядок внутри каждой группы сохраняется.
+ */
+export function sortExpressLegsByLostLeg(legs: ExpressLeg[]): ExpressLeg[] {
+  return [...legs].sort((a, b) => Number(a.status === "lost") - Number(b.status === "lost"));
+}
