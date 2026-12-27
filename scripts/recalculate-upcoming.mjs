@@ -660,7 +660,11 @@ async function main() {
     const annotation = Buffer.from(JSON.stringify(summary), "utf8").toString("base64");
     console.log(`::notice title=Scoped recalculation summary::${annotation}`);
     const expressAnnotation = Buffer.from(JSON.stringify(expressAudit), "utf8").toString("base64");
-    console.log(`::notice title=Scoped express audit::${expressAnnotation}`);
+    const expressAnnotationChunks = Math.max(1, Math.ceil(expressAnnotation.length / 3000));
+    for (let index = 0; index < expressAnnotationChunks; index++) {
+      const part = expressAnnotation.slice(index * 3000, (index + 1) * 3000);
+      console.log(`::notice title=Scoped express audit ${index + 1}/${expressAnnotationChunks}::${part}`);
+    }
     // Compact, sanitized changes make review possible without downloading the
     // artifact blob. At most eight chunks plus the summary stay below GitHub's
     // ten-warning-annotation limit; no labels, why text, or team names are sent.
