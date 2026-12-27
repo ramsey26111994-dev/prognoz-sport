@@ -152,4 +152,31 @@ const confidentPick = predict(
 assert.ok(confidentPick, "a confident non-total pick should remain available");
 assert.equal(confidentPick.market, "ml", `a confident other market keeps priority over the total fallback: ${JSON.stringify({ label: confidentPick.label, p: confidentPick.p, published: confidentPick.published, edge: confidentPick.edge, ev: confidentPick.ev })}`);
 
+// A bookmaker-only games line must not outrank the calculated set total:
+// empirical recent/H2H scoring is intentionally not applied to games units.
+const tennisGamesLinePick = predict(
+  event({ key: "weak-tennis-games-line", cat: "tennis", sport: "tennis", bo: 5 }),
+  {
+    ...enrich,
+    odds: {
+      books: [{ book: "Test", prio: 1, h: 2, d: null, a: 2 }],
+      ot: [],
+      dc: [],
+      btts: [],
+      totals: [
+        { book: "Test", prio: 1, line: 3.5, unit: "sets", over: 1.2, under: 3 },
+        { book: "Test", prio: 1, line: 6.5, unit: "games", over: 1.2, under: 100 },
+      ],
+      hcps: [{ book: "Test", prio: 1, line: 1.5, h: 1.3, a: 3 }],
+    },
+  },
+  freshModel(),
+);
+assert.ok(tennisGamesLinePick, "a calculated tennis set total should remain available");
+assert.equal(tennisGamesLinePick.market, "total");
+assert.equal(tennisGamesLinePick.unit, "sets", `a bookmaker-only games total must not replace the calculated set total: ${JSON.stringify(tennisGamesLinePick)}`);
+assert.equal(tennisGamesLinePick.sel, "under");
+assert.equal(tennisGamesLinePick.published, false, "the calculated fallback must not enter the bank or statistics");
+assert.equal(tennisGamesLinePick.lowConf, true, `the calculated fallback must remain display-only when it is below the main pool threshold: ${JSON.stringify({ p: tennisGamesLinePick.p, published: tennisGamesLinePick.published, lowConf: tennisGamesLinePick.lowConf })}`);
+
 console.log("weak matchup regressions: ok");
