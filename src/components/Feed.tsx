@@ -215,7 +215,8 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
   }, [list, limit, day]);
 
   // Задержанные матчи: старт давно пропущен, а фид ещё говорит «до матча».
-  // На вкладке «В лайве» каждая такая строка получит LIVE-индикатор.
+  // Они показываются отдельной группой, но не обязаны получать LIVE-статус:
+  // «Not started» здесь означает именно запаздывающий pre, а не идущий матч.
   const delayedGroups = useMemo(() => {
     if (day !== "live") return [];
     if (cat === "delayed") return []; // список уже показывает только задержанные
@@ -382,7 +383,7 @@ export function Feed({ kind }: { kind: "sport" | "esport" }) {
                   <span className="shrink-0 text-[11.5px] text-mut2">{g[0].country}</span>
                 </div>
                 {g.map((e) => (
-                  <MatchRow key={e.key} ev={e} live={day === "live"} />
+                  <MatchRow key={e.key} ev={e} />
                 ))}
               </Card>
             ))}

@@ -19,7 +19,12 @@ import {
   type SportScoreMatch,
   type SportScoreSource,
 } from "./sportscore";
-import { flipSportScoreIncidents, flipSportScoreOdds, flipSportScoreStats } from "./sportscoreFallback";
+import {
+  flipSportScoreIncidents,
+  flipSportScoreOdds,
+  flipSportScoreStats,
+  reconcileSportScoreOwnState,
+} from "./sportscoreFallback";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -165,22 +170,49 @@ export function alignCombinedSportScoreMatch(match: SportScoreMatch, event: EvFu
   return options[0];
 }
 
-/** Provider ids/logos are metadata only; source, ref, score and predictions stay untouched. */
+/**
+ * Provider ids/logos are metadata for primary events. A SportScore-owned tennis
+ * row is different: it must also reconcile its own state/score, including a
+ * cancelled fixture found through the combined fallback. Without an alignment,
+ * only an explicitly identified cancelled row is safe to update; never guess
+ * the orientation of a live/final score.
+ */
 export function applyCombinedSportScoreMetadata(
   current: EvFull,
   match: SportScoreMatch,
-  alignment: CombinedSportScoreAlignment,
+  alignment: CombinedSportScoreAlignment | null,
+  now = Date.now(),
 ): EvFull | null {
   const sport = sportScoreEventSport(current);
   if (!sport) return null;
-  const candidate = sportScoreMatchToEvent(match, Date.now(), sport);
+  const candidate = sportScoreMatchToEvent(match, now, sport);
   if (!candidate) return null;
+  const matchId = sportScoreMatchId(match);
+  const matchSlug = sportScoreMatchSlug(match);
+  if (current.sportScoreId && matchId && current.sportScoreId !== matchId) return null;
+  if (current.sportScoreSlug && matchSlug && current.sportScoreSlug !== matchSlug) return null;
+  const explicitOwnMatch = Boolean(
+    (current.sportScoreId && matchId === current.sportScoreId) ||
+      (current.sportScoreSlug && matchSlug === current.sportScoreSlug),
+  );
+  const ownTennis = current.source === "SportScore" && sport === "tennis";
+  if (!alignment && (!ownTennis || !explicitOwnMatch || candidate.state !== "off")) return null;
+
   const next: EvFull = { ...current };
+  if (ownTennis) {
+    const ownState = reconcileSportScoreOwnState(current, candidate, alignment?.flip ?? false, now);
+    if (!ownState) return null;
+    Object.assign(next, ownState);
+  }
   next.sportScoreId ??= candidate.sportScoreId;
   next.sportScoreSlug ??= candidate.sportScoreSlug;
   next.sportScoreUrl ??= candidate.sportScoreUrl;
-  next.homeLogo ??= alignment.flip ? candidate.awayLogo : candidate.homeLogo;
-  next.awayLogo ??= alignment.flip ? candidate.homeLogo : candidate.awayLogo;
+  if (alignment) {
+    const fillLogo = (existing: string | null | undefined, provider: string | null | undefined) =>
+      existing && !existing.startsWith("data:image/") ? existing : provider ?? existing ?? null;
+    next.homeLogo = fillLogo(next.homeLogo, alignment.flip ? candidate.awayLogo : candidate.homeLogo);
+    next.awayLogo = fillLogo(next.awayLogo, alignment.flip ? candidate.homeLogo : candidate.awayLogo);
+  }
   if (!next.surface && text(match.surface)) next.surface = text(match.surface);
   if (sport === "tennis" && !next.bo && candidate.bo) next.bo = candidate.bo;
   const note = "SportScore: метаданные";

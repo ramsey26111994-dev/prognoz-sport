@@ -107,6 +107,17 @@ assert.equal(metadata.state, football.state);
 assert.equal(football.sportScoreId, undefined, "metadata merge does not mutate the input event");
 const alreadyIdentified = { ...football, sportScoreId: "ss-football-1", homeLogo: null, awayLogo: null };
 assert.ok(applyCombinedSportScoreMetadata(alreadyIdentified, reversedFootball, footballAlignment)?.fallbackNote?.includes("SportScore"));
+const placeholderWithProviderPhoto = applyCombinedSportScoreMetadata(
+  { ...alreadyIdentified, homeLogo: "data:image/svg+xml;utf8,placeholder", awayLogo: "https://img.test/existing.png" },
+  {
+    ...reversedFootball,
+    home_logo: "https://img.thesports.com/v2/team/chelsea.png",
+    away_logo: "https://img.thesports.com/v2/team/arsenal.png",
+  },
+  footballAlignment,
+);
+assert.equal(placeholderWithProviderPhoto?.homeLogo, "https://img.thesports.com/v2/team/arsenal.png");
+assert.equal(placeholderWithProviderPhoto?.awayLogo, "https://img.test/existing.png");
 
 const basketball = event({ cat: "basketball", sport: "basketball", league: "NBA", home: "LA Lakers", away: "Boston Celtics" });
 const basketballMatch = {
@@ -155,6 +166,29 @@ const tennisMatch = {
   status: "upcoming",
 };
 assert.ok(alignCombinedSportScoreMatch(tennisMatch, tennisEvent), "tennis initials still align with full player names");
+
+const ownTennis = {
+  ...tennisEvent,
+  key: "ss-tennis-own",
+  source: "SportScore",
+  sportScoreId: "ss-tennis-1",
+  state: "pre",
+  status: "Not started",
+  hs: null,
+  as: null,
+} as EvFull;
+const cancelledTennisMatch = { ...tennisMatch, status: "cancelled", status_text: "Canceled" };
+const ownTennisAlignment = alignCombinedSportScoreMatch(cancelledTennisMatch, ownTennis);
+assert.ok(ownTennisAlignment);
+const ownCancelled = applyCombinedSportScoreMetadata(ownTennis, cancelledTennisMatch, ownTennisAlignment, NOW);
+assert.equal(ownCancelled?.state, "off");
+assert.equal(ownCancelled?.status, "Canceled");
+assert.deepEqual([ownCancelled?.hs, ownCancelled?.as], [null, null]);
+const ownCancelledWithoutAlignment = applyCombinedSportScoreMetadata(ownTennis, cancelledTennisMatch, null, NOW);
+assert.equal(ownCancelledWithoutAlignment?.state, "off", "an explicitly identified cancelled row is safe without name alignment");
+const primaryCancelled = applyCombinedSportScoreMetadata(tennisEvent, cancelledTennisMatch, ownTennisAlignment, NOW);
+assert.equal(primaryCancelled?.state, "pre", "combined metadata must not change a primary event state");
+assert.equal(primaryCancelled?.status, tennisEvent.status);
 
 // Tennis providers use different display labels for the same tournament. The
 // relaxed label comparison still requires both players and a nearby start.

@@ -42,6 +42,7 @@ import type {
 } from "./types";
 import { FS_SPORTS, fetchDay, fetchH2H, fetchIncidents, fetchInjuries, fetchLineups, fetchOdds, fetchPageRanks, fetchStats, fetchTable, photoUrl } from "./flashscore";
 import { dayOf } from "./eventTiming";
+import { tennisFaces } from "./eventPresentation";
 import { isJapaneseBLeague, limitUpcomingBLeague } from "./leagueRules";
 import { fillLeaderPhotos, lineupPhotoCandidates, uniqueLeaders } from "./leaders";
 import { gameResult, mergeGameSources, recentGames } from "./game";
@@ -201,13 +202,6 @@ function sportDurationMs(cat: Cat): number {
 
 const cleanLogoUrl = (u?: string | null) =>
   u && (/^data:image\//.test(u) || /^\/api\/img/.test(u) || /\.(png|jpe?g|svg|webp)(\?|$)/i.test(u)) ? u : null;
-
-/** В расписании тенниса вместо фото приходит прозрачная картинка: берём фото со страницы матча, иначе флаг. */
-function tennisFaces(e: EvFull) {
-  if (e.cat !== "tennis") return;
-  e.homeLogo = e.ranks?.img?.[0] ?? e.homeFlag ?? null;
-  e.awayLogo = e.ranks?.img?.[1] ?? e.awayFlag ?? null;
-}
 
 /** Санитизация события при загрузке из БД или сети: чинит битые иконки и заполняет флаги всех теннисистов. */
 function sanitizeEv(raw: EvFull): EvFull {
@@ -996,9 +990,10 @@ async function reconcileLiveTennis(onlyKey?: string): Promise<void> {
 
 /**
  * SportScore is a fallback for missing tennis events, not a second model input.
- * Existing events can receive only provider metadata; scores/status/predictions
- * are deliberately untouched here. New rows are data-only discovery rows without
- * a Flashscore ref; the prediction pipeline explicitly excludes them.
+ * Primary events can receive only provider metadata; a SportScore-owned row also
+ * reconciles its own state/score so cancelled and finished fixtures do not stay
+ * frozen at "Not started". New rows are data-only discovery rows without a
+ * Flashscore ref; the prediction pipeline explicitly excludes them.
  */
 async function syncSportScoreTennis(dayOffsets: number[]): Promise<void> {
   const now = Date.now();
@@ -1022,7 +1017,11 @@ async function syncSportScoreTennis(dayOffsets: number[]): Promise<void> {
     if (!response) continue;
     for (const match of response.data) {
       const candidate = sportScoreMatchToEvent(match, now, "tennis");
-      if (!candidate || candidate.state === "off" || candidate.ts < now - DAY || candidate.ts > now + 4 * DAY) continue;
+      if (!candidate) continue;
+      // Cancelled rows are not additions, but they must still be reconciled
+      // with an existing SportScore-only event so a stale "Not started" row is
+      // removed instead of being shown as a delayed/live match.
+      if (candidate.state !== "off" && (candidate.ts < now - DAY || candidate.ts > now + 4 * DAY)) continue;
       let best: { event: EvFull; alignment: NonNullable<ReturnType<typeof alignSportScoreMatch>> } | null = null;
       let ambiguous = false;
       for (const event of events) {
@@ -1048,7 +1047,7 @@ async function syncSportScoreTennis(dayOffsets: number[]): Promise<void> {
         }
         continue;
       }
-      if (additionKeys.has(candidate.key) || S.events.has(candidate.key)) continue;
+      if (candidate.state === "off" || additionKeys.has(candidate.key) || S.events.has(candidate.key)) continue;
       additionKeys.add(candidate.key);
       additions.push(candidate);
     }
@@ -1420,6 +1419,15 @@ function sportScoreOddsRefreshDue(ev: EvFull, en?: Enrich | null, now = Date.now
   return now - last >= (soon ? 30 * 60_000 : 6 * HOUR);
 }
 
+/** SportScore-only rows need their own terminal-state reconciliation even when
+ * their odds/form cache is fresh. The cooldown prevents a detail reload loop. */
+function sportScoreStateRefreshDue(ev: EvFull, now = Date.now()): boolean {
+  if (ev.cat !== "tennis" || ev.source !== "SportScore" || (ev.state !== "pre" && ev.state !== "in")) return false;
+  if (ev.state === "pre" && now < ev.ts + 15 * 60_000) return false;
+  const last = S.tried.get(`ss-state:${ev.key}`) ?? 0;
+  return !last || now - last >= (ev.state === "in" ? 5 * 60_000 : 30 * 60_000);
+}
+
 async function buildEnrich(ev: EvFull): Promise<Enrich> {
   const post = ev.state === "post";
   const cachedEnrich = S.enrich.get(ev.key) ?? null;
@@ -1486,8 +1494,10 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
   // events with a missing primary line. The adapter still requires an exact
   // participant/time alignment before any bookmaker row is accepted.
   const sportScoreOddsRequested = Boolean(sportScoreSupported) && sportScoreOddsRefreshDue(ev, cachedEnrich);
-  const needsSportScore = sportScoreFormRequested || sportScoreOddsRequested;
+  const sportScoreStateRequested = sportScoreStateRefreshDue(ev);
+  const needsSportScore = sportScoreFormRequested || sportScoreOddsRequested || sportScoreStateRequested;
   if (sportScoreOddsRequested) S.tried.set(`ss-odds:${ev.key}`, Date.now());
+  if (sportScoreStateRequested) S.tried.set(`ss-state:${ev.key}`, Date.now());
   const previousSportScoreOddsCheck = sportScoreOddsCheck(cachedEnrich);
   let sportScoreFallback: Awaited<ReturnType<typeof fetchCombinedSportScoreFallback>> = null;
   if (needsSportScore) {
@@ -1503,7 +1513,7 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
           h2h: sportScoreFormRequested && !games.h2h.length,
           // Odds normally live only in match detail. Form-only lookups can use
           // the fixture row; an odds lookup always asks for the detail.
-          detail: Boolean(ev.sportScoreId || ev.sportScoreSlug) || sportScoreOddsRequested,
+          detail: Boolean(ev.sportScoreId || ev.sportScoreSlug) || sportScoreOddsRequested || sportScoreStateRequested,
         }),
       (result) =>
         Boolean(
@@ -1531,9 +1541,11 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
       games.home = mergeGames(games.home, sportScoreFallback.home);
       games.away = mergeGames(games.away, sportScoreFallback.away);
       games.h2h = mergeGames(games.h2h, sportScoreFallback.h2h, 20);
-      const metadata = sportScoreFallback.alignment
-        ? applyCombinedSportScoreMetadata(ev, sportScoreFallback.match, sportScoreFallback.alignment)
-        : null;
+      const metadata = applyCombinedSportScoreMetadata(
+        ev,
+        sportScoreFallback.match,
+        sportScoreFallback.alignment,
+      );
       if (metadata && S.events.get(ev.key) === ev) {
         // Never mutate a concurrently refreshed event in place.
         S.events.set(ev.key, metadata);
@@ -2559,7 +2571,7 @@ async function prune() {
 
 function fresh(ev: EvFull, d?: Detail): boolean {
   if (!d || S.detailJobs.has(ev.key)) return false;
-  if (sportScoreOddsRefreshDue(ev, S.enrich.get(ev.key))) return false;
+  if (sportScoreOddsRefreshDue(ev, S.enrich.get(ev.key)) || sportScoreStateRefreshDue(ev)) return false;
   // Запись от прошлой версии: в ней ещё нет потерь и проверок источников
   if (ev.kind === "sport" ? d.losses === undefined || (d.losses && !d.losses.judged) : !d.leaderChecks?.length) return false;
   if (ev.kind === "esport") return d.enrich?.at === S.enrich.get(ev.key)?.at;
@@ -3014,17 +3026,26 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
     const sportScoreSupported = Boolean(sportScoreEventSport(ev));
     const sportScoreLiveFallback = sportScoreSupported && (ev.state === "pre" || ev.state === "in") && Boolean(ev.sportScoreId || ev.sportScoreSlug);
     const sportScoreOddsRefresh = sportScoreOddsRefreshDue(ev, cachedEnrich);
+    const sportScoreStateRefresh = sportScoreStateRefreshDue(ev);
     const esportsArchiveFallback = ev.kind === "esport";
     const needsCombinedRefresh = Boolean(cachedEnrich) && !cachedEnrich?.formChecks?.some((check) => check.name === "Архив событий сайта");
     const canBuildEnrich =
-      (predictionAllowed || sportScoreOddsRefresh) &&
+      (predictionAllowed || sportScoreOddsRefresh || sportScoreStateRefresh) &&
       (!isSportScoreOnly(ev) || ev.state !== "post" || sportScoreOddsRefresh) &&
-      (ev.ref || sportScoreLiveFallback || esportsArchiveFallback || (ev.cat === "tennis" && hasMovioddsApi()) || (sportScoreSupported && sportScoreOddsRefresh));
-    if (canBuildEnrich && (!en || needsCombinedRefresh || sportScoreOddsRefresh)) {
+      (ev.ref ||
+        sportScoreLiveFallback ||
+        esportsArchiveFallback ||
+        (ev.cat === "tennis" && hasMovioddsApi()) ||
+        (sportScoreSupported && (sportScoreOddsRefresh || sportScoreStateRefresh)));
+    if (canBuildEnrich && (!en || needsCombinedRefresh || sportScoreOddsRefresh || sportScoreStateRefresh)) {
       const refreshed = await buildEnrich(ev).catch(() => null);
       if (refreshed) {
         en = refreshed;
         S.enrich.set(ev.key, en);
+        // The combined fallback may have reconciled a SportScore-owned state.
+        // Use that new object for the detail/prediction pass, not the stale
+        // pre-match object captured when this job started.
+        ev = S.events.get(ev.key) ?? ev;
         // A cache-format refresh is display-only. Only a previously missing
         // enrichment follows the normal prediction creation path.
         if (!cachedEnrich) await applyPick(ev, en);
