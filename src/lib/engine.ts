@@ -147,6 +147,10 @@ interface State {
   settleLock: Promise<void>;
   failedFeeds: Set<string>;
   express: Map<string, Express>;
+  /** Полное восстановление БД обязательно для daily apply: без него нельзя
+   *  судить о существующих карточках и доступных событиях. */
+  storageRestored: boolean;
+  storageError: string | null;
 }
 
 const g = globalThis as typeof globalThis & { __prognoz6?: State };
@@ -175,6 +179,8 @@ const S: State = (g.__prognoz6 ??= {
   settleLock: Promise.resolve(),
   failedFeeds: new Set(),
   express: new Map(),
+  storageRestored: false,
+  storageError: null,
 });
 
 const HOUR = 3_600_000;
@@ -555,20 +561,22 @@ async function restore() {
     return;
   }
   const since = new Date(Date.now() - 8 * DAY);
-  const [evs, preds, adj, m, exp, oldPreds] = await Promise.all([
-    db
-      .select({ key: eventsCache.key, commence: eventsCache.commence, payload: eventsCache.payload, enrich: eventsCache.enrich })
-      .from(eventsCache)
-      .where(gt(eventsCache.commence, since)),
-    db.select().from(predictions).where(gt(predictions.commence, since)),
-    db.select().from(adjustments).orderBy(desc(adjustments.createdAt)).limit(20),
-    db.select().from(meta),
-    db.select().from(expresses),
-    // Старые прогнозы нужны только для накопительной статистики: качаем тонкую
-    // проекцию без тяжёлого pick JSONB (recs, факторы, superseded). Остальные
-    // поля pick (label, sel, edge, ev, firstOdds…) сохранены для buildStats.
-    db
-      .select({
+  // Не запускаем шесть запросов одновременно на пуле max: 1. Очередь на одном
+  // соединении вместе с query_timeout могла ронять restore и оставлять
+  // serverless-инстанс с пустой памятью, хотя БД и существующие карточки целы.
+  const evs = await db
+    .select({ key: eventsCache.key, commence: eventsCache.commence, payload: eventsCache.payload, enrich: eventsCache.enrich })
+    .from(eventsCache)
+    .where(gt(eventsCache.commence, since));
+  const preds = await db.select().from(predictions).where(gt(predictions.commence, since));
+  const adj = await db.select().from(adjustments).orderBy(desc(adjustments.createdAt)).limit(20);
+  const m = await db.select().from(meta);
+  const exp = await db.select().from(expresses);
+  // Старые прогнозы нужны только для накопительной статистики: качаем тонкую
+  // проекцию без тяжёлого pick JSONB (recs, факторы, superseded). Остальные
+  // поля pick (label, sel, edge, ev, firstOdds…) сохранены для buildStats.
+  const oldPreds = await db
+    .select({
         eventKey: predictions.eventKey, kind: predictions.kind, cat: predictions.cat, sport: predictions.sport,
         league: predictions.league, home: predictions.home, away: predictions.away,
         homeLogo: predictions.homeLogo, awayLogo: predictions.awayLogo, commence: predictions.commence,
@@ -592,9 +600,8 @@ async function restore() {
         pickEv: sql<number | null>`(${predictions.pick} ->> 'ev')::double precision`,
         pickScore: sql`${predictions.pick} -> 'score'`,
       })
-      .from(predictions)
-      .where(lt(predictions.commence, since)),
-  ]);
+    .from(predictions)
+    .where(lt(predictions.commence, since));
   applyRows(evs, preds);
   for (const o of oldPreds) {
     S.preds.set(o.eventKey, {
@@ -643,15 +650,25 @@ export function boot(): Promise<void> {
     try {
       await ensureSchema();
       await restore();
+      S.storageRestored = true;
+      S.storageError = null;
     } catch (e) {
       storageOk = false;
-      log("хранение недоступно, работаем в памяти:", String(e).slice(0, 160));
+      S.storageRestored = false;
+      S.storageError = String(e).slice(0, 300);
+      log("хранение недоступно, работаем в памяти:", S.storageError.slice(0, 160));
     }
     reconcileEsportsEvents();
     log(`восстановлено событий: ${S.events.size}, прогнозов: ${S.preds.size}`);
     const today = mskDay(Date.now());
     const have = [...S.events.values()].filter((e) => mskDay(e.ts) === today).length;
-    if (SERVERLESS && have >= 20) return;
+    if (SERVERLESS && have >= 20) {
+      // Даже при наличии памяти не кэшируем неудачное восстановление БД:
+      // следующий daily apply должен повторить restore, а не молча работать
+      // с неполным состоянием.
+      if (!storageOk && S.boot === p) S.boot = null;
+      return;
+    }
     const first = refreshDays([0, 1, 2, -1]).catch((e) => log("первый сбор:", String(e)));
     if (have < 20) await Promise.race([first, sleep(22_000)]);
     // Без БД аналитика не сохраняется между экземплярами: прогреваем хотя бы
@@ -2156,10 +2173,13 @@ export async function manageExpresses(debug = false) {
   // текущего дня не заняла их раньше вечернего набора из пяти карточек.
   await generateDailyExpresses(false, now, false).catch((e) => log("ежедневные экспрессы:", String(e).slice(0, 200)));
   const day = mskDay(now);
-  const events = expressEvents(now);
+  const events = expressEvents(now, true);
   const dayEnd = (day + 1) * DAY - 3 * HOUR;
   const factors = expressFactors();
-  const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors, undefined, { canonicalKey: canonicalExpressKey });
+  const generated = buildExpresses(activeExpresses(now), events, now, day, dayEnd, factors, undefined, {
+    canonicalKey: canonicalExpressKey,
+    includeInternalHighConfidence: true,
+  });
   for (const x of generated) {
     await saveExpress(x, true);
     changed = true;
@@ -2195,7 +2215,7 @@ export async function manageExpresses(debug = false) {
 // Для этой операции разрешены все рынки и реальный кф от 1.20, но safe/p≥minLegP
 // и остальные общие проверки сохраняются; обычная генерация использует 1.25 и строгие фильтры.
 const EXPRESS_REPLACEMENT_DELETE_IDS = ["20813-1", "20812-6"] as const;
-const EXPRESS_REPLACEMENT_OPTIONS = { includeAllMarkets: true, minOdds: 1.2 };
+const EXPRESS_REPLACEMENT_OPTIONS = { includeAllMarkets: true, minOdds: 1.2, includeInternalHighConfidence: true };
 
 export async function runExpressReplacement(dryRun: boolean, minLegP: number) {
   await boot();
@@ -2467,7 +2487,29 @@ export async function runDailyExpressGeneration(
   force = false,
 ) {
   await boot();
-  return generateDailyExpresses(dryRun, now ?? Date.now(), true, target, force);
+  const at = now ?? Date.now();
+  // Не даём daily apply опираться на память после неудачного restore: в ней
+  // могут отсутствовать существующие карточки и часть прогнозов. Dry-run тоже
+  // возвращает явную причину, а не необоснованный insufficient-candidates.
+  if (hasDb && (!S.storageRestored || S.storageError)) {
+    return {
+      ok: dryRun,
+      dryRun,
+      daily: true,
+      target,
+      targetDay: mskDay(at) + (target === "today" ? 0 : 1),
+      inWindow: isDailyExpressWindow(at),
+      forced: force,
+      ready: false,
+      reason: "storage-unavailable",
+      storageError: S.storageError ?? "storage-not-restored",
+      written: false,
+      deleted: [] as string[],
+      generated: [],
+      targetCards: [],
+    };
+  }
+  return generateDailyExpresses(dryRun, at, true, target, force);
 }
 
 function recalibratePlatt() {
