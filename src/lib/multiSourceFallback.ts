@@ -324,6 +324,21 @@ export interface CombinedSportScoreFallback {
 }
 
 /**
+ * A state refresh is useful even when the provider row has no form or odds:
+ * a cancelled/finished fixture still has to reach the owned-state reconciler.
+ * Other lookups retain the old "only return data that can be displayed" gate.
+ */
+export function shouldKeepSportScoreFallback(
+  result: Pick<CombinedSportScoreFallback, "home" | "away" | "h2h" | "odds"> | null,
+  stateRequested: boolean,
+): boolean {
+  return Boolean(
+    result &&
+      (stateRequested || result.home.length || result.away.length || result.h2h.length || result.odds),
+  );
+}
+
+/**
  * Read-only multi-sport SportScore fallback. It never replaces the primary
  * event or creates a prediction; callers merge only the returned display data.
  */
