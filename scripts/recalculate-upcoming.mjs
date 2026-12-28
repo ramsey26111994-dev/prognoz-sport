@@ -294,7 +294,7 @@ export function buildRecalculationDiff({
     }
     let predicted;
     try {
-      predicted = predictFn(event, enrich, model);
+      predicted = predictFn(event, enrich, model, nowDate.getTime());
     } catch {
       skipped.push({ key, reason: "predict_error" });
       continue;

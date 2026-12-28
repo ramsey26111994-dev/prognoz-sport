@@ -112,6 +112,9 @@ assert.ok(guardedPick, "должен остаться допустимый ал�
 assert.ok(!(guardedPick.market === "dc" && guardedPick.sel === "1X"), "1X хозяев не должен быть главным");
 assert.ok(guardedPick.factors.some((x) => x.includes("предупреждение") && x.includes("1X")), "warning должен быть видимым фактором");
 assert.ok(guardedPick.factorDetails?.some((x) => x.name === "Контроль фаворита, формы и H2H"), "warning должен объяснить сигналы");
+const pastClockPick = predict(futureGuard.ev, futureGuard.en, freshModel(), futureGuard.ev.ts + 1);
+assert.equal(pastClockPick?.market, "dc", "injected clock must control future-only guards");
+assert.equal(pastClockPick?.sel, "1X");
 assert.ok(
   !guardedPick.recs?.some((x) => x.market === "dc" && x.sel === "1X"),
   "1X не должен попадать в рекомендации и внутреннюю сборку экспрессов",
