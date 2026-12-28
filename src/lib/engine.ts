@@ -70,7 +70,7 @@ import {
 } from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
-import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressEvent } from "./express";
+import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressBuildAttempt, type ExpressEvent } from "./express";
 import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -2406,7 +2406,9 @@ async function generateDailyExpresses(
         edge: pick.edge ?? null, ev: pick.ev ?? null, published: pick.published, lowConf: Boolean(pick.lowConf),
       };
     });
+  let buildAttempts: ExpressBuildAttempt[] = [];
   const build = (have: Express[]) => {
+    buildAttempts = [];
     const existing = have.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
     const used = new Set(
       have
@@ -2420,12 +2422,17 @@ async function generateDailyExpresses(
     )];
     const needed = Math.max(0, DAILY_EXPRESS_TARGET - existing.length);
     const generated = needed > 0
-      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, { ...DAILY_EXPRESS_OPTIONS, canonicalKey: canonicalExpressKey })
+      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, {
+          ...DAILY_EXPRESS_OPTIONS,
+          canonicalKey: canonicalExpressKey,
+          ensureTarget: true,
+          onAttempt: (attempt) => { buildAttempts.push(attempt); },
+        })
       : [];
     const validExisting = existing.every(validDailyExpress);
     const complete = generated.every(validDailyExpress);
     const ready = validExisting && complete && existing.length + generated.length === DAILY_EXPRESS_TARGET && generated.length === needed;
-    return { existing, generated, needed, ready, validExisting, availableCandidateEventKeys };
+    return { existing, generated, needed, ready, validExisting, availableCandidateEventKeys, buildAttempts };
   };
   const makeResult = (batch: ReturnType<typeof build>, written: boolean) => {
     const targetCards = [...batch.existing, ...batch.generated];
@@ -2447,6 +2454,7 @@ async function generateDailyExpresses(
       includeAllMarkets: DAILY_EXPRESS_OPTIONS.includeAllMarkets,
       minOdds: DAILY_EXPRESS_OPTIONS.minOdds,
       targetTotal: DAILY_EXPRESS_TARGET,
+      buildAttempts: batch.buildAttempts,
       ready: batch.ready,
       targetDay,
       inWindow,

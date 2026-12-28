@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { buildExpresses, expandExpressEvents, expressPickEligible } from "../src/lib/express";
-import type { ExpressEvent } from "../src/lib/express";
+import type { ExpressBuildAttempt, ExpressEvent } from "../src/lib/express";
 import { isDailyExpressWindow } from "../src/lib/expressOrder";
 import type { EvFull, Express, ExpressLeg, Pick } from "../src/lib/types";
 
@@ -269,6 +269,99 @@ const variedBatch = buildExpresses(
 assert.equal(variedBatch.length, 4);
 assert.ok(variedBatch.every((express) => express.p >= 0.6 && express.legs.length === 3));
 assert.equal(new Set(variedBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 12);
+
+// A valid five-card batch can exist even when the high-probability-first
+// search exhausts its node budget. Five scarce high-p events plus lower-p
+// events admit five disjoint triples, each with combined p = 0.67032.
+const scarceEvents = Array.from({ length: 72 }, (_, index) => {
+  const key = `scarce-${index}`;
+  const probability = index < 5 ? 0.95 : 0.84;
+  return {
+    ...item(key, index),
+    ev: { ...event(key, index), ts: NOW + 30 * 60_000 + index * 5 * 60_000 },
+    pick: { ...pick(), p: probability, pRaw: probability },
+  };
+});
+const scarceBatch = buildExpresses([], scarceEvents, NOW, day, dayEnd, [], 0.8, {
+  includeAllMarkets: true,
+  minOdds: 1.2,
+  targetTotal: 5,
+});
+assert.equal(scarceBatch.length, 5, "a valid batch must not be hidden by the optimizer node budget");
+assert.ok(scarceBatch.every((express) => express.p >= 0.65 && express.legs.length === 3));
+assert.equal(new Set(scarceBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 15);
+
+// Daily fallback starts strict and only then lowers thresholds / source gates.
+// It must still produce exactly five valid, disjoint cards when enough real
+// odds events exist, and must expose every stage to dry-run diagnostics.
+const weakPick: Pick = {
+  ...pick(),
+  p: 0.75,
+  pRaw: 0.75,
+  pStat: null,
+  noVigP: null,
+  edge: null,
+  ev: null,
+  published: false,
+  lowConf: true,
+  odds: 1.3,
+};
+const weakEvents = Array.from({ length: 15 }, (_, index) => {
+  const key = `weak-${index}`;
+  return {
+    ...item(key, index),
+    ev: { ...event(key, index), ts: NOW + 30 * 60_000 + index * 5 * 60_000 },
+    pick: weakPick,
+  };
+});
+const attempts: ExpressBuildAttempt[] = [];
+const weakBatch = buildExpresses([], weakEvents, NOW, day, dayEnd, [], 0.8, {
+  ...options,
+  includeInternalHighConfidence: true,
+  ensureTarget: true,
+  onAttempt: (attempt) => attempts.push(attempt),
+});
+assert.equal(weakBatch.length, 5, "the staged daily fallback must reach the requested target");
+assert.ok(weakBatch.every((express) => express.legs.length === 3));
+assert.equal(new Set(weakBatch.flatMap((express) => express.legs.map((leg) => leg.key))).size, 15);
+assert.equal(attempts[0]?.stage, "strict");
+assert.equal(attempts[0]?.cards, 0);
+assert.ok(["relaxed-soft", "relaxed"].includes(attempts[attempts.length - 1]?.stage ?? ""));
+assert.equal(attempts[attempts.length - 1]?.cards, 5);
+assert.ok(attempts.some((attempt) => attempt.stage === "combined-3"));
+assert.ok(attempts.some((attempt) => attempt.allowWeakSources));
+
+// Every fallback attempt starts from the same protected `have` set. Existing
+// legs remain unavailable and generated IDs do not collide with existing cards.
+const weakExisting: Express = {
+  ...existing,
+  id: `${day}-99`,
+  legs: [leg("weak-0", 0), leg("weak-1", 1), leg("weak-2", 2)],
+};
+const protectedFallback = buildExpresses([weakExisting], weakEvents, NOW, day, dayEnd, [], 0.8, {
+  ...options,
+  includeInternalHighConfidence: true,
+  ensureTarget: true,
+});
+assert.equal(protectedFallback.length, 4);
+assert.ok(protectedFallback.every((express) => express.id !== weakExisting.id));
+const protectedKeys = [
+  ...weakExisting.legs,
+  ...protectedFallback.flatMap((express) => express.legs),
+].map((leg) => leg.key);
+assert.equal(new Set(protectedKeys).size, protectedKeys.length);
+
+// Relaxation never turns an uncertain event into a leg or pads a short batch.
+const guardedEvents = weakEvents.map((entry, index) => index === 0
+  ? { ...entry, pick: { ...entry.pick, uncertain: true } }
+  : entry);
+const guardedBatch = buildExpresses([], guardedEvents, NOW, day, dayEnd, [], 0.8, {
+  ...options,
+  includeInternalHighConfidence: true,
+  ensureTarget: true,
+});
+assert.ok(guardedBatch.every((express) => express.legs.every((leg) => leg.key !== "weak-0")));
+assert.ok(guardedBatch.length < 5, "insufficient valid events must not be padded with invalid cards");
 
 // 22:00 МСК = 19:00 UTC; окно заканчивается в 23:00 МСК.
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T18:00:00Z")), true);
