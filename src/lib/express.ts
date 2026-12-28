@@ -73,8 +73,9 @@ function pickKey(pick: Pick): string {
   return `${pick.market}:${pick.sel}:${pick.line ?? "null"}:${pick.unit ?? "null"}`;
 }
 
-/** Raw confidence is the explicit internal high-confidence gate. Older rows
- * do not have pRaw, so their calibrated p remains the compatible fallback. */
+/** Raw confidence is only the explicit internal high-confidence admission gate.
+ * It is not the express ranking or display metric: those use calibrated p.
+ * Older rows do not have pRaw, so their calibrated p remains the fallback. */
 export function expressPickConfidence(pick: Pick): number {
   return pick.pRaw ?? pick.p;
 }
@@ -123,8 +124,8 @@ export function expandExpressEvents(events: ExpressEvent[]): ExpressEvent[] {
   const out: ExpressEvent[] = [];
   for (const item of events) {
     // Main and internal are different eligibility paths. Keep both when the
-    // same outcome occurs in recs: the batch optimizer prefers a valid main
-    // pick, while the internal high-confidence path remains available as fallback.
+    // same outcome occurs in recs: construction compares their calibrated p,
+    // while diagnostics retain every candidate.
     const seen = new Set<string>();
     const add = (pick: Pick, source: "main" | "internal") => {
       const key = `${source}:${pickKey(pick)}`;
@@ -251,19 +252,22 @@ interface Cand {
   source: "main" | "internal";
 }
 
-/** Keep one candidate per event for construction, but do not let an internal
- * rec silently replace a valid main pick with the same event. Within one source
- * the stronger probability/score wins; diagnostics still expose every leg. */
-function preferCandidate(candidate: Cand, previous: Cand): boolean {
-  const sameOutcome = candidate.leg.market === previous.leg.market &&
-    candidate.leg.sel === previous.leg.sel &&
-    (candidate.leg.line ?? null) === (previous.leg.line ?? null) &&
-    (candidate.leg.unit ?? null) === (previous.leg.unit ?? null);
-  if (sameOutcome && candidate.source !== previous.source) return candidate.source === "main";
-  return candidate.leg.p > previous.leg.p ||
-    (candidate.leg.p === previous.leg.p && candidate.score > previous.score);
+/** Calibrated p is the primary express-selection metric. Score and source are
+ * only deterministic tie-breakers: a raw probability or a main-pick preference
+ * must never make a lower-p candidate win over a higher-p alternative. */
+function compareCandidates(a: Cand, b: Cand): number {
+  if (a.leg.p !== b.leg.p) return b.leg.p - a.leg.p;
+  if (a.score !== b.score) return b.score - a.score;
+  if (a.source !== b.source) return a.source === "main" ? -1 : 1;
+  return 0;
 }
 
+function preferCandidate(candidate: Cand, previous: Cand): boolean {
+  return compareCandidates(candidate, previous) < 0;
+}
+
+/** Keep the highest-calibrated-p candidate for each event. Diagnostics still
+ * expose every candidate; construction receives one representative per event. */
 function preferredCandidates(candidates: Cand[], canonicalKey: (key: string) => string): Cand[] {
   const byEvent = new Map<string, Cand>();
   for (const candidate of candidates) {
@@ -271,20 +275,7 @@ function preferredCandidates(candidates: Cand[], canonicalKey: (key: string) => 
     const previous = byEvent.get(key);
     if (!previous || preferCandidate(candidate, previous)) byEvent.set(key, candidate);
   }
-  return [...byEvent.values()].sort((a, b) => b.score - a.score);
-}
-
-/** Fallback for the optimizer: retain the strongest leg when main preference
- * would make an otherwise valid complete batch impossible. */
-function probabilityCandidates(candidates: Cand[], canonicalKey: (key: string) => string): Cand[] {
-  const byEvent = new Map<string, Cand>();
-  for (const candidate of candidates) {
-    const key = canonicalKey(candidate.leg.key);
-    const previous = byEvent.get(key);
-    if (!previous || candidate.leg.p > previous.leg.p ||
-      (candidate.leg.p === previous.leg.p && candidate.score > previous.score)) byEvent.set(key, candidate);
-  }
-  return [...byEvent.values()].sort((a, b) => b.score - a.score);
+  return [...byEvent.values()].sort(compareCandidates);
 }
 
 function candidates(events: ExpressEvent[], now: number, horizon: number, factors: ExpressStats["factors"], minP: number, options: ExpressSelectionOptions = {}): Cand[] {
@@ -300,12 +291,8 @@ function candidates(events: ExpressEvent[], now: number, horizon: number, factor
       return status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < horizon && expressPickEligible(pick, minP, factor, source === "internal", options, source === "internal");
     })
     .map(({ ev, pick, source = "main" }) => {
-      // Историческая поправка может только понизить оценку, но не завышать её:
-      // иначе рынок с плохой статистикой получал бы дополнительный бонус.
-      const factor = Math.min(1, k.get(`${ev.cat}:${pick.market}`) ?? 1);
-      const highConfidenceInternal = source === "internal" &&
-        options.includeInternalHighConfidence === true && expressPickConfidence(pick) >= 0.8;
-      const scoreProbability = highConfidenceInternal ? expressPickConfidence(pick) : pick.p * factor;
+      // Историческая поправка участвует в фильтре выше, но не подменяет
+      // калиброванную вероятность при выборе ноги. Score — только tie-breaker.
       // Фильтр выше уже оставил только реальные коэффициенты.
       const odds = pick.odds!;
       return {
@@ -328,14 +315,13 @@ function candidates(events: ExpressEvent[], now: number, horizon: number, factor
           real: true,
           status: "pending" as const,
         },
-        // Рейтингуем по согласованной уверенности, а не по коэффициенту:
-        // дорогая нога с противоречивой статистикой не должна побеждать.
-        score: scoreProbability + 0.1 * Math.min(pick.pStat ?? 0, pick.noVigP ?? 0) + 0.05 * (pick.edge ?? 0),
+        // p — основной критерий; остальные поля лишь разбивают равенство.
+        score: pick.p + 0.1 * Math.min(pick.pStat ?? 0, pick.noVigP ?? 0) + 0.05 * (pick.edge ?? 0),
         pick,
         source,
       };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort(compareCandidates);
 }
 
 /** Кандидаты с теми же строгими фильтрами, для cron-диагностики. В ответе
@@ -353,7 +339,7 @@ export function expressCandidateSummary(
     cat: c.leg.cat,
     p: c.leg.p,
     pRaw: c.pick.pRaw ?? null,
-    confidence: expressPickConfidence(c.pick),
+    confidence: c.leg.p,
     score: c.score,
     market: c.leg.market,
     sel: c.leg.sel,
@@ -393,16 +379,13 @@ function findCompleteExpressBatch(
   used: Set<string>,
   need: number,
   threshold: number,
-  preferMain = true,
 ): ExpressLeg[][] | null {
   const canonicalKey = options.canonicalKey ?? ((key: string) => key);
   const available = horizons.flatMap((horizon) =>
     candidates(events, now, horizon, factors, minLegP, options)
       .filter((candidate) => !used.has(canonicalKey(candidate.leg.key))),
   );
-  const selected = preferMain
-    ? preferredCandidates(available, canonicalKey)
-    : probabilityCandidates(available, canonicalKey);
+  const selected = preferredCandidates(available, canonicalKey);
   const entries = selected.map((candidate) => ({ key: canonicalKey(candidate.leg.key), candidate }));
   if (entries.length < need * LEGS) return null;
 
@@ -515,21 +498,17 @@ function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: numb
       : [EXPRESS_MIN_COMBINED_P]);
     let optimized: ExpressLeg[][] | null = null;
     for (const threshold of combinedThresholds) {
-      for (const preferMain of [true, false]) {
-        optimized = findCompleteExpressBatch(
-          events,
-          now,
-          [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR],
-          factors,
-          minLegP,
-          options,
-          used,
-          need,
-          threshold,
-          preferMain,
-        );
-        if (optimized) break;
-      }
+      optimized = findCompleteExpressBatch(
+        events,
+        now,
+        [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR],
+        factors,
+        minLegP,
+        options,
+        used,
+        need,
+        threshold,
+      );
       if (optimized) break;
     }
     if (optimized) {
@@ -550,8 +529,12 @@ function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: numb
   // Сначала матчи этого дня, затем завтрашние и матчи через 48 часов.
   // Горизонт расширяем, а минимальную уверенность — нет.
   for (const horizon of [dayEnd, dayEnd + 24 * HOUR, dayEnd + 48 * HOUR]) {
-    const pool = candidates(events, now, horizon, factors, minLegP, options).filter((c) => !used.has(canonicalKey(c.leg.key)));
-    const qualityPool = [...pool].sort((a, b) => b.leg.p - a.leg.p);
+    const pool = preferredCandidates(
+      candidates(events, now, horizon, factors, minLegP, options)
+        .filter((c) => !used.has(canonicalKey(c.leg.key))),
+      canonicalKey,
+    );
+    const qualityPool = [...pool].sort(compareCandidates);
     while (need > 0) {
       const greedy: ExpressLeg[] = [];
       for (const cap of [1, 2, 3])
