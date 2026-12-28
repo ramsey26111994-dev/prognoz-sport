@@ -41,7 +41,7 @@ jobs:
           apply = os.environ.get("APPLY", "false").lower() == "true"
           payload = {"dryRun": not apply, "target": target, "force": True}
           request = urllib.request.Request(
-              "https://prognoz-sport.vercel.app/api/express-daily",
+              "https://prognozsport.netlify.app/api/express-daily",
               data=json.dumps(payload).encode(),
               headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"},
               method="POST",
