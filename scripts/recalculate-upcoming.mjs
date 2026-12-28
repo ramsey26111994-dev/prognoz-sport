@@ -109,6 +109,7 @@ function technicalRecs(recs) {
     line: rec?.line ?? null,
     unit: rec?.unit ?? null,
     p: asNumber(rec?.p),
+    pRaw: asNumber(rec?.pRaw),
     pStat: asNumber(rec?.pStat),
     noVigP: asNumber(rec?.noVigP),
     odds: asNumber(rec?.odds),
@@ -143,8 +144,11 @@ function validRecs(recs) {
     if (!rec || typeof rec !== "object" || Array.isArray(rec)) return false;
     if (typeof rec.market !== "string" || typeof rec.sel !== "string") return false;
     const probability = asNumber(rec.p);
+    const rawProbability = rec.pRaw == null ? null : asNumber(rec.pRaw);
     const odds = asNumber(rec.odds);
-    return probability != null && probability >= 0 && probability <= 1 && (odds == null || odds > 1);
+    return probability != null && probability >= 0 && probability <= 1 &&
+      (rec.pRaw == null || (rawProbability != null && rawProbability >= 0 && rawProbability <= 1)) &&
+      (odds == null || odds > 1);
   });
 }
 

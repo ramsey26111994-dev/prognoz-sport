@@ -70,7 +70,7 @@ import {
 } from "./multiSourceFallback";
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
-import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressEvent } from "./express";
+import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressEvent } from "./express";
 import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
@@ -2380,11 +2380,11 @@ async function generateDailyExpresses(
   const candidateList = expressCandidateSummary(events, now, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, DAILY_EXPRESS_OPTIONS);
   const candidateEventKeys = [...new Set(candidateList.map((candidate) => canonicalExpressKey(candidate.key)))];
   const candidatePickKeys = new Set(candidateList.map((candidate) =>
-    `${canonicalExpressKey(candidate.key)}|${candidate.market}|${candidate.sel}|${candidate.line ?? "null"}|${candidate.unit ?? "null"}`,
+    `${canonicalExpressKey(candidate.key)}|${candidate.source}|${candidate.market}|${candidate.sel}|${candidate.line ?? "null"}|${candidate.unit ?? "null"}`,
   ));
   const highConfidence = events.filter(({ ev, pick, status }) =>
     status === "pending" && ev.state === "pre" && ev.ts > now + 25 * 60_000 && ev.ts < dayEnd &&
-    pick.p >= 0.8 && pick.odds != null && pick.odds >= DAILY_EXPRESS_OPTIONS.minOdds,
+    expressPickConfidence(pick) >= 0.8 && pick.odds != null && pick.odds >= DAILY_EXPRESS_OPTIONS.minOdds,
   );
   const highConfidenceInternal = highConfidence.filter(({ source }) => source === "internal");
   const highConfidenceEventKeys = [...new Set(highConfidence.map(({ ev }) => canonicalExpressKey(ev.key)))];
@@ -2392,14 +2392,16 @@ async function generateDailyExpresses(
   const factorByKey = new Map(factors.map((factor) => [factor.key, factor.k]));
   const highConfidenceExcluded = highConfidenceInternal
     .filter(({ ev, pick }) => !candidatePickKeys.has(
-      `${canonicalExpressKey(ev.key)}|${pick.market}|${pick.sel}|${pick.line ?? "null"}|${pick.unit ?? "null"}`,
+      `${canonicalExpressKey(ev.key)}|internal|${pick.market}|${pick.sel}|${pick.line ?? "null"}|${pick.unit ?? "null"}`,
     ))
     .slice(0, 40)
     .map(({ ev, pick }) => {
       const factor = Math.min(1, factorByKey.get(`${ev.cat}:${pick.market}`) ?? 1);
+      const confidence = expressPickConfidence(pick);
       return {
-        key: canonicalExpressKey(ev.key), cat: ev.cat, p: pick.p, odds: pick.odds,
-        market: pick.market, sel: pick.sel, line: pick.line, factor, adjustedP: pick.p * factor,
+        key: canonicalExpressKey(ev.key), cat: ev.cat, p: pick.p, pRaw: pick.pRaw ?? null,
+        confidence, odds: pick.odds,
+        market: pick.market, sel: pick.sel, line: pick.line, factor, adjustedP: confidence, factorApplied: false,
         uncertain: Boolean(pick.uncertain), pStat: pick.pStat ?? null, noVigP: pick.noVigP,
         edge: pick.edge ?? null, ev: pick.ev ?? null, published: pick.published, lowConf: Boolean(pick.lowConf),
       };
@@ -2456,7 +2458,8 @@ async function generateDailyExpresses(
       candidateEventKeys,
       candidateDetails: candidateList.map((candidate) => ({
         key: canonicalExpressKey(candidate.key), source: candidate.source, cat: candidate.cat,
-        p: candidate.p, score: candidate.score, market: candidate.market, sel: candidate.sel,
+        p: candidate.p, pRaw: candidate.pRaw, confidence: candidate.confidence,
+        score: candidate.score, market: candidate.market, sel: candidate.sel,
         line: candidate.line, unit: candidate.unit, odds: candidate.odds, pStat: candidate.pStat,
         noVigP: candidate.noVigP, edge: candidate.edge, ev: candidate.ev,
       })),
@@ -2855,6 +2858,7 @@ function buildRecommendations(ev: EvFull, p: Pick | null): RecView[] {
             line: p.line,
             unit: p.unit ?? null,
             p: p.p,
+            pRaw: p.pRaw,
             pStat: p.pStat,
             noVigP: p.noVigP,
             odds: p.odds,

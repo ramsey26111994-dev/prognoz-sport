@@ -87,7 +87,7 @@ jobs:
           summary["highConfidenceExcludedCount"] = len(data.get("highConfidenceExcluded", []))
           print("::notice title=Daily expresses summary::" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
           details = [
-              {key: item.get(key) for key in ("key", "source", "cat", "p", "market", "sel", "line", "odds")}
+              {key: item.get(key) for key in ("key", "source", "cat", "p", "pRaw", "confidence", "market", "sel", "line", "odds")}
               for item in data.get("candidateDetails", [])
           ]
           chunk_size = 8
@@ -98,7 +98,7 @@ jobs:
               print("::notice title=Daily expresses candidates truncated::" + json.dumps({"shown": 32, "total": len(details)}))
           excluded = [
               {key: item.get(key) for key in (
-                  "key", "cat", "p", "odds", "market", "sel", "line", "factor", "adjustedP",
+                  "key", "cat", "p", "pRaw", "confidence", "odds", "market", "sel", "line", "factor", "adjustedP", "factorApplied",
                   "uncertain", "pStat", "noVigP", "edge", "ev", "published", "lowConf",
               )}
               for item in data.get("highConfidenceExcluded", [])

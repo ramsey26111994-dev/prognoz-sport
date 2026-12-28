@@ -1380,26 +1380,45 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       : footballHome1XGuard
         ? cands.filter((c) => c.market !== "dc" || c.sel !== "1X")
         : cands;
+  const recCandidateKey = (c: Pick) => `${c.market}:${c.sel}:${c.line ?? "null"}:${c.unit ?? "null"}`;
+  const recRawProbability = (c: Pick) => c.pRaw ?? c.p;
+  const compareRecs = (a: Pick, b: Pick) => {
+    if (rankGuard) {
+      const aFavorite = tennisPickSide(a.market, a.sel) === rankGuard.favorite ? 1 : 0;
+      const bFavorite = tennisPickSide(b.market, b.sel) === rankGuard.favorite ? 1 : 0;
+      if (aFavorite !== bFavorite) return bFavorite - aFavorite;
+    }
+    return b.p - a.p;
+  };
   const sortedForRecs = [...recCands]
     .filter((c) => c.p >= CONFIG.pFallback && c.pStat != null && (c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65))
-    .sort((a, b) => {
-      if (rankGuard) {
-        const aFavorite = tennisPickSide(a.market, a.sel) === rankGuard.favorite ? 1 : 0;
-        const bFavorite = tennisPickSide(b.market, b.sel) === rankGuard.favorite ? 1 : 0;
-        if (aFavorite !== bFavorite) return bFavorite - aFavorite;
-      }
-      return b.p - a.p;
-    });
-  for (const c of bLeagueHandicapsFirst(sortedForRecs)) {
-    // Для экспрессов нужен полный пул внутренних прогнозов с p ≥ 80%:
-    // не теряем альтернативные линии и не ограничиваем их числом рынка.
-    // Прежние лимиты четырёх рынков и двух исходов сохраняются для остальных
-    // recommendations, чтобы не раздувать обычный блок низкой уверенности.
-    const highConfidence = c.p >= 0.8;
-    if (!highConfidence && recList.length >= 4) break;
-    const mKey = highConfidence
-      ? `${c.market}:${c.sel}:${c.line ?? "null"}:${c.unit ?? "null"}`
-      : `${c.market}:${c.sel}`;
+    .sort(compareRecs);
+  // Express high-confidence uses a deliberately different gate: real odds and
+  // raw confidence are enough, while value/statistical display gates do not
+  // hide an internal recommendation. Keep the existing event/market guards and
+  // the conservative odds ceiling; missing/low odds and uncertain events never
+  // enter this pool. The ordinary four-recommendation UI list remains capped.
+  const highConfidenceForRecs = !uncertain
+    ? recCands
+        .filter((c) => recRawProbability(c) >= 0.8 && c.odds != null && c.odds >= CONFIG.oddsMin && c.odds <= 2.65)
+        .sort((a, b) => recRawProbability(b) - recRawProbability(a))
+    : [];
+  const highConfidenceKeys = new Set(highConfidenceForRecs.map(recCandidateKey));
+  const recPoolByKey = new Map<string, Pick>();
+  for (const c of highConfidenceForRecs) {
+    const key = recCandidateKey(c);
+    if (!recPoolByKey.has(key)) recPoolByKey.set(key, c);
+  }
+  for (const c of sortedForRecs) {
+    const key = recCandidateKey(c);
+    if (!highConfidenceKeys.has(key) && !recPoolByKey.has(key)) recPoolByKey.set(key, c);
+  }
+  for (const c of bLeagueHandicapsFirst([...recPoolByKey.values()])) {
+    const highConfidence = highConfidenceKeys.has(recCandidateKey(c));
+    // The ordinary UI list stays capped, but a later high-confidence internal
+    // candidate must not be hidden behind that cap.
+    if (!highConfidence && recList.length >= 4) continue;
+    const mKey = highConfidence ? recCandidateKey(c) : `${c.market}:${c.sel}`;
     if (usedKeys.has(mKey)) continue;
     if (!highConfidence && [...usedKeys].filter((k) => k.startsWith(`${c.market}:`)).length >= 2) continue;
     usedKeys.add(mKey);
@@ -1410,6 +1429,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       line: c.line,
       unit: c.unit ?? null,
       p: c.p,
+      pRaw: c.pRaw,
       pStat: c.pStat,
       noVigP: c.noVigP,
       odds: c.odds,
@@ -1419,7 +1439,6 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
       ev: c.ev,
       safe: c.published,
     });
-    if (!highConfidence && recList.length >= 4) break;
   }
   best.recs = recList;
 

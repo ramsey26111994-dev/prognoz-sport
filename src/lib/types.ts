@@ -101,6 +101,8 @@ export interface Pick {
     /** Единица линии нужна для точного расчёта результата после матча. */
     unit?: LineUnit | null;
     p: number;
+    /** Вероятность до калибровки для явного high-confidence отбора. */
+    pRaw?: number;
     /** Статистическая оценка сохраняется для строгого отбора экспрессов. */
     pStat?: number | null;
     noVigP: number | null;
@@ -418,6 +420,8 @@ export interface RecView {
   line: number | null;
   unit?: LineUnit | null;
   p: number;
+  /** Raw probability is retained for old/new recommendation compatibility. */
+  pRaw?: number;
   pStat?: number | null;
   noVigP: number | null;
   odds: number | null;
