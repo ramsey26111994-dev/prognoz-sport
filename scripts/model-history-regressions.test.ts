@@ -116,6 +116,11 @@ assert.ok(
   !guardedPick.recs?.some((x) => x.market === "dc" && x.sel === "1X"),
   "1X не должен попадать в рекомендации и внутреннюю сборку экспрессов",
 );
+assert.ok(guardedPick.recs?.length, "model recommendations must remain available");
+assert.ok(
+  guardedPick.recs.every((rec) => typeof rec.pRaw === "number"),
+  "raw probability must be persisted with every new recommendation",
+);
 const expandedGuard = expandExpressEvents([{ ev: futureGuard.ev, pick: guardedPick, status: "pending" }]);
 assert.ok(!expandedGuard.some((x) => x.pick.market === "dc" && x.pick.sel === "1X"));
 

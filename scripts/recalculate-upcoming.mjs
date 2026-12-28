@@ -17,6 +17,10 @@
  *   RECALC_CONFIRM=readonly-diff|scoped-apply-upcoming-pre,
  *   RECALC_TARGET_DAY=YYYY-MM-DD, RECALC_EXPECTED_SHA256=...,
  *   RECALC_NOW=optional ISO timestamp, RECALC_OUT=output JSON path.
+ *   RECALC_RECS_ONLY=true — обновляет только pick.recs pending-строк целевого
+ *   МСК-дня; главный прогноз и технические поля predictions не изменяются.
+ *   В этом режиме разрешены текущий и завтрашний МСК-день, все существующие
+ *   карточки экспрессов защищены.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -97,6 +101,22 @@ function sha256(value) {
   return createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
 }
 
+function technicalRecs(recs) {
+  if (!Array.isArray(recs)) return [];
+  return recs.map((rec) => ({
+    market: rec?.market ?? null,
+    sel: rec?.sel ?? null,
+    line: rec?.line ?? null,
+    unit: rec?.unit ?? null,
+    p: asNumber(rec?.p),
+    pRaw: asNumber(rec?.pRaw),
+    pStat: asNumber(rec?.pStat),
+    noVigP: asNumber(rec?.noVigP),
+    odds: asNumber(rec?.odds),
+    safe: asBool(rec?.safe),
+  }));
+}
+
 function technicalPick(pick) {
   const p = parsePick(pick);
   return {
@@ -113,7 +133,23 @@ function technicalPick(pick) {
     rulesRev: p.rulesRev ?? null,
     edge: asNumber(p.edge),
     ev: asNumber(p.ev),
+    // Labels and explanations can contain team names; the public artifact
+    // deliberately contains only technical recommendation fields.
+    recs: technicalRecs(p.recs),
   };
+}
+
+function validRecs(recs) {
+  return Array.isArray(recs) && recs.every((rec) => {
+    if (!rec || typeof rec !== "object" || Array.isArray(rec)) return false;
+    if (typeof rec.market !== "string" || typeof rec.sel !== "string") return false;
+    const probability = asNumber(rec.p);
+    const rawProbability = rec.pRaw == null ? null : asNumber(rec.pRaw);
+    const odds = asNumber(rec.odds);
+    return probability != null && probability >= 0 && probability <= 1 &&
+      (rec.pRaw == null || (rawProbability != null && rawProbability >= 0 && rawProbability <= 1)) &&
+      (odds == null || odds > 1);
+  });
 }
 
 function technicalRow(row) {
@@ -178,11 +214,15 @@ function normalizeExpress(row) {
   };
 }
 
-export function validateTargetDay(now, targetDay) {
+export function validateTargetDay(now, targetDay, { allowTomorrow = false } = {}) {
   const date = asDate(now);
   const target = asDate(`${targetDay}T12:00:00Z`);
   if (!date || !target || !/^\d{4}-\d{2}-\d{2}$/.test(targetDay)) throw new Error("invalid target day or now");
-  if (mskDay(date) !== mskDay(target)) throw new Error(`target day ${targetDay} does not match the current MSK day`);
+  const current = mskDay(date);
+  const requested = mskDay(target);
+  if (requested !== current && !(allowTomorrow && requested === current + 1)) {
+    throw new Error(`target day ${targetDay} does not match the current MSK day`);
+  }
   return date;
 }
 
@@ -198,14 +238,19 @@ export function buildRecalculationDiff({
   targetDay = DEFAULT_TARGET_DAY,
   predictFn,
   eventAllowed = () => true,
+  recsOnly = false,
 }) {
   if (typeof predictFn !== "function") throw new Error("predictFn is required");
-  const nowDate = validateTargetDay(now, targetDay);
-  const plan = selectUpcomingRecalculation(input, { now: nowDate });
+  const nowDate = validateTargetDay(now, targetDay, { allowTomorrow: recsOnly });
+  const plan = selectUpcomingRecalculation(input, {
+    now: nowDate,
+    targetDay: recsOnly ? targetDay : null,
+    protectAllExpresses: recsOnly,
+  });
   const currentDay = mskDay(nowDate);
   const todayCards = new Set(
     (input.expresses ?? [])
-      .filter((item) => asNumber(item.day) === currentDay && item.id != null)
+      .filter((item) => (recsOnly || asNumber(item.day) === currentDay) && item.id != null)
       .map((item) => String(item.id)),
   );
   const protectedKeys = new Set([...plan.protectedExpressKeys, ...todayCards]);
@@ -258,6 +303,18 @@ export function buildRecalculationDiff({
       skipped.push({ key, reason: "no_prediction" });
       continue;
     }
+    if (recsOnly && (predicted.uncertain || oldPick.uncertain)) {
+      skipped.push({ key, reason: "uncertain_prediction" });
+      continue;
+    }
+    if (recsOnly && !validRecs(predicted.recs)) {
+      skipped.push({ key, reason: "invalid_recs" });
+      continue;
+    }
+    if (recsOnly && (!row.pick || typeof row.pick !== "object" || Array.isArray(row.pick))) {
+      skipped.push({ key, reason: "invalid_existing_pick" });
+      continue;
+    }
     const probability = asNumber(predicted.p);
     const odds = asNumber(predicted.odds);
     if (!probability || probability < 0 || probability > 1 || (odds != null && odds <= 1) || typeof predicted.market !== "string") {
@@ -265,27 +322,36 @@ export function buildRecalculationDiff({
       continue;
     }
 
-    const nextPick = { ...predicted };
-    if (oldPick.openOdds && !nextPick.openOdds) nextPick.openOdds = oldPick.openOdds;
-    if (!nextPick.openOdds && nextPick.odds) nextPick.openOdds = nextPick.odds;
-    const same = sameIdentity(oldPick, nextPick);
-    nextPick.firstOdds = (same ? oldPick.firstOdds ?? row.odds : null) ?? nextPick.odds;
-    nextPick.newsSig = enrich.impact?.sig ?? oldPick.newsSig;
-    if (oldPick.superseded) nextPick.superseded = oldPick.superseded;
+    // recsOnly — отдельный scoped режим: predict используется только как
+    // источник новых внутренних рекомендаций. Все поля главного прогноза и
+    // технические поля строки остаются именно старыми.
+    const nextPick = recsOnly
+      ? { ...oldPick, recs: predicted.recs }
+      : { ...predicted };
+    if (!recsOnly) {
+      if (oldPick.openOdds && !nextPick.openOdds) nextPick.openOdds = oldPick.openOdds;
+      if (!nextPick.openOdds && nextPick.odds) nextPick.openOdds = nextPick.odds;
+      const same = sameIdentity(oldPick, nextPick);
+      nextPick.firstOdds = (same ? oldPick.firstOdds ?? row.odds : null) ?? nextPick.odds;
+      nextPick.newsSig = enrich.impact?.sig ?? oldPick.newsSig;
+      if (oldPick.superseded) nextPick.superseded = oldPick.superseded;
+    }
     // predictions.probability/odds/close_odds are PostgreSQL real (float4).
     // Compare and write the same precision so a float64 -> float4 round trip
     // is not mistaken for a model change.
     const dbProbability = Math.fround(probability);
     const dbOdds = odds == null ? null : Math.fround(odds);
-    const nextRow = {
-      ...row,
-      market: nextPick.market,
-      probability: dbProbability,
-      odds: dbOdds,
-      close_odds: dbOdds,
-      published: asBool(nextPick.published),
-      pick: nextPick,
-    };
+    const nextRow = recsOnly
+      ? { ...row, pick: nextPick }
+      : {
+          ...row,
+          market: nextPick.market,
+          probability: dbProbability,
+          odds: dbOdds,
+          close_odds: dbOdds,
+          published: asBool(nextPick.published),
+          pick: nextPick,
+        };
     const beforeHash = canonicalSemantic({
       market: row.market,
       probability: asNumber(row.probability),
@@ -314,7 +380,14 @@ export function buildRecalculationDiff({
     });
   }
 
-  const diffSha256 = sha256({ targetDay, changes: changes.map((change) => change.internal.hash) });
+  const diffSha256 = sha256({
+    targetDay,
+    mode: recsOnly ? "recs" : "full",
+    candidates: plan.candidates.map((candidate) => candidate.eventKey).sort(),
+    changes: [...changes]
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((change) => ({ key: change.key, hash: change.internal.hash })),
+  });
   return {
     plan,
     changes,
@@ -325,6 +398,7 @@ export function buildRecalculationDiff({
     diffSha256,
     now: nowDate,
     targetDay,
+    recsOnly,
   };
 }
 
@@ -334,6 +408,7 @@ export function publicDiffReport(result, { mode = "diff", applied = 0, audit = n
   return {
     mode,
     dryRun: mode === "diff",
+    recsOnly: result.recsOnly === true,
     targetDay: result.targetDay,
     now: result.now.toISOString(),
     generatedAt: new Date().toISOString(),
@@ -356,8 +431,19 @@ export function publicDiffReport(result, { mode = "diff", applied = 0, audit = n
 }
 
 export function diffSummary(report) {
+  const recIdentity = (rec) => JSON.stringify([rec.market, rec.sel, rec.line ?? null, rec.unit ?? null]);
+  const recCount = (row) => row?.pick?.recs?.length ?? 0;
+  let recsAdded = 0;
+  let recsRemoved = 0;
+  for (const change of report.changes) {
+    const before = new Set((change.before?.pick?.recs ?? []).map(recIdentity));
+    const after = new Set((change.after?.pick?.recs ?? []).map(recIdentity));
+    recsAdded += [...after].filter((key) => !before.has(key)).length;
+    recsRemoved += [...before].filter((key) => !after.has(key)).length;
+  }
   return {
     mode: report.mode,
+    recsOnly: report.recsOnly,
     targetDay: report.targetDay,
     now: report.now,
     candidates: report.candidates,
@@ -366,7 +452,16 @@ export function diffSummary(report) {
     applied: report.applied,
     skippedByReason: report.skippedByReason,
     diffSha256: report.diffSha256,
-    sample: report.changes.slice(0, 3).map(({ key, before, after }) => ({ key, before, after })),
+    changeKeys: report.changes.map((change) => change.key),
+    recsAdded,
+    recsRemoved,
+    highConfidenceRecsAfterInChanges: report.changes.reduce((sum, change) =>
+      sum + (change.after?.pick?.recs ?? []).filter((rec) => rec.p >= 0.8 && rec.odds != null && rec.odds >= 1.2).length, 0),
+    sample: report.changes.slice(0, 3).map(({ key, before, after }) => ({
+      key,
+      recsBefore: recCount(before),
+      recsAfter: recCount(after),
+    })),
   };
 }
 
@@ -380,6 +475,12 @@ function compactChange({ key, before, after }) {
     noVigP: row.pick.noVigP,
     odds: row.pick.odds,
     published: row.published,
+    recs: {
+      count: row.pick.recs?.length ?? 0,
+      // Full sanitized recommendations are in the artifact. Keep workflow
+      // annotations small even when a model returns many high-confidence recs.
+      sample: (row.pick.recs ?? []).slice(0, 2),
+    },
   });
   return { key, before: compact(before), after: compact(after) };
 }
@@ -443,9 +544,45 @@ function assertAuditUnchanged(before, after) {
   if (before.adjustments !== after.adjustments) throw new Error("adjustments changed; rolling back");
 }
 
-async function applyChanges(client, changes, currentDay, protectedKeys, now) {
+async function applyChanges(client, changes, currentDay, protectedKeys, now, recsOnly = false) {
   for (const change of changes) {
     const next = change.internal.nextRow;
+    if (recsOnly) {
+      // jsonb_set changes only the recs member. Unlike assigning the whole
+      // pick, this makes it impossible for the apply path to rewrite the main
+      // forecast or its technical metadata, even if the diff builder changes.
+      const dayStart = new Date(currentDay * 86_400_000 - 3 * 3_600_000).toISOString();
+      const dayEnd = new Date((currentDay + 1) * 86_400_000 - 3 * 3_600_000).toISOString();
+      const result = await client.query(
+        `UPDATE public.predictions AS p
+            SET pick = jsonb_set(p.pick, '{recs}', $2::jsonb, true)
+          WHERE p.event_key = $1
+            AND p.status = 'pending'
+            AND p.retro = false
+            AND p.commence >= $3::timestamptz
+            AND p.commence < $4::timestamptz
+            AND p.commence > $5::timestamptz
+            AND p.commence > now()
+            AND jsonb_typeof(p.pick) = 'object'
+            AND EXISTS (
+              SELECT 1 FROM public.events_cache AS ec
+               WHERE ec.key = p.event_key AND ec.payload->>'state' = 'pre'
+            )
+            AND NOT (p.event_key = ANY($6::text[]))
+            AND NOT EXISTS (
+              SELECT 1 FROM public.expresses AS x
+               WHERE x.id = p.event_key OR EXISTS (
+                 SELECT 1
+                 FROM jsonb_array_elements(COALESCE(x.payload->'legs', '[]'::jsonb)) AS leg
+                WHERE leg->>'key' = p.event_key
+               )
+            )
+          RETURNING p.event_key`,
+        [change.key, JSON.stringify(next.pick.recs ?? []), dayStart, dayEnd, now.toISOString(), protectedKeys],
+      );
+      if (result.rowCount !== 1) throw new Error(`scope guard rejected ${change.key}; rolling back`);
+      continue;
+    }
     const result = await client.query(
       `UPDATE public.predictions AS p
           SET pick = $2::jsonb,
@@ -513,7 +650,13 @@ async function main() {
   const mode = process.env.RECALC_MODE || args.mode;
   if (!["diff", "apply"].includes(mode)) throw new Error("RECALC_MODE must be diff or apply");
   const targetDay = process.env.RECALC_TARGET_DAY || args.targetDay;
-  const now = validateTargetDay(process.env.RECALC_NOW || args.now || new Date(), targetDay);
+  const recsOnly = process.env.RECALC_RECS_ONLY === "true";
+  // The workflow always supplies this variable. Do not let an accidental
+  // recs_only=false turn its apply into a main-forecast recalculation.
+  if (mode === "apply" && process.env.RECALC_RECS_ONLY != null && !recsOnly) {
+    throw new Error("scoped workflow apply requires RECALC_RECS_ONLY=true");
+  }
+  const now = validateTargetDay(process.env.RECALC_NOW || args.now || new Date(), targetDay, { allowTomorrow: recsOnly });
   const confirmation = process.env.RECALC_CONFIRM;
   const expected = process.env.RECALC_EXPECTED_SHA256 || args.expected;
   const out = process.env.RECALC_OUT || args.out;
@@ -558,12 +701,13 @@ async function main() {
       // Be conservative: do not alter Japanese B.League rows without running
       // the application's own limitUpcomingBLeague queue.
       eventAllowed: (event) => !isJapaneseBLeague(event),
+      recsOnly,
     });
     if (mode === "apply" && result.diffSha256 !== expected) {
       throw new Error(`semantic diff hash mismatch (expected ${expected}, got ${result.diffSha256}); rolling back`);
     }
     if (mode === "apply" && result.changes.length) {
-      await applyChanges(client, result.changes, mskDay(now), result.protectedKeys, now);
+      await applyChanges(client, result.changes, recsOnly ? mskDay(`${targetDay}T12:00:00Z`) : mskDay(now), result.protectedKeys, now, recsOnly);
     }
     let afterAudit = null;
     if (mode === "apply") {

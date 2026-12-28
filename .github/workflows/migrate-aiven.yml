@@ -71,6 +71,11 @@ on:
         required: false
         default: ""
         type: string
+      recs_only:
+        description: "Для scoped: true — только internal recs; главные прогнозы не меняются"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -198,6 +203,7 @@ jobs:
       RECALC_TARGET_DAY: ${{ inputs.target_day }}
       RECALC_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
       RECALC_NOW: ${{ inputs.now }}
+      RECALC_RECS_ONLY: ${{ inputs.recs_only }}
       RECALC_OUT: readonly/recalculation.json
     steps:
       - uses: actions/checkout@v4

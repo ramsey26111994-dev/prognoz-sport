@@ -61,27 +61,53 @@ jobs:
           except json.JSONDecodeError:
               print(f"::notice title=Daily expresses::HTTP {status}; non-JSON response={raw[:500]!r}")
               sys.exit(1)
-          safe = {
-              key: data.get(key)
-              for key in (
-                  "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
-                  "forced", "ready", "reason", "storageError", "eventCount", "predictionCount", "candidateCount",
-                  "candidatePickCount", "candidateEventKeys", "candidateDetails", "highConfidenceEventCount",
-                  "highConfidencePickCount", "highConfidenceInternalEventCount", "highConfidenceInternalPickCount",
-                  "candidateInternalPickCount", "candidateInternalEventCount", "highConfidenceExcluded", "availableCandidateCount",
-                  "availableCandidateEventKeys", "existingTarget", "written", "deleted",
-              )
-              if key in data
-          }
           def compact(cards):
               return [
                   {"id": x.get("id"), "day": x.get("day"), "p": x.get("p"),
                    "legs": [leg.get("key") for leg in x.get("legs", [])]}
                   for x in cards
               ]
-          safe["generated"] = compact(data.get("generated", []))
-          safe["targetCards"] = compact(data.get("targetCards", []))
-          print("::notice title=Daily expresses::" + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
+          # The acceptance fields must stay in a small annotation. Candidate
+          # details are emitted separately in bounded chunks; otherwise a large
+          # candidate list hides ready/generated/targetCards behind truncation.
+          summary = {
+              key: data.get(key)
+              for key in (
+                  "ok", "error", "dryRun", "daily", "target", "targetDay", "inWindow",
+                  "forced", "ready", "reason", "storageError", "eventCount", "predictionCount", "candidateCount",
+                  "candidatePickCount", "highConfidenceEventCount", "highConfidencePickCount",
+                  "highConfidenceInternalEventCount", "highConfidenceInternalPickCount",
+                  "candidateInternalPickCount", "candidateInternalEventCount", "availableCandidateCount",
+                  "existingTarget", "written", "deleted",
+              )
+              if key in data
+          }
+          summary["generated"] = compact(data.get("generated", []))
+          summary["targetCards"] = compact(data.get("targetCards", []))
+          summary["highConfidenceExcludedCount"] = len(data.get("highConfidenceExcluded", []))
+          print("::notice title=Daily expresses summary::" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+          details = [
+              {key: item.get(key) for key in ("key", "source", "cat", "p", "pRaw", "confidence", "market", "sel", "line", "odds")}
+              for item in data.get("candidateDetails", [])
+          ]
+          chunk_size = 8
+          chunks = [details[index:index + chunk_size] for index in range(0, len(details), chunk_size)]
+          for index, chunk in enumerate(chunks[:4]):
+              print("::notice title=Daily expresses candidates " + str(index + 1) + "/" + str(len(chunks)) + "::" + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
+          if len(chunks) > 4:
+              print("::notice title=Daily expresses candidates truncated::" + json.dumps({"shown": 32, "total": len(details)}))
+          excluded = [
+              {key: item.get(key) for key in (
+                  "key", "cat", "p", "pRaw", "confidence", "odds", "market", "sel", "line", "factor", "adjustedP", "factorApplied",
+                  "uncertain", "pStat", "noVigP", "edge", "ev", "published", "lowConf",
+              )}
+              for item in data.get("highConfidenceExcluded", [])
+          ]
+          excluded_chunks = [excluded[index:index + 10] for index in range(0, len(excluded), 10)]
+          for index, chunk in enumerate(excluded_chunks[:4]):
+              print("::notice title=Daily expresses excluded " + str(index + 1) + "/" + str(len(excluded_chunks)) + "::" + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
+          if len(excluded_chunks) > 4:
+              print("::notice title=Daily expresses excluded truncated::" + json.dumps({"shown": 40, "total": len(excluded)}))
           if status != 200 or not data.get("ok"):
               sys.exit(1)
           if apply and not data.get("ready"):
