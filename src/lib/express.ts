@@ -40,6 +40,17 @@ export interface ExpressSelectionOptions {
    * Для них confidence заменяет value/statistical gates и исторический factor;
    * реальный кф и исключение uncertain сохраняются. */
   includeInternalHighConfidence?: boolean;
+  /** Last-resort daily fallback only. Real odds and the uncertain guard remain. */
+  allowWeakSources?: boolean;
+}
+
+export interface ExpressBuildAttempt {
+  stage: string;
+  minLegP: number;
+  combinedThresholds: number[];
+  allowWeakSources: boolean;
+  cards: number;
+  needed: number;
 }
 
 /** Параметры сборки, которые не влияют на eligibility отдельных ног. */
@@ -48,6 +59,12 @@ export interface ExpressBuildOptions extends ExpressSelectionOptions {
   targetTotal?: number;
   /** Canonical key for legacy event aliases (used to protect existing legs). */
   canonicalKey?: (key: string) => string;
+  /** Daily generation may try progressively weaker batches until the target is met. */
+  ensureTarget?: boolean;
+  /** Internal stage override used by the staged daily fallback. */
+  combinedThresholds?: number[];
+  /** Visible dry-run/apply diagnostics; no persistence or write side effects. */
+  onAttempt?: (attempt: ExpressBuildAttempt) => void;
 }
 
 type ExpressRecommendation = NonNullable<Pick["recs"]>[number];
@@ -199,6 +216,14 @@ export function expressPickEligible(
       // The raw-confidence exception replaces the historical-factor gate;
       // the calibrated leg probability still feeds the combined-p threshold.
       expressPickConfidence(pick) >= minP;
+  }
+  if (options.allowWeakSources === true) {
+    // The final daily fallback deliberately relaxes publication, statistical,
+    // value and historical-factor gates. It never invents odds or admits an
+    // uncertain event; those are validity guards, not quality preferences.
+    return (includeAllMarkets || pick.market !== "hcp") &&
+      pick.odds != null && pick.odds >= minOdds &&
+      pick.p >= minP;
   }
   if (!pick.published || pick.lowConf) return false;
   // Главный прогноз без pStat по-прежнему не участвует. У старой внутренней
@@ -396,10 +421,29 @@ function findCompleteExpressBatch(
       }
     }
   }
-  triples.sort((a, b) => b.probability - a.probability);
+  const greedyBatch = (ordered: ExpressTriple[]): ExpressTriple[] | null => {
+    const blocked = new Set<string>();
+    const chosen: ExpressTriple[] = [];
+    for (const triple of ordered) {
+      if (triple.keys.some((key) => blocked.has(key))) continue;
+      chosen.push(triple);
+      for (const key of triple.keys) blocked.add(key);
+      if (chosen.length === need) return chosen;
+    }
+    return null;
+  };
+  // A cheap disjoint pass avoids exponential search in the common case. Try
+  // the original high-probability order first, then the alternative order that
+  // preserves scarce events for the remaining cards.
+  const descending = [...triples].sort((a, b) => b.probability - a.probability);
+  const ascending = [...triples].sort((a, b) => a.probability - b.probability);
+  const greedyDescending = greedyBatch(descending);
+  if (greedyDescending) return greedyDescending.map((triple) => triple.legs);
+  const greedyAscending = greedyBatch(ascending);
+  if (greedyAscending) return greedyAscending.map((triple) => triple.legs);
 
-  let nodes = 0;
   const maxNodes = 100_000;
+  let nodes = 0;
   const search = (start: number, blocked: Set<string>, chosen: ExpressTriple[]): ExpressTriple[] | null => {
     if (chosen.length === need) return chosen;
     if (nodes >= maxNodes) return null;
@@ -420,7 +464,19 @@ function findCompleteExpressBatch(
     }
     return null;
   };
-  const found = search(0, new Set(), []);
+  // High-probability triples can consume the scarce events needed by the
+  // remaining cards and exhaust the node budget. Keep the original ordering
+  // first, then try the opposite order before declaring a batch impossible.
+  // Both passes use the same threshold and the same disjoint-event guard.
+  let found: ExpressTriple[] | null = null;
+  for (const direction of ["descending", "ascending"] as const) {
+    triples.sort((a, b) => direction === "descending"
+      ? b.probability - a.probability
+      : a.probability - b.probability);
+    nodes = 0;
+    found = search(0, new Set(), []);
+    if (found) break;
+  }
   return found?.map((triple) => triple.legs) ?? null;
 }
 
@@ -429,7 +485,7 @@ function findCompleteExpressBatch(
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
  *  minLegP и options — явные параметры операции; по умолчанию сохраняются
  *  строгая планка, minOdds=1.25 и обычные market-фильтры. */
-export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
+function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
@@ -454,9 +510,9 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
     // Keep the same threshold order as the greedy path: never choose a
     // lower-probability complete batch while a valid batch at the original
     // threshold exists. The today-only fallback remains unchanged.
-    const combinedThresholds = day === currentDay
+    const combinedThresholds = options.combinedThresholds ?? (day === currentDay
       ? [EXPRESS_MIN_COMBINED_P, minCombinedP]
-      : [EXPRESS_MIN_COMBINED_P];
+      : [EXPRESS_MIN_COMBINED_P]);
     let optimized: ExpressLeg[][] | null = null;
     for (const threshold of combinedThresholds) {
       for (const preferMain of [true, false]) {
@@ -524,7 +580,7 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
       let combinedP = 0;
       // Сначала сохраняем прежний порядок выбора и планку 65% для всех дней.
       // Только для текущего дня, если нет допустимой тройки >=65%, пробуем 60%.
-      const thresholds = day === currentDay ? [EXPRESS_MIN_COMBINED_P, minCombinedP] : [EXPRESS_MIN_COMBINED_P];
+      const thresholds = options.combinedThresholds ?? (day === currentDay ? [EXPRESS_MIN_COMBINED_P, minCombinedP] : [EXPRESS_MIN_COMBINED_P]);
       for (const threshold of thresholds) {
         for (const attempt of attempts) {
           if (attempt.length !== LEGS) continue;
@@ -555,6 +611,80 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
     if (need <= 0) break;
   }
   return out;
+}
+
+/**
+ * Builds express cards without changing the strict default. Daily callers can
+ * opt into `ensureTarget`: strict requirements are tried first, then combined-p
+ * and leg-p are lowered gradually, and only the last stages relax source and
+ * statistical gates. Every attempt starts from the same protected `have` set,
+ * so a fallback cannot duplicate existing legs or card IDs.
+ */
+export function buildExpresses(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
+  const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
+  const defaultCombinedThresholds = day === currentDay
+    ? [EXPRESS_MIN_COMBINED_P, EXPRESS_MIN_COMBINED_P_TODAY]
+    : [EXPRESS_MIN_COMBINED_P];
+  const active = have.filter((x) => !isStalePendingExpress(x, now));
+  const today = active.filter((x) => x.day === day);
+  const needed = options.targetTotal == null
+    ? null
+    : Math.max(0, Math.min(options.targetTotal - today.length, PER_DAY - today.length));
+
+  const runStage = (stage: string, stageMinLegP: number, stageOptions: ExpressBuildOptions): Express[] => {
+    const result = buildExpressesStrict(have, events, now, day, dayEnd, factors, stageMinLegP, stageOptions);
+    stageOptions.onAttempt?.({
+      stage,
+      minLegP: stageMinLegP,
+      combinedThresholds: stageOptions.combinedThresholds ?? defaultCombinedThresholds,
+      allowWeakSources: stageOptions.allowWeakSources === true,
+      cards: result.length,
+      needed: needed ?? result.length,
+    });
+    return result;
+  };
+
+  const initial = runStage("strict", minLegP, options);
+  if (!options.ensureTarget || needed == null || needed <= 0 || initial.length === needed) return initial;
+
+  const baseCombined = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
+  const stages: Array<{
+    name: string;
+    minLegP: number;
+    combinedThresholds: number[];
+    allowWeakSources?: boolean;
+  }> = [
+    { name: "combined-3", minLegP, combinedThresholds: [Math.max(0, baseCombined - 0.03)] },
+    { name: "combined-6", minLegP, combinedThresholds: [Math.max(0, baseCombined - 0.06)] },
+    { name: "leg-78", minLegP: Math.max(0.7, minLegP - 0.02), combinedThresholds: [Math.max(0, baseCombined - 0.06)] },
+    { name: "leg-75", minLegP: Math.max(0.7, minLegP - 0.05), combinedThresholds: [Math.max(0, baseCombined - 0.09)] },
+    {
+      name: "relaxed-soft",
+      minLegP: Math.max(0.7, minLegP - 0.1),
+      combinedThresholds: [Math.max(0.4, baseCombined - 0.2)],
+      allowWeakSources: true,
+    },
+    {
+      name: "relaxed",
+      minLegP: Math.max(0.6, minLegP - 0.2),
+      combinedThresholds: [Math.max(0.3, baseCombined - 0.35)],
+      allowWeakSources: true,
+    },
+  ];
+
+  let best = initial;
+  for (const stage of stages) {
+    const result = runStage(stage.name, stage.minLegP, {
+      ...options,
+      combinedThresholds: stage.combinedThresholds,
+      allowWeakSources: stage.allowWeakSources === true,
+    });
+    // On a tie keep the earlier, stricter result. A later stage wins only when
+    // it produces more cards, and immediately stops once the target is met.
+    if (result.length > best.length) best = result;
+    if (result.length === needed) return result;
+  }
+  return best;
 }
 
 /** Обновляет исход каждого события. Возвращает новый экспресс, если что-то изменилось. */
