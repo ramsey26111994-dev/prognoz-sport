@@ -87,6 +87,38 @@ jobs:
           summary["targetCards"] = compact(data.get("targetCards", []))
           summary["highConfidenceExcludedCount"] = len(data.get("highConfidenceExcluded", []))
           print("::notice title=Daily expresses summary::" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+          cards = data.get("targetCards")
+          if not isinstance(cards, list):
+              cards = []
+          card_ids = [card.get("id") for card in cards if isinstance(card, dict)]
+          leg_keys = [
+              leg.get("key")
+              for card in cards if isinstance(card, dict)
+              for leg in card.get("legs", []) if isinstance(leg, dict)
+          ]
+          batch_valid = (
+              data.get("ready") is True
+              and data.get("targetTotal") == 5
+              and len(cards) == 5
+              and len(card_ids) == 5
+              and len(set(card_ids)) == 5
+              and all(isinstance(card_id, str) and card_id for card_id in card_ids)
+              and all(len(card.get("legs", [])) == 3 for card in cards if isinstance(card, dict))
+              and len(leg_keys) == 15
+              and len(set(leg_keys)) == 15
+              and all(isinstance(key, str) and key for key in leg_keys)
+          )
+          if not batch_valid:
+              print("::error title=Daily expresses validation::" + json.dumps({
+                  "ready": data.get("ready"),
+                  "targetTotal": data.get("targetTotal"),
+                  "targetCards": len(cards),
+                  "uniqueCardIds": len(set(card_ids)),
+                  "legs": len(leg_keys),
+                  "uniqueLegs": len(set(leg_keys)),
+                  "reason": data.get("reason"),
+              }, ensure_ascii=False, separators=(",", ":")))
+              sys.exit(1)
           details = [
               {key: item.get(key) for key in ("key", "source", "cat", "p", "pRaw", "confidence", "market", "sel", "line", "odds")}
               for item in data.get("candidateDetails", [])
