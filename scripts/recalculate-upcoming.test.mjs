@@ -151,6 +151,23 @@ test("semantic hash ignores volatile explanation timestamps and text", () => {
   assert.equal(second.diffSha256, result.diffSha256);
 });
 
+test("scoped recalculation passes its fixed clock to the model", () => {
+  const received = [];
+  buildRecalculationDiff({
+    input,
+    enrichByKey,
+    model: {},
+    now,
+    targetDay,
+    predictFn: (ev, enrich, model, modelNow) => {
+      received.push(modelNow);
+      return pick({ p: 0.82 });
+    },
+  });
+  assert.ok(received.length > 0);
+  assert.ok(received.every((value) => value === now), "model guards must not use the runner's wall clock");
+});
+
 test("public report is dry-run and contains no team names or explanations", () => {
   const report = publicDiffReport(result);
   assert.equal(report.dryRun, true);

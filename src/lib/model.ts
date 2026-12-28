@@ -798,7 +798,7 @@ function expectedScore(
 }
 
 /** Полный аналитический расчёт прогноза с учётом линии, формы, H2H, травм, отдыха команд и самообучения. */
-export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
+export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now()): Pick | null {
   const lw = st.learned ?? freshLearned();
   const m = statModel(ev.cat, e, ev.bo, ev.surface, lw, ev.ts);
   // SportScore can add display-only bookmaker rows. Never let those rows
@@ -809,7 +809,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   const homeG = modelGames(e.home);
   const awayG = modelGames(e.away);
   const h2hGames = modelGames(e.h2h);
-  const weakMatchup = analyzeWeakMatchup(ev, homeG, awayG, h2hGames, e.standing);
+  const weakMatchup = analyzeWeakMatchup(ev, homeG, awayG, h2hGames, e.standing, now);
   const totalStat = (line: number, unit: LineUnit | null): number | null => {
     if (unit === "games") return null;
     const base = m?.total(line) ?? null;
@@ -824,7 +824,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // расчёт завершённого матча остаётся исторической записью и не перезаписывается.
   // Для пар Enrich уже содержит средний рейтинг дуэта, рассчитанный в engine.ts.
   const rankGuard: TennisRankGuard | null = ((): TennisRankGuard | null => {
-    if (ev.cat !== "tennis" || ev.state !== "pre" || ev.ts <= Date.now()) return null;
+    if (ev.cat !== "tennis" || ev.state !== "pre" || ev.ts <= now) return null;
     const ranks = e.tennisRanks;
     if (ranks?.hRank == null || ranks.aRank == null) return null;
     const rankGap = Math.abs(ranks.hRank - ranks.aRank);
@@ -1027,7 +1027,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // вероятности, счёт и остальные рынки этим блоком не изменяются.
   // Для H2H берём общий архив, а не только затухающие последние пять встреч:
   // они могут скрыть доминирование гостя за весь архив.
-  const futureFootball = ev.cat === "football" && ev.state === "pre" && ev.ts > Date.now();
+  const futureFootball = ev.cat === "football" && ev.state === "pre" && ev.ts > now;
   const statFavorite: "h" | "a" | null =
     m && Math.abs(m.h - m.a) >= 0.08 ? (m.h > m.a ? "h" : "a") : null;
   const recentWins = (games: Game[]) => games.slice(0, 5).filter((x) => gameResult(x) === "W").length;
@@ -1049,7 +1049,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   // Временная защита хоккея: после серии промахов на ТМ не выдаём такие
   // рынки как уверенный главный прогноз. Правило действует только до старта;
   // завершённые матчи и их исторические расчеты не перезаписываются.
-  const futureHockey = ev.cat === "hockey" && ev.state === "pre" && ev.ts > Date.now();
+  const futureHockey = ev.cat === "hockey" && ev.state === "pre" && ev.ts > now;
   const futureBLeague = isJapaneseBLeague(ev) && ev.state === "pre";
   const hockeyFavorite: "h" | "a" | null = futureHockey ? favBlend : null;
   const hockeySide = (c: Pick): "h" | "a" | null => {
@@ -1446,7 +1446,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState): Pick | null {
   best.modelName = modelTitle;
   best.modelVer = CONFIG.modelVersion;
   best.rulesRev = CONFIG.rulesRev;
-  best.fixedAt = Date.now();
+  best.fixedAt = now;
 
   const details: FactorItem[] = [
     { name: "Математическое ядро", value: `${modelTitle} (${CONFIG.modelVersion})`, impact: `вес стат-блока ${Math.round(ws * 100)}%` },
