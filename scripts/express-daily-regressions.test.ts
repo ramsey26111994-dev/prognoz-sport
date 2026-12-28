@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildExpresses, expandExpressEvents, expressPickEligible } from "../src/lib/express";
+import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickEligible } from "../src/lib/express";
 import type { ExpressBuildAttempt, ExpressEvent } from "../src/lib/express";
 import { isDailyExpressWindow } from "../src/lib/expressOrder";
 import type { EvFull, Express, ExpressLeg, Pick } from "../src/lib/types";
@@ -196,7 +196,7 @@ const duplicateMain: Pick = {
     line: null,
     unit: null,
     p: 0.95,
-    pRaw: 0.95,
+    pRaw: 0.8,
     pStat: 0.9,
     noVigP: 0.85,
     odds: 2,
@@ -211,8 +211,9 @@ const duplicateExpanded = expandExpressEvents([{ ev: event("duplicate-event", 0)
 assert.equal(duplicateExpanded.length, 2);
 assert.deepEqual(new Set(duplicateExpanded.map((item) => item.source)), new Set(["main", "internal"]));
 
-// If both paths are eligible, construction keeps the main pick instead of
-// silently replacing it with the higher-scoring internal duplicate.
+// The strongest calibrated probability wins even when main and internal
+// paths contain the same outcome. Main is only a tie-breaker, never a reason
+// to choose a lower-p leg.
 const duplicateBatch = buildExpresses(
   [],
   expandExpressEvents(Array.from({ length: 3 }, (_, index) => ({
@@ -228,10 +229,22 @@ const duplicateBatch = buildExpresses(
   { ...internalOptions, targetTotal: 1 },
 );
 assert.equal(duplicateBatch.length, 1);
-assert.ok(duplicateBatch[0].legs.every((leg) => leg.p === 0.9 && leg.label === "Test pick"));
+assert.ok(duplicateBatch[0].legs.every((leg) => leg.p === 0.95 && leg.label === "Internal duplicate"));
 
-// Main preference must not hide a valid batch when the main legs cannot meet
-// combined-p; the optimizer retries with the stronger internal alternatives.
+const duplicateSummary = expressCandidateSummary(
+  duplicateExpanded,
+  NOW,
+  dayEnd,
+  [],
+  0.8,
+  internalOptions,
+);
+const duplicateInternalSummary = duplicateSummary.find((candidate) => candidate.source === "internal");
+assert.ok(duplicateInternalSummary);
+assert.equal(duplicateInternalSummary.confidence, 0.95, "diagnostics must show the same calibrated p as the leg");
+
+// A lower-p main must not hide a valid batch when the main legs cannot meet
+// combined-p; the strongest calibrated internal alternative is selected directly.
 const fallbackBatch = buildExpresses(
   [],
   expandExpressEvents(Array.from({ length: 3 }, (_, index) => ({
@@ -248,6 +261,52 @@ const fallbackBatch = buildExpresses(
 );
 assert.equal(fallbackBatch.length, 1);
 assert.ok(fallbackBatch[0].legs.every((leg) => leg.p === 0.95 && leg.label === "Internal duplicate"));
+
+// The ordinary greedy path must use the same calibrated-p ordering as the
+// optimizer. Here main has a larger score, but a lower calibrated probability
+// than the internal recommendation; raw confidence must not reverse that choice.
+const calibratedGreedyMain: Pick = {
+  ...pick(),
+  p: 0.87,
+  pRaw: 0.87,
+  pStat: 0.99,
+  noVigP: 0.99,
+  edge: 0.15,
+  ev: 0.15,
+  recs: [{
+    market: "total",
+    sel: "under",
+    label: "Highest calibrated p",
+    line: 2.5,
+    unit: null,
+    p: 0.95,
+    pRaw: 0.8,
+    pStat: 0.5,
+    noVigP: 0.2,
+    odds: 2,
+    fair: 1.05,
+    book: "test",
+    edge: null,
+    ev: null,
+    safe: false,
+  }],
+};
+const calibratedGreedyBatch = buildExpresses(
+  [],
+  expandExpressEvents(Array.from({ length: 3 }, (_, index) => ({
+    ev: event(`calibrated-greedy-${index}`, index),
+    pick: calibratedGreedyMain,
+    status: "pending" as const,
+  }))),
+  NOW,
+  day,
+  dayEnd,
+  [],
+  0.8,
+  { includeAllMarkets: true, minOdds: 1.2, includeInternalHighConfidence: true },
+);
+assert.equal(calibratedGreedyBatch.length, 1);
+assert.ok(calibratedGreedyBatch[0].legs.every((leg) => leg.p === 0.95 && leg.label === "Highest calibrated p"));
 
 // Greedy отдал бы три сильных события первой карточке и остановился бы на двух.
 // Распределение по одной сильной ноге на карточку даёт четыре валидные тройки.
