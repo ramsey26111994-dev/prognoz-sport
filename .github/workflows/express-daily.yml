@@ -92,10 +92,22 @@ jobs:
           ]
           chunk_size = 8
           chunks = [details[index:index + chunk_size] for index in range(0, len(details), chunk_size)]
-          for index, chunk in enumerate(chunks[:5]):
+          for index, chunk in enumerate(chunks[:4]):
               print("::notice title=Daily expresses candidates " + str(index + 1) + "/" + str(len(chunks)) + "::" + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
-          if len(chunks) > 5:
-              print("::notice title=Daily expresses candidates truncated::" + json.dumps({"shown": 40, "total": len(details)}))
+          if len(chunks) > 4:
+              print("::notice title=Daily expresses candidates truncated::" + json.dumps({"shown": 32, "total": len(details)}))
+          excluded = [
+              {key: item.get(key) for key in (
+                  "key", "cat", "p", "odds", "market", "sel", "line", "factor", "adjustedP",
+                  "uncertain", "pStat", "noVigP", "edge", "ev", "published", "lowConf",
+              )}
+              for item in data.get("highConfidenceExcluded", [])
+          ]
+          excluded_chunks = [excluded[index:index + 10] for index in range(0, len(excluded), 10)]
+          for index, chunk in enumerate(excluded_chunks[:4]):
+              print("::notice title=Daily expresses excluded " + str(index + 1) + "/" + str(len(excluded_chunks)) + "::" + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
+          if len(excluded_chunks) > 4:
+              print("::notice title=Daily expresses excluded truncated::" + json.dumps({"shown": 40, "total": len(excluded)}))
           if status != 200 or not data.get("ok"):
               sys.exit(1)
           if apply and not data.get("ready"):
