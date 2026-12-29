@@ -1,0 +1,12 @@
+.git
+.github
+.next
+node_modules
+out
+.env
+.env.*
+*.log
+diag
+deploy
+scripts
+README.md
