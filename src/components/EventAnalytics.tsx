@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
-import { coefOk, coefText, fmtDay, fmtTime, pct } from "@/lib/format";
+import { coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
 import { formWindow, gameResult, h2hView, recentGames } from "@/lib/game";
 import { eventDisplayOdds } from "@/lib/odds";
@@ -537,9 +537,10 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   // Основная линия тотала: та, где «больше» и «меньше» почти равны
   const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
-  // Коэффициенты ниже 1.2 в событиях не показываем вовсе — ни в главном прогнозе,
-  // ни в рекомендациях модели (MIN_COEF в lib/format).
-  const recs = (d?.recommendations ?? []).filter((r) => coefOk(r.odds, r.fair));
+  // В этом блоке показываем оценки модели, а не только ставки, прошедшие
+  // value-отбор. Поэтому низкий коэффициент не скрывает саму оценку: её процент
+  // остаётся видимым, а в главный прогноз и экспрессы такой рынок не попадает.
+  const recs = [...(d?.recommendations ?? [])].sort((a, b) => b.p - a.p).slice(0, 4);
   const mainTier = probTier(p?.p ?? 0.56);
 
   const verdictStatus =
@@ -790,8 +791,9 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         <Block sub="Рекомендации модели" title="Оценка рынков по шансу захода" hint={recs.length ? `${recs.length} рынка` : undefined}>
           <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
             <span className="inline-flex items-center gap-1 rounded-md bg-ok/12 px-1.5 py-0.5 font-semibold text-ok">● ≥75% макс. шанс</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 65–74% уверенный</span>
-            <span className="text-mut2">ниже 65% прогнозы не берём</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 60–74% средний</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-bad/12 px-1.5 py-0.5 font-semibold text-bad">● &lt;60% низкий</span>
+            <span className="text-mut2">проценты — наша оценка модели, не гарантия</span>
           </div>
 
           {recs.length > 0 ? (
@@ -811,7 +813,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                           {r.label}
                         </div>
                         <div className="tnum text-[10.5px] text-mut">
-                          {coefText(r.odds, r.fair) ? (r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`) : "кф ниже 1.20 не показываем"}
+                          {coefText(r.odds, r.fair) ? (r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`) : "только оценка модели"}
                           {r.edge != null ? ` · edge ${r.edge >= 0 ? "+" : ""}${(r.edge * 100).toFixed(1)}%` : ""}
                         </div>
                       </div>

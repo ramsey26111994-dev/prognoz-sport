@@ -1,4 +1,4 @@
-import type { Day, Ev } from "./types";
+import type { Cat, Day, Ev } from "./types";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -10,6 +10,26 @@ const DELAYED_AFTER_MS = 45 * MINUTE;
 
 const mskDay = (t: number) => Math.floor((t + 3 * HOUR) / (24 * HOUR));
 const hasCompleteScore = (e: Pick<Ev, "hs" | "as">) => e.hs != null && e.as != null;
+
+/** Порядок дисциплин в вкладке «В лайве»: теннис всегда после всех остальных. */
+export const LIVE_SPORT_ORDER: readonly Cat[] = ["hockey", "basketball", "football", "volleyball", "esports", "tennis"];
+
+export function liveSportRank(cat: Cat): number {
+  const index = LIVE_SPORT_ORDER.indexOf(cat);
+  return index < 0 ? LIVE_SPORT_ORDER.length : index;
+}
+
+/**
+ * Стабильно сортирует события по видам спорта, не меняя порядок внутри группы.
+ * Отдельный helper нужен клиентской ленте и тестам, чтобы порядок не зависел
+ * от приоритета событий и порядка лиг в исходном фиде.
+ */
+export function sortLiveEventsBySport<T extends Pick<Ev, "cat">>(events: readonly T[]): T[] {
+  return events
+    .map((event, index) => ({ event, index }))
+    .sort((a, b) => liveSportRank(a.event.cat) - liveSportRank(b.event.cat) || a.index - b.index)
+    .map(({ event }) => event);
+}
 
 /**
  * Можно ли показывать событие как идущее сейчас.
