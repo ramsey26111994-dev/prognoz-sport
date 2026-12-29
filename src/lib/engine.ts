@@ -71,7 +71,7 @@ import {
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressBuildAttempt, type ExpressEvent } from "./express";
-import { isCurrentDayExpress, isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
+import { isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
@@ -771,11 +771,6 @@ function visibleExpresses(): Express[] {
 /** Открытые карточки и счётчики не включают pending предыдущего МСК-дня. */
 function activeExpresses(now = Date.now()): Express[] {
   return visibleExpresses().filter((x) => !isStalePendingExpress(x, now));
-}
-
-/** Публичный список и счётчики показывают только экспрессы текущего МСК-дня. */
-function currentExpresses(now: number): Express[] {
-  return activeExpresses(now).filter((x) => isCurrentDayExpress(x, now));
 }
 
 async function dropPendingPrediction(ev: EvFull): Promise<void> {
@@ -2854,34 +2849,47 @@ function fresh(ev: EvFull, d?: Detail): boolean {
   return age < (ev.ts - Date.now() < 95 * 60_000 ? 10 * 60_000 : 3 * HOUR);
 }
 
-function buildRecommendations(ev: EvFull, p: Pick | null): RecView[] {
-  const raw =
-    p?.recs ??
-    (p
-      ? [
-          {
-            market: p.market,
-            sel: p.sel,
-            label: p.label,
-            line: p.line,
-            unit: p.unit ?? null,
-            p: p.p,
-            pRaw: p.pRaw,
-            pStat: p.pStat,
-            noVigP: p.noVigP,
-            odds: p.odds,
-            fair: p.fair,
-            book: p.book,
-            edge: p.edge,
-            ev: p.ev,
-            safe: p.published,
-          },
-        ]
-      : []);
-  return raw.map((r) => ({
-    ...r,
-    status: ev.state === "post" ? settle(ev, r) : "pending",
-  }));
+function buildRecommendations(
+  ev: EvFull,
+  p: Pick | null,
+  displayRecs: NonNullable<Pick["recs"]> = [],
+): RecView[] {
+  // displayRecs — более широкий список только для страницы события. Он не
+  // подменяет p.recs, которое используется для внутренней сборки экспрессов.
+  // Главный прогноз добавляем как оценку, даже если старый кэш не сохранил recs.
+  const source: NonNullable<Pick["recs"]> = [...displayRecs, ...(p?.recs ?? [])];
+  if (p) {
+    source.push({
+      market: p.market,
+      sel: p.sel,
+      label: p.label,
+      line: p.line,
+      unit: p.unit ?? null,
+      p: p.p,
+      pRaw: p.pRaw,
+      pStat: p.pStat,
+      noVigP: p.noVigP,
+      odds: p.odds,
+      fair: p.fair,
+      book: p.book,
+      edge: p.edge,
+      ev: p.ev,
+      safe: p.published,
+    });
+  }
+  const seen = new Set<string>();
+  const raw = source.filter((r) => {
+    const key = `${r.market}:${r.sel}:${r.line ?? "null"}:${r.unit ?? "null"}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return raw
+    .sort((a, b) => b.p - a.p)
+    .map((r) => ({
+      ...r,
+      status: ev.state === "post" ? settle(ev, r) : "pending",
+    }));
 }
 
 function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
@@ -2930,11 +2938,25 @@ function buildTennisBlock(ev: EvFull, en: Enrich | null): Detail["tennis"] {
   };
 }
 
-function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
+function baseDetail(ev: EvFull, rawEn: Enrich | null, includeDisplayRecs = false): Detail {
   const en = sanitizeEnrich(rawEn);
   const row = S.preds.get(ev.key);
   const predictionAllowed = bLeaguePredictionAllowed(ev);
-  const pick = !predictionAllowed || isSuppressedPick(ev) ? null : (row?.pick ?? (canComputePrediction(ev, en) && en ? predict(ev, en, S.model) : null));
+  const suppressed = isSuppressedPick(ev);
+  const canPredict = predictionAllowed && !suppressed && canComputePrediction(ev, en) && Boolean(en);
+  // Если в сохранённом прогнозе осталось меньше трёх оценок, пересчитываем
+  // только display-список. Главный прогноз и внутренние ноги экспрессов не меняем.
+  const needsDisplayRecs = !row?.pick || (row.pick.recs?.length ?? 0) < 3;
+  let displayRecs: NonNullable<Pick["recs"]> = [];
+  const shouldCompute = canPredict && Boolean(en) && (!row?.pick || (includeDisplayRecs && needsDisplayRecs));
+  const computed = shouldCompute && en
+    ? predict(ev, en, S.model, Date.now(), includeDisplayRecs
+        ? (recs) => {
+            displayRecs = recs;
+          }
+        : undefined)
+    : null;
+  const pick = !predictionAllowed || suppressed ? null : (row?.pick ?? computed);
   const m = predictionAllowed && canComputePrediction(ev, en) && en ? statModel(ev.cat, en, ev.bo, ev.surface, S.model.learned, ev.ts) : null;
   let probs: Detail["probs"] = m ? { h: m.h, d: ev.cat === "football" || ev.cat === "hockey" ? m.d : null, a: m.a } : null;
   let noVigProbs: Detail["noVigProbs"] = null;
@@ -2966,7 +2988,7 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null): Detail {
     at: 0,
     enrich: en,
     rest,
-    recommendations: buildRecommendations(ev, pick),
+    recommendations: buildRecommendations(ev, pick, displayRecs),
     liveProb: predictionAllowed && canComputePrediction(ev, en) ? computeLiveProb(ev, en) : null,
     stats: [],
     incidents: [],
@@ -3326,7 +3348,7 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
       S.enrich.set(ev.key, en);
       S.dirty.add(ev.key);
     }
-    const d = baseDetail(ev, en);
+    const d = baseDetail(ev, en, true);
     if (ev.ref) {
       const played = ev.state === "in" || ev.state === "post";
       let tableSource = "Flashscore Standings";
@@ -3452,7 +3474,7 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
   }
   const cur = S.events.get(key) ?? ev;
   const en = sanitizeEnrich(d?.enrich ?? S.enrich.get(key) ?? null);
-  const safeBase = baseDetail(cur, en);
+  const safeBase = baseDetail(cur, en, true);
   const predictionAllowed = bLeaguePredictionAllowed(cur);
   const outDetail: Detail = d
     ? {
@@ -4008,7 +4030,9 @@ function buildStats(now: number): StatsView {
       yesterday: dayResult(mskDay(now) - 1),
     },
     value: { n: valueRows.filter(done).length, won: wins(valueRows), pending: valueRows.filter((r) => r.status === "pending").length },
-    express: expressStats(currentExpresses(now), expressFactors()),
+    // Статистика показывает всю опубликованную историю, а не только текущий МСК-день.
+    // activeExpresses по-прежнему скрывает устаревшие неподтверждённые карточки.
+    express: expressStats(activeExpresses(), expressFactors()),
     metrics: { brier, logLoss, avgClv, clvToday, avgEdge, avgEv },
     calibration,
     oddsBuckets,

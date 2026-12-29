@@ -798,7 +798,13 @@ function expectedScore(
 }
 
 /** Полный аналитический расчёт прогноза с учётом линии, формы, H2H, травм, отдыха команд и самообучения. */
-export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now()): Pick | null {
+export function predict(
+  ev: EvFull,
+  e: Enrich,
+  st: ModelState,
+  now = Date.now(),
+  onDisplayRecommendations?: (recs: NonNullable<Pick["recs"]>) => void,
+): Pick | null {
   const lw = st.learned ?? freshLearned();
   const m = statModel(ev.cat, e, ev.bo, ev.surface, lw, ev.ts);
   // SportScore can add display-only bookmaker rows. Never let those rows
@@ -1058,6 +1064,72 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
     return null;
   };
 
+  // Отдельный display-only список для блока «Оценка рынков». Он не участвует
+  // в выборе главного прогноза и не расширяет внутренний пул экспрессов:
+  // показываем до четырёх самых вероятных оценок модели, а не только те рынки,
+  // которые прошли строгий value-отбор для ставки.
+  const displayRecKey = (c: Pick) => `${c.market}:${c.sel}:${c.line ?? "null"}:${c.unit ?? "null"}`;
+  const selectDisplayRecommendations = (preferred?: Pick): NonNullable<Pick["recs"]> => {
+    // Без независимой формы/рейтинга проценты были бы просто пересказом
+    // линииブックマークа, поэтому чисто котировочные события не выдумываем.
+    // Небольшая, но реальная форма тоже подходит для display-only оценки;
+    // строгий hasData по-прежнему управляет главным прогнозом и банком.
+    const hasDisplayData = Boolean(m && ((m.n ?? 0) > 0 || e.rating || (e.tennisRanks?.hRank && e.tennisRanks?.aRank)));
+    if (!hasDisplayData && !preferred) return [];
+    const recCands =
+      futureHockey && hockeyFavorite
+        ? cands.filter((c) => hockeySide(c) === hockeyFavorite)
+        : footballHome1XGuard
+          ? cands.filter((c) => c.market !== "dc" || c.sel !== "1X")
+          : cands;
+    const all = preferred && !recCands.some((c) => displayRecKey(c) === displayRecKey(preferred))
+      ? [preferred, ...recCands]
+      : recCands;
+    const validForDisplay = (c: Pick) =>
+      c === preferred || ((c.odds ?? c.fair) >= CONFIG.oddsMin && (c.odds == null || c.odds <= 2.65));
+    const sorted = all.filter(validForDisplay).sort((a, b) => b.p - a.p);
+    const chosen: Pick[] = [];
+    const chosenKeys = new Set<string>();
+    const add = (c: Pick, respectDiversity: boolean) => {
+      const key = displayRecKey(c);
+      if (chosenKeys.has(key)) return;
+      if (respectDiversity && chosen.filter((x) => x.market === c.market && x.sel === c.sel).length >= 2) return;
+      chosen.push(c);
+      chosenKeys.add(key);
+    };
+    // Сначала сохраняем разнообразие рынков. Если из-за него осталось меньше
+    // трёх оценок, добираем следующие по шансу варианты той же линии.
+    for (const c of sorted) {
+      if (chosen.length >= 4) break;
+      add(c, true);
+    }
+    if (chosen.length < 4) {
+      for (const c of sorted) {
+        if (chosen.length >= 4) break;
+        add(c, false);
+      }
+    }
+    return chosen
+      .sort((a, b) => b.p - a.p)
+      .map((c) => ({
+        market: c.market,
+        sel: c.sel,
+        label: c.label,
+        line: c.line,
+        unit: c.unit ?? null,
+        p: c.p,
+        pRaw: c.pRaw,
+        pStat: c.pStat,
+        noVigP: c.noVigP,
+        odds: c.odds,
+        fair: c.fair,
+        book: c.book,
+        edge: c.edge,
+        ev: c.ev,
+        safe: c.published,
+      }));
+  };
+
   const bestQuote = <T extends { book: string }>(all: T[], getV: (x: T) => number, getOpen?: (x: T) => number | null | undefined) => {
     if (!all.length) return { odds: null, open: null, book: null };
     // Контора, у которой коэффициент намного выше остальных, просто не обновила линию: выгоды там нет
@@ -1198,6 +1270,9 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
   // lowConf и блок recs не могут обойти рейтинговое ограничение. Нейтральные
   // тоталы остаются доступными, поскольку они не являются прогнозом на аутсайдера.
   if (rankGuard) cands = cands.filter((c) => tennisPickSide(c.market, c.sel) !== rankGuard.underdog);
+  // Даже если главный прогноз не проходит отбор, карточке можно показать
+  // честные display-only оценки из уже рассчитанных рынков.
+  onDisplayRecommendations?.(selectDisplayRecommendations());
   if (!cands.length) return null;
 
   // ТМ 2.5 сетов в теннисе (матч закончится в два сета) — слишком рискованно
@@ -1371,7 +1446,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
         : fallbackForBest.reduce((a, b) => (b.p > a.p ? b : a));
   if (!pool.length || !pool.includes(best)) best.lowConf = true;
 
-  // Разнообразный список 4 рынков для блока «Рекомендации модели · Оценка рынков» (включая высокие, средние и альтернативные для цветовой градации)
+  // Внутренний список рекомендаций для экспрессов. Широкий display-only список
+  // для блока «Оценка рынков» строится отдельно выше и не меняет этот пул.
   const recList: NonNullable<Pick["recs"]> = [];
   const usedKeys = new Set<string>();
   const recCands =
@@ -1397,7 +1473,8 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
   // raw confidence are enough, while value/statistical display gates do not
   // hide an internal recommendation. Keep the existing event/market guards and
   // the conservative odds ceiling; missing/low odds and uncertain events never
-  // enter this pool. The ordinary four-recommendation UI list remains capped.
+  // enter this pool. The internal list stays capped; the separate display list
+  // for the event page is built independently above.
   const highConfidenceForRecs = !uncertain
     ? recCands
         .filter((c) => recRawProbability(c) >= 0.8 && c.odds != null && c.odds >= CONFIG.oddsMin && c.odds <= 2.65)
@@ -1415,7 +1492,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
   }
   for (const c of bLeagueHandicapsFirst([...recPoolByKey.values()])) {
     const highConfidence = highConfidenceKeys.has(recCandidateKey(c));
-    // The ordinary UI list stays capped, but a later high-confidence internal
+    // The internal list stays capped, but a later high-confidence internal
     // candidate must not be hidden behind that cap.
     if (!highConfidence && recList.length >= 4) continue;
     const mKey = highConfidence ? recCandidateKey(c) : `${c.market}:${c.sel}`;
@@ -1441,6 +1518,7 @@ export function predict(ev: EvFull, e: Enrich, st: ModelState, now = Date.now())
     });
   }
   best.recs = recList;
+  onDisplayRecommendations?.(selectDisplayRecommendations(best));
 
   const modelTitle = MODEL_BY_CAT[ev.cat];
   best.modelName = modelTitle;

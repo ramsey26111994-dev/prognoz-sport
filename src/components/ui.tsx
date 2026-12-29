@@ -286,7 +286,9 @@ export function Photo({ src, name, number, size = 34 }: { src: string | null; na
   );
 }
 
-export const LiveDot = () => <span className="blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />;
+export const LiveDot = () => (
+  <span aria-label="LIVE" role="img" data-live-indicator className="blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />
+);
 
 const ST: Record<PickStatus, [string, string]> = {
   won: ["✓ зашёл", "bg-ok/15 text-ok border border-ok/25"],

@@ -620,6 +620,7 @@ export interface ExpressStats {
   /** Средняя обещанная вероятность рассчитанных экспрессов */
   expected: number | null;
   legs: Bucket;
+  /** Полный архив завершённых карточек, newest first; без ограничения 12. */
   last: Express[];
   /** Поправка отбора: насколько вид ставки держит обещанную вероятность */
   factors: { key: string; name: string; n: number; promised: number; actual: number; k: number }[];

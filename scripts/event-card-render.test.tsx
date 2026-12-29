@@ -180,4 +180,45 @@ const liveRow = renderToStaticMarkup(
 );
 assert.ok(liveRow.includes("LIVE"), "the explicit live tab still marks live rows");
 
+// Блок оценок показывает до четырёх строк по нашему шансу, даже если у них
+// низкий коэффициент: это оценка модели, а не опубликованная ставка.
+const recommendation = (index: number, p: number) => ({
+  market: "total" as const,
+  sel: "over" as const,
+  label: `Оценка ${index}`,
+  line: 2.5 + index,
+  unit: null,
+  p,
+  pRaw: p,
+  pStat: p,
+  noVigP: null,
+  odds: 1.1,
+  fair: 1 / p,
+  book: null,
+  edge: null,
+  ev: null,
+  safe: false,
+  status: "pending" as const,
+});
+const recommendationsHtml = renderToStaticMarkup(
+  <DataProvider initial={snapshot}>
+    <EventAnalytics
+      id="fixture"
+      initial={{
+        ev,
+        detail: {
+          ...detail,
+          recommendations: [recommendation(5, 0.5), recommendation(2, 0.8), recommendation(4, 0.6), recommendation(1, 0.9), recommendation(3, 0.7)],
+        },
+        ready: true,
+      }}
+    />
+  </DataProvider>,
+);
+for (const index of [1, 2, 3, 4]) assert.ok(recommendationsHtml.includes(`Оценка ${index}`), `SSR must show assessment ${index}`);
+const assessmentPositions = [1, 2, 3, 4].map((index) => recommendationsHtml.indexOf(`Оценка ${index}`));
+assert.ok(assessmentPositions.every((position, index) => index === 0 || assessmentPositions[index - 1] < position), "SSR must sort assessments by descending probability");
+assert.ok(!recommendationsHtml.includes("Оценка 5"), "SSR must cap the block at four assessments");
+assert.equal((recommendationsHtml.match(/только оценка модели/g) ?? []).length, 4, "low-coefficient assessments must remain visible");
+
 console.log("event-card SSR regressions: ok");

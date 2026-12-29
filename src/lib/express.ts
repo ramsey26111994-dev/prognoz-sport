@@ -733,6 +733,7 @@ export { sortExpressesByLostLeg } from "./expressOrder";
 
 export function expressStats(all: Express[], factors: ExpressStats["factors"]): ExpressStats {
   const done = all.filter((x) => x.status === "won" || x.status === "lost");
+  const settled = all.filter((x) => x.status !== "pending");
   const legs = done.flatMap((x) => x.legs).filter((l) => l.status === "won" || l.status === "lost");
   return {
     n: done.length,
@@ -741,7 +742,14 @@ export function expressStats(all: Express[], factors: ExpressStats["factors"]): 
     pending: all.filter((x) => x.status === "pending").length,
     expected: done.length ? done.reduce((s, x) => s + x.p, 0) / done.length : null,
     legs: { n: legs.length, won: legs.filter((l) => l.status === "won").length },
-    last: done.sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0)).slice(0, 12),
+    // Статистика — это полный архив, а не только 12 последних карточек.
+    // Возвраты тоже показываем в архиве, но не включаем их в won/lost.
+    last: [...settled].sort(
+      (a, b) =>
+        (b.settledAt ?? b.createdAt) - (a.settledAt ?? a.createdAt) ||
+        b.createdAt - a.createdAt ||
+        a.id.localeCompare(b.id),
+    ),
     factors: factors.filter((f) => f.n >= 3).slice(0, 8),
   };
 }

@@ -62,7 +62,9 @@ export function StatsPage() {
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
   const ex = s.express;
-  const [allEx, setAllEx] = useState(false);
+  const latestEx = ex.last.slice(0, 5);
+  const archivedEx = ex.last.slice(5);
+  const openEx = (snap.express ?? []).filter((x) => x.status === "pending");
   const [missShown, setMissShown] = useState(6);
   const [showAllLeagues, setShowAllLeagues] = useState(false);
   const [showAllAdj, setShowAllAdj] = useState(false);
@@ -414,8 +416,8 @@ export function StatsPage() {
           )}
         </Block>
 
-        {/* ЭКСПРЕССЫ */}
-        <Block sub="Экспрессы дня" title="Прошедшие экспрессы и разбор" hint={ex.pending ? `в игре ${ex.pending}` : undefined}>
+        {/* ЭКСПРЕССЫ: последние пять сверху, весь остальной архив сразу ниже */}
+        <Block sub="Экспрессы" title="Последние 5 экспрессов и разбор" hint={ex.pending ? `открыто ${ex.pending}` : undefined}>
           <div className="grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
             <Num k="Зашло" v={ex.won} c="text-ok" />
             <Num k="Не зашло" v={ex.lost} c="text-bad" />
@@ -448,16 +450,11 @@ export function StatsPage() {
               </div>
             </div>
           )}
-          {ex.last.length > 0 ? (
+          {latestEx.length > 0 ? (
             <div className="mt-2.5 space-y-2">
-              {(allEx ? ex.last : ex.last.slice(0, 3)).map((x) => (
+              {latestEx.map((x) => (
                 <ExpressCard key={x.id} x={x} now={snap.now} />
               ))}
-              {ex.last.length > 3 && (
-                <button type="button" onClick={() => setAllEx(!allEx)} className="w-full rounded-lg border border-line bg-panel2 py-1.5 text-[11.5px] font-semibold text-mut hover:text-fg">
-                  {allEx ? "Свернуть" : `Показать ещё ${ex.last.length - 3}`}
-                </button>
-              )}
             </div>
           ) : (
             <p className="mt-2.5 text-[12px] text-mut">Первые экспрессы ещё играются. Результат и разбор появятся здесь сразу после последнего матча.</p>
@@ -571,6 +568,26 @@ export function StatsPage() {
           </ul>
         </Block>
       </div>
+
+      {archivedEx.length > 0 && (
+        <Block sub="Вся история" title="Архив экспрессов" hint={`${archivedEx.length} в архиве`}>
+          <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {archivedEx.map((x) => (
+              <ExpressCard key={x.id} x={x} now={snap.now} />
+            ))}
+          </div>
+        </Block>
+      )}
+
+      {openEx.length > 0 && (
+        <Block sub="Пока не рассчитаны" title="Открытые экспрессы" hint={`${openEx.length} ожидают расчёта`}>
+          <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {openEx.map((x) => (
+              <ExpressCard key={x.id} x={x} now={snap.now} />
+            ))}
+          </div>
+        </Block>
+      )}
 
       {/* ПРОФЕССИОНАЛЬНЫЙ АНАЛИТИЧЕСКИЙ РАЗБОР ПРОМАХОВ */}
       <div className="mt-2">
