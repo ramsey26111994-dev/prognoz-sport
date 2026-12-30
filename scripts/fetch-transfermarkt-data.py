@@ -132,10 +132,14 @@ def main() -> int:
             print(f"warning: scraper pointer unavailable: {exc}", flush=True)
             scraper_entries = []
         print(f"scraper files ({len(scraper_entries)}): " + ", ".join(p for p, _ in scraper_entries), flush=True)
-        player_files = [
-            (p, m) for p, m in scraper_entries
-            if "player" in p.lower() and "valuation" not in p.lower() and "appearance" not in p.lower()
-        ]
+        player_files = sorted(
+            [
+                (p, m) for p, m in scraper_entries
+                if "player" in p.lower() and "valuation" not in p.lower() and "appearance" not in p.lower()
+            ],
+            key=lambda e: e[0].lower(),
+            reverse=True,
+        )[:2]  # latest two seasons carry current squads; older dumps only repeat profiles
         for relpath, md5 in player_files:
             downloaded.append("players: " + download(out_dir, relpath, md5, "players"))
 

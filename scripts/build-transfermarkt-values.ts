@@ -16,6 +16,7 @@
  * current_club_name/club_name, date, market_value_in_eur/market_value.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { basename, dirname, join } from "node:path";
 import { KIT_ENTRIES, normalizeKitName } from "../src/lib/kits";
 import type { TmValuePlayer, TmValuesAsset } from "../src/lib/playerValues";
@@ -36,7 +37,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 function pickFiles(files: string[], anyInclude: string[], mustExclude: string[]): string[] {
   const candidates = files
-    .filter((f) => /\.(csv|json|jsonl)$/i.test(f))
+    .filter((f) => /\.(csv|json|jsonl|gz)$/i.test(f))
     .filter((f) => {
       const name = basename(f).toLowerCase();
       return anyInclude.some((m) => name.includes(m)) && mustExclude.every((m) => !name.includes(m));
@@ -92,7 +93,8 @@ function flattenRecords(records: Record<string, unknown>[]): Row[] {
 }
 
 function readTable(file: string): Row[] {
-  const text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+  const raw = file.endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file);
+  const text = raw.toString("utf8").replace(/^\uFEFF/, "");
   const first = text.trimStart().charAt(0);
   if (first === "[") return flattenRecords(JSON.parse(text) as Record<string, unknown>[]);
   if (first === "{") {

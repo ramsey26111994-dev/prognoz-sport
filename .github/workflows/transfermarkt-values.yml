@@ -35,7 +35,14 @@ jobs:
             exit $code
           fi
       - name: Build filtered values snapshot (top-5 leagues)
-        run: npx --yes tsx scripts/build-transfermarkt-values.ts --dir /tmp/tm-data
+        run: |
+          code=0
+          npx --yes tsx scripts/build-transfermarkt-values.ts --dir /tmp/tm-data > /tmp/build.log 2>&1 || code=$?
+          cat /tmp/build.log
+          if [ $code -ne 0 ]; then
+            tail -n 3 /tmp/build.log | tr '\n' ' ' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error file=scripts/build-transfermarkt-values.ts,line=1,title=TransfermarktBuild::build exit $code :: $line"; done
+            exit $code
+          fi
       - name: Report failure as an issue with the fetcher log
         if: failure()
         env:
@@ -47,6 +54,9 @@ jobs:
             echo
             echo "--- fetcher log tail ---"
             tail -n 40 /tmp/fetch.log 2>/dev/null || echo "(no fetcher log)"
+            echo
+            echo "--- build log tail ---"
+            tail -n 40 /tmp/build.log 2>/dev/null || echo "(no build log)"
           } > /tmp/refresh-failure.md
           gh issue create --title "Transfermarkt values refresh failed ($GITHUB_REF_NAME)" --body-file /tmp/refresh-failure.md || true
       - name: Commit updated snapshot
