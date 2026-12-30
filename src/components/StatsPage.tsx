@@ -63,7 +63,7 @@ export function StatsPage() {
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
   const ex = s.express;
-  // Сверху — не более пяти свежих карточек и не более одной не зашедшей;
+  // Сверху — не более пяти свежих карточек и не более двух не зашедших (последние разобранные);
   // остальные проигравшие и мёртвые (нога уже проиграла) уходят в архив.
   const { shown: latestEx, archived: archivedSettledEx } = splitShownExpresses(ex.last.filter((x) => !isSuperExpress(x)));
   const deadDaily = (snap.express ?? [])
