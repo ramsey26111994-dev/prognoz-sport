@@ -693,7 +693,15 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               </div>
 
-              <OddsMovement pick={p} home={ev.home} away={ev.away} />
+              <OddsMovement
+                pick={p}
+                home={ev.home}
+                away={ev.away}
+                odds={odds}
+                probabilities={p.winP ?? d?.probs ?? null}
+                line={ev.line}
+                overtime={ev.cat === "hockey"}
+              />
               {p.uncertain && (
                 <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
                   <b className="text-gold">Много потерь в составе.</b> Ротация непредсказуема, поэтому уверенность снижена, а ставка отбирается только при перевесе от 4%.

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DataProvider } from "../src/components/data";
 import { EventAnalytics } from "../src/components/EventAnalytics";
 import { MatchRow } from "../src/components/MatchRow";
+import { OddsMovement } from "../src/components/OddsMovement";
 import { Logo, Photo } from "../src/components/ui";
 import { FormBars } from "../src/components/charts";
 import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
@@ -220,5 +221,40 @@ const assessmentPositions = [1, 2, 3, 4].map((index) => recommendationsHtml.inde
 assert.ok(assessmentPositions.every((position, index) => index === 0 || assessmentPositions[index - 1] < position), "SSR must sort assessments by descending probability");
 assert.ok(!recommendationsHtml.includes("Оценка 5"), "SSR must cap the block at four assessments");
 assert.equal((recommendationsHtml.match(/только оценка модели/g) ?? []).length, 4, "low-coefficient assessments must remain visible");
+
+const renderFavoriteMovement = (openH: number) =>
+  renderToStaticMarkup(
+    <OddsMovement
+      pick={{
+        market: "hcp",
+        sel: "1",
+        label: "Фора Barcelona (+1.5)",
+        odds: 1.21,
+        openOdds: 1.19,
+        firstOdds: 1.21,
+        book: "1xBet",
+      }}
+      home="Barcelona"
+      away="Real Madrid"
+      odds={{
+        books: [{ book: "Fonbet", prio: 1, h: 1.8, d: 4, a: 3.5, openH, openD: 4.2, openA: 3.8 }],
+        ot: [],
+      }}
+      probabilities={{ h: 0.62, d: 0.2, a: 0.18 }}
+      line={{ h: 1.8, d: 4, a: 3.5, book: "Fonbet" }}
+    />,
+  );
+
+const fallingMovementHtml = renderFavoriteMovement(2);
+assert.ok(fallingMovementHtml.includes("П1 · Barcelona"), "график должен показать победу фаворита, а не фору");
+assert.ok(!fallingMovementHtml.includes("Фора"), "внутри графика не должно быть форы");
+assert.ok(fallingMovementHtml.includes("−0.20"), "должен быть виден коэффициент падения");
+assert.ok(fallingMovementHtml.includes("text-ok"), "падение кф должно быть зелёным");
+assert.ok(fallingMovementHtml.includes("было") && fallingMovementHtml.includes("стало"));
+assert.ok(fallingMovementHtml.includes("62%"), "должна быть оценка фаворита");
+
+const risingMovementHtml = renderFavoriteMovement(1.6);
+assert.ok(risingMovementHtml.includes("+0.20"), "должен быть виден коэффициент роста");
+assert.ok(risingMovementHtml.includes("text-bad"), "рост кф должен быть красным");
 
 console.log("event-card SSR regressions: ok");

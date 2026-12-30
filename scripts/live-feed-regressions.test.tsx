@@ -95,6 +95,9 @@ assert.equal(
   "the Live tab and every unfinished event row must have a Live indicator",
 );
 assert.ok(html.includes("blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad"), "the indicator must be red and blinking");
+assert.ok(html.includes('class="search-frost mb-3"'), "the hint banner must use the same frost treatment as search");
+assert.ok(html.includes('class="text-sky">Нажмите на матч'), "the hint heading must use the search blue accent");
+assert.ok(!html.includes("text-emerald-100/90"), "the hint banner must not keep the old green text treatment");
 
 const postRow = renderToStaticMarkup(
   <DataProvider initial={snapshot}>

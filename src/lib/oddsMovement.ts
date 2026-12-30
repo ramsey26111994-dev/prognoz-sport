@@ -1,9 +1,13 @@
-import type { Pick as PredictionPick } from "./types";
+import type { Odds, Pick as PredictionPick } from "./types";
 
 export type OddsMovementPick = Pick<
   PredictionPick,
   "market" | "sel" | "label" | "odds" | "openOdds" | "firstOdds"
->;
+> & {
+  book?: string | null;
+};
+
+export type FavoriteWinPick = OddsMovementPick & Partial<Pick<PredictionPick, "p" | "winP">>;
 
 export type OddsMovementDirection = "for" | "against" | "flat";
 
@@ -16,15 +20,46 @@ export interface OddsMovement {
   start: number;
   startLabel: string;
   current: number;
+  delta: number;
+  deltaPercent: number;
   points: OddsMovementPoint[];
   outcome: string;
   shortOutcome: string;
   direction: OddsMovementDirection;
   directionLabel: string;
+  book: string | null;
+  probability: number | null;
 }
+
+export interface FavoriteWinMovementInput {
+  pick: FavoriteWinPick;
+  home: string;
+  away: string;
+  odds?: Pick<Odds, "books" | "ot"> | null;
+  probabilities?: PredictionPick["winP"] | null;
+  line?: { h: number; d?: number | null; a: number; book: string } | null;
+  overtime?: boolean;
+}
+
+type FavoriteSide = "1" | "2";
+type FavoriteRow = {
+  book: string;
+  current: number;
+  open: number | null;
+  priority: number;
+  order: number;
+};
 
 const validOdds = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 1;
+
+const validProbability = (value: number | null | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+
+function probabilityPair(value: PredictionPick["winP"] | null | undefined) {
+  if (!value || !validProbability(value.h) || !validProbability(value.a) || (value.h === 0 && value.a === 0)) return null;
+  return value;
+}
 
 function outcomeLabel(pick: OddsMovementPick, home: string, away: string): string {
   if (pick.market === "ml" && (pick.sel === "1" || pick.sel === "2")) {
@@ -82,7 +117,8 @@ export function getOddsMovement(
   }
   if (points.length === 1) points.unshift({ value: start, label: startLabel });
 
-  const delta = current - start;
+  const delta = Number((current - start).toFixed(4));
+  const deltaPercent = Number(((current - start) / start).toFixed(4));
   const direction: OddsMovementDirection = delta < -0.0001 ? "for" : delta > 0.0001 ? "against" : "flat";
   const shortOutcome = shortOutcomeLabel(pick);
   const directionLabel =
@@ -92,10 +128,104 @@ export function getOddsMovement(
     start,
     startLabel,
     current,
+    delta,
+    deltaPercent,
     points,
     outcome: outcomeLabel(pick, home, away),
     shortOutcome,
     direction,
     directionLabel,
+    book: pick.book ?? null,
+    probability: null,
   };
+}
+
+/**
+ * Для карточки события нужен именно чистый исход победы фаворита. Главный
+ * прогноз модели может быть форой, тоталом или двойным шансом, поэтому его
+ * котировки нельзя просто переносить в этот блок.
+ */
+export function getFavoriteWinMovement({
+  pick,
+  home,
+  away,
+  odds,
+  probabilities,
+  line,
+  overtime = false,
+}: FavoriteWinMovementInput): OddsMovement | null {
+  const probs = probabilityPair(probabilities);
+  const mainWinSide: FavoriteSide | null = pick.market === "ml" && (pick.sel === "1" || pick.sel === "2") ? pick.sel : null;
+
+  const rowsFor = (side: FavoriteSide): FavoriteRow[] => {
+    const groups = overtime ? [odds?.ot ?? [], odds?.books ?? []] : [odds?.books ?? [], odds?.ot ?? []];
+    const group = groups.find((rows) => rows.length > 0) ?? [];
+    const rows = group.map((row, order) => ({
+      book: row.book,
+      current: side === "1" ? row.h : row.a,
+      open: side === "1" ? row.openH ?? null : row.openA ?? null,
+      priority: row.prio ?? 999,
+      order,
+    }));
+    if (!rows.length && line) {
+      rows.push({
+        book: line.book,
+        current: side === "1" ? line.h : line.a,
+        open: null,
+        priority: 999,
+        order: 0,
+      });
+    }
+    return rows;
+  };
+
+  const favoriteByLine = (): FavoriteSide | null => {
+    const homeOdds = rowsFor("1").map((row) => row.current).filter(validOdds);
+    const awayOdds = rowsFor("2").map((row) => row.current).filter(validOdds);
+    if (!homeOdds.length && !awayOdds.length) return null;
+    if (!homeOdds.length) return "2";
+    if (!awayOdds.length) return "1";
+    return Math.min(...homeOdds) <= Math.min(...awayOdds) ? "1" : "2";
+  };
+
+  const side = probs ? (probs.h >= probs.a ? "1" : "2") : mainWinSide ?? favoriteByLine();
+  if (!side) return null;
+
+  const probability = probs
+    ? side === "1"
+      ? probs.h
+      : probs.a
+    : mainWinSide === side && validProbability(pick.p)
+      ? pick.p
+      : null;
+
+  // Если главный прогноз уже является победой того же фаворита, сохраняем его
+  // собственную историю: открытие, первый прогноз и текущую цену.
+  if (mainWinSide === side && validOdds(pick.odds) && (validOdds(pick.openOdds) || validOdds(pick.firstOdds))) {
+    const movement = getOddsMovement(pick, home, away);
+    if (movement) return { ...movement, probability, book: pick.book ?? movement.book };
+  }
+
+  const rows = rowsFor(side);
+  const usable = rows.filter((row) => validOdds(row.current) && validOdds(row.open));
+  const normalizeBook = (value: string | null | undefined) => value?.trim().toLowerCase().replace(/\s+/g, "") ?? "";
+  const preferredBooks = [line?.book, pick.book].map(normalizeBook).filter(Boolean);
+  const row =
+    usable.find((item) => preferredBooks.includes(normalizeBook(item.book))) ??
+    [...usable].sort((a, b) => a.priority - b.priority || a.order - b.order)[0];
+  if (!row) return null;
+
+  // Открытие и текущее значение всегда берём из одной строки одной конторы.
+  // Это важнее, чем смешивать выгодный кф с открытием другого источника.
+  const favoritePick: OddsMovementPick = {
+    market: "ml",
+    sel: side,
+    label: `П${side}${overtime ? " (с ОТ)" : ""}`,
+    odds: row.current,
+    openOdds: row.open,
+    firstOdds: null,
+    book: row.book,
+  };
+  const movement = getOddsMovement(favoritePick, home, away);
+  return movement ? { ...movement, probability, book: row.book } : null;
 }

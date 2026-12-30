@@ -118,3 +118,9 @@ button {
     animation: none;
   }
 }
+
+/* Баннер использует тот же search-frost; внутренний слой держит контент над свечением. */
+.highlight-frost-inner {
+  position: relative;
+  z-index: 1;
+}
