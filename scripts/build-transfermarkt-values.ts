@@ -140,13 +140,25 @@ function warnSample(label: string, file: string) {
   try {
     const raw = file.endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file);
     const text = raw.toString("utf8");
-    const data = JSON.parse(text) as unknown;
-    const rec = Array.isArray(data) ? data[0] : (Object.values(data as Record<string, unknown>)[0] ?? data);
+    let rec: unknown;
+    try {
+      const data = JSON.parse(text) as unknown;
+      rec = Array.isArray(data) ? data[0] : (Object.values(data as Record<string, unknown>)[0] ?? data);
+    } catch {
+      const firstLine = text.split(/\r?\n/).find((l) => l.trim());
+      rec = firstLine ? JSON.parse(firstLine) : null;
+    }
     const sample = JSON.stringify(rec)?.slice(0, 380) ?? "(none)";
     console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample: ${sample}`);
   } catch (e) {
     console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample failed: ${String(e).slice(0, 200)}`);
   }
+}
+
+function warnRow(label: string, rows: Row[]) {
+  const first = rows[0];
+  const sample = first ? JSON.stringify(first).slice(0, 380) : "(no rows)";
+  console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} flattened rows=${rows.length} first: ${sample}`);
 }
 
 const dir = arg("--dir", process.env.TM_DATA_DIR ?? "/tmp/tm-data");
@@ -159,6 +171,8 @@ const valuationsFiles = pickFiles(files, ["valuation", "market_value"], []);
 console.log(`players files: ${playersFiles.join(", ")}\nvaluations files: ${valuationsFiles.join(", ")}`);
 warnSample("players", playersFiles[0]);
 warnSample("valuations", valuationsFiles[0]);
+warnRow("players", readTable(playersFiles[0]));
+warnRow("valuations", readTable(valuationsFiles[0]));
 
 const players = new Map<string, { first: string; last: string; club: string }>();
 for (const row of playersFiles.flatMap((f) => readTable(f))) {
