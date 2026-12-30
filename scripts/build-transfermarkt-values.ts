@@ -76,18 +76,31 @@ function parseCsv(text: string): string[][] {
 
 function flattenRecords(records: Record<string, unknown>[]): Row[] {
   const out: Row[] = [];
-  const toRow = (o: Record<string, unknown>, extra: Record<string, unknown> = {}): Row =>
+  const scalarsOf = (o: Record<string, unknown>): Row =>
     Object.fromEntries(
-      Object.entries({ ...extra, ...o })
+      Object.entries(o)
         .filter(([, v]) => v == null || typeof v !== "object")
         .map(([k, v]) => [k.toLowerCase().trim(), v == null ? "" : String(v)]),
     );
+  const objectArraysOf = (o: Record<string, unknown>): Record<string, unknown>[][] =>
+    Object.values(o).filter(
+      (v): v is Record<string, unknown>[] => Array.isArray(v) && v.length > 0 && typeof v[0] === "object" && v[0] !== null,
+    );
   for (const rec of records) {
-    const nested = Object.values(rec).find((v) => Array.isArray(v) && v.length > 0 && typeof v[0] === "object" && v[0] !== null);
-    if (Array.isArray(nested)) {
-      // e.g. market_values.json: {player_id, history: [{date, market_value_in_eur}, ...]}
-      for (const item of nested as Record<string, unknown>[]) out.push(toRow(item, rec));
-    } else out.push(toRow(rec));
+    const base: Row = { ...scalarsOf(rec) };
+    const nestedArrays: Record<string, unknown>[][] = objectArraysOf(rec);
+    // One level of object nesting (e.g. valuations: {player_id, response:{list:[...]}}):
+    // nested scalars are exposed prefixed (parent_name, parent_href, ...).
+    for (const [key, value] of Object.entries(rec)) {
+      if (value != null && typeof value === "object" && !Array.isArray(value)) {
+        const sub = value as Record<string, unknown>;
+        for (const [sk, sv] of Object.entries(scalarsOf(sub))) base[`${key.toLowerCase()}_${sk}`] = sv;
+        nestedArrays.push(...objectArraysOf(sub));
+      }
+    }
+    if (nestedArrays.length) {
+      for (const arr of nestedArrays) for (const item of arr) out.push({ ...base, ...scalarsOf(item) });
+    } else out.push(base);
   }
   return out;
 }
@@ -132,33 +145,11 @@ function parseValue(raw: string): number {
 }
 
 function dateKey(raw: string): number {
+  if (/^\d{11,}$/.test(raw)) return Number(raw); // epoch milliseconds (TM graph "x")
+  const dmy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])); // dd/mm/yyyy (datum_mw)
   const t = Date.parse(raw);
   return Number.isFinite(t) ? t : 0;
-}
-
-function warnSample(label: string, file: string) {
-  try {
-    const raw = file.endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file);
-    const text = raw.toString("utf8");
-    let rec: unknown;
-    try {
-      const data = JSON.parse(text) as unknown;
-      rec = Array.isArray(data) ? data[0] : (Object.values(data as Record<string, unknown>)[0] ?? data);
-    } catch {
-      const firstLine = text.split(/\r?\n/).find((l) => l.trim());
-      rec = firstLine ? JSON.parse(firstLine) : null;
-    }
-    const sample = JSON.stringify(rec)?.slice(0, 380) ?? "(none)";
-    console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample: ${sample}`);
-  } catch (e) {
-    console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample failed: ${String(e).slice(0, 200)}`);
-  }
-}
-
-function warnRow(label: string, rows: Row[]) {
-  const first = rows[0];
-  const sample = first ? JSON.stringify(first).slice(0, 380) : "(no rows)";
-  console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} flattened rows=${rows.length} first: ${sample}`);
 }
 
 const dir = arg("--dir", process.env.TM_DATA_DIR ?? "/tmp/tm-data");
@@ -169,19 +160,20 @@ const files = walk(dir);
 const playersFiles = pickFiles(files, ["player"], ["valuation", "appearance"]);
 const valuationsFiles = pickFiles(files, ["valuation", "market_value"], []);
 console.log(`players files: ${playersFiles.join(", ")}\nvaluations files: ${valuationsFiles.join(", ")}`);
-warnSample("players", playersFiles[0]);
-warnSample("valuations", valuationsFiles[0]);
-warnRow("players", readTable(playersFiles[0]));
-warnRow("valuations", readTable(valuationsFiles[0]));
 
 const players = new Map<string, { first: string; last: string; club: string }>();
 for (const row of playersFiles.flatMap((f) => readTable(f))) {
-  const id = col(row, ["player_id", "playerid", "id"]);
+  const href = col(row, ["href", "url", "link"]);
+  const id =
+    col(row, ["player_id", "playerid", "id"]) ||
+    href.match(/\/spieler\/(\d+)/)?.[1] ||
+    href.match(/\/(\d+)$/)?.[1] ||
+    "";
   if (!id) continue;
   players.set(id, {
-    first: col(row, ["first_name", "firstname", "first name"]),
+    first: col(row, ["first_name", "firstname", "first name", "name"]),
     last: col(row, ["last_name", "surname", "lastname", "last name"]),
-    club: col(row, ["current_club_name", "club_name", "club", "current_club"]),
+    club: col(row, ["current_club_name", "parent_name", "club_name", "club", "current_club"]),
   });
 }
 
@@ -189,9 +181,9 @@ const latest = new Map<string, { v: number; t: number }>();
 for (const row of valuationsFiles.flatMap((f) => readTable(f))) {
   const id = col(row, ["player_id", "playerid", "id", "player"]);
   if (!id) continue;
-  const v = parseValue(col(row, ["market_value_in_eur", "market_value", "value_eur", "value"]));
+  const v = parseValue(col(row, ["market_value_in_eur", "market_value", "value_eur", "value", "y", "mw"]));
   if (!(v > 0)) continue;
-  const t = dateKey(col(row, ["date", "datetime", "valuation_date"]));
+  const t = dateKey(col(row, ["date", "datum_mw", "datetime", "valuation_date", "x"]) || col(row, ["x"]));
   const old = latest.get(id);
   if (!old || t >= old.t) latest.set(id, { v, t });
 }
