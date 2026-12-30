@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Detail, Ev, Game, Injury, InjuryStatus, Leader, PlayerChange, RestSide, SourceCheck, TableRow, TeamImpact } from "@/lib/types";
 import { coefText, fmtDay, fmtTime, pct } from "@/lib/format";
 import { probTier } from "@/lib/http";
@@ -349,10 +349,20 @@ function StandingsSection({
           </tr>
         </thead>
         <tbody>
-          {show.map((r) => {
+          {show.map((r, i) => {
             const me = r.id === h || r.id === a;
+            // Хоккей: конференции/дивизионы идут отдельными блоками, у каждого
+            // своя нумерация с первого места. Сброс номера места — граница
+            // конференций: отделяем её небольшим расстоянием.
+            const newGroup = cat === "hockey" && i > 0 && r.pos <= show[i - 1].pos;
             return (
-              <tr key={`${r.id}-${r.pos}`} className={`border-t border-line text-center ${me ? "bg-white/[0.04] font-semibold text-fg" : "text-mut"}`}>
+              <Fragment key={`${r.id}-${r.pos}`}>
+                {newGroup && (
+                  <tr aria-hidden="true">
+                    <td colSpan={6} className="h-2.5 bg-white/[0.03]" />
+                  </tr>
+                )}
+              <tr className={`border-t border-line text-center ${me ? "bg-white/[0.04] font-semibold text-fg" : "text-mut"}`}>
                 <td className="max-w-0 py-1.5 text-left">
                   <span className="flex items-center gap-2">
                     <Logo src={r.logo} abbr={r.team} size={20} />
@@ -365,6 +375,7 @@ function StandingsSection({
                 <td>{r.l}</td>
                 <td className="font-bold text-fg">{hasPts ? r.pts : r.played ? `${Math.round((r.w / r.played) * 100)}%` : "—"}</td>
               </tr>
+              </Fragment>
             );
           })}
         </tbody>
