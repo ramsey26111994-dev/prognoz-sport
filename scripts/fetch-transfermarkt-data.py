@@ -35,7 +35,8 @@ R2_BASES = [
 
 
 def fail(message: str) -> int:
-    print(f"::error title=Transfermarkt fetch::{message}")
+    one_line = " | ".join(part.strip() for part in message.splitlines() if part.strip())[:900]
+    print(f"::error title=TransfermarktFetch::{one_line}", flush=True)
     return 1
 
 
