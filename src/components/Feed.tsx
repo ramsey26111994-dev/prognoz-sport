@@ -123,14 +123,13 @@ function HighlightLegend() {
   const [infoOpen, setInfoOpen] = useState(false);
   return (
     <div className="search-frost mb-3">
-      <Card className="highlight-frost-inner overflow-hidden border-0 bg-panel/95">
-        <div className="flex items-start gap-2.5 border-b border-sky/20 bg-gradient-to-br from-sky/15 via-sky/10 to-lime/10 px-3 py-3">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky text-[13px] font-extrabold text-ink shadow-[0_0_16px_rgba(108,198,255,0.35)]">i</span>
+      <Card className="highlight-frost-inner overflow-hidden border-0 bg-panel2/95">
+        <div className="border-b border-sky/15 bg-gradient-to-br from-sky/10 via-panel2/80 to-lime/5 px-3.5 py-3">
           <p className="text-[12.5px] leading-relaxed text-fg/90">
             <b className="text-sky">Нажмите на матч: внутри есть другие прогнозы.</b> У каждого события своя страница с отдельными ставками на победу, тотал и фору, составами и травмами.
           </p>
         </div>
-        <div className="bg-panel2/40 px-3 py-2.5">
+        <div className="bg-panel2/70 px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
             <span className="font-semibold text-mut">Подсветка шанса на исход:</span>
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-ok/40 bg-ok/12 px-2 py-0.5 font-semibold text-ok">

@@ -16,14 +16,14 @@ assert.ok(rising);
 assert.equal(rising.outcome, "П1 · Брига");
 assert.equal(rising.start, 1.35);
 assert.equal(rising.startLabel, "открытие");
-assert.equal(rising.direction, "against");
-assert.equal(rising.directionLabel, "против П1");
+assert.equal(rising.direction, "up");
+assert.equal(rising.directionLabel, "кф вырос · П1");
 assert.deepEqual(rising.points.map((point) => point.label), ["открытие", "первый прогноз", "сейчас"]);
 
 const falling = getOddsMovement(pick({ odds: 1.3, openOdds: null }), "Брига", "Северсталь");
 assert.ok(falling);
-assert.equal(falling.direction, "for");
-assert.equal(falling.directionLabel, "в пользу П1");
+assert.equal(falling.direction, "down");
+assert.equal(falling.directionLabel, "кф снизился · П1");
 assert.equal(falling.start, 1.4);
 assert.equal(falling.startLabel, "первый прогноз");
 assert.equal(falling.current, 1.3);
@@ -37,7 +37,7 @@ assert.deepEqual(flat.points.map((point) => point.label), ["открытие", "
 const away = getOddsMovement(pick({ sel: "2", label: "П2", odds: 2.1, firstOdds: 2, openOdds: null }), "Брига", "Северсталь");
 assert.ok(away);
 assert.equal(away.outcome, "П2 · Северсталь");
-assert.equal(away.direction, "against");
+assert.equal(away.direction, "up");
 
 const withoutFirst = getOddsMovement(pick({ firstOdds: null, openOdds: 1.4, odds: 1.3 }), "Брига", "Северсталь");
 assert.ok(withoutFirst);
@@ -78,7 +78,7 @@ assert.equal(favorite.outcome, "П1 · Home");
 assert.equal(favorite.start, 2);
 assert.equal(favorite.current, 1.8);
 assert.equal(favorite.delta, -0.2);
-assert.equal(favorite.direction, "for");
+assert.equal(favorite.direction, "down");
 assert.equal(favorite.book, "Fonbet");
 assert.equal(favorite.probability, 0.55);
 assert.deepEqual(favorite.points.map((point) => point.label), ["открытие", "сейчас"]);
@@ -110,7 +110,7 @@ assert.ok(awayFavorite);
 assert.equal(awayFavorite.outcome, "П2 · Away");
 assert.equal(awayFavorite.start, 1.8);
 assert.equal(awayFavorite.current, 1.5);
-assert.equal(awayFavorite.direction, "for");
+assert.equal(awayFavorite.direction, "down");
 
 const overtimeFavorite = getFavoriteWinMovement({
   pick: { market: "hcp", sel: "1", label: "Фора Home (+1.5)", odds: 1.21, openOdds: 1.19 },
@@ -127,7 +127,7 @@ assert.ok(overtimeFavorite);
 assert.equal(overtimeFavorite.outcome, "П1 (с ОТ) · Home");
 assert.equal(overtimeFavorite.start, 1.2);
 assert.equal(overtimeFavorite.current, 1.3);
-assert.equal(overtimeFavorite.direction, "against");
+assert.equal(overtimeFavorite.direction, "up");
 
 // Без реального открытия не рисуем и не подменяем его текущим кф.
 const withoutOpening = getFavoriteWinMovement({

@@ -249,12 +249,17 @@ const fallingMovementHtml = renderFavoriteMovement(2);
 assert.ok(fallingMovementHtml.includes("П1 · Barcelona"), "график должен показать победу фаворита, а не фору");
 assert.ok(!fallingMovementHtml.includes("Фора"), "внутри графика не должно быть форы");
 assert.ok(fallingMovementHtml.includes("−0.20"), "должен быть виден коэффициент падения");
-assert.ok(fallingMovementHtml.includes("text-ok"), "падение кф должно быть зелёным");
+assert.ok(fallingMovementHtml.includes("text-bad"), "падение кф должно быть красным");
+assert.ok(fallingMovementHtml.includes("График опустился"), "должно быть объяснение падения");
 assert.ok(fallingMovementHtml.includes("было") && fallingMovementHtml.includes("стало"));
 assert.ok(fallingMovementHtml.includes("62%"), "должна быть оценка фаворита");
+assert.ok(fallingMovementHtml.includes("bg-[#05070a]"), "график должен иметь чёрную подложку");
+assert.ok(fallingMovementHtml.includes("feGaussianBlur"), "должен быть объёмный световой эффект");
 
 const risingMovementHtml = renderFavoriteMovement(1.6);
 assert.ok(risingMovementHtml.includes("+0.20"), "должен быть виден коэффициент роста");
-assert.ok(risingMovementHtml.includes("text-bad"), "рост кф должен быть красным");
+assert.ok(risingMovementHtml.includes("text-ok"), "рост кф должен быть зелёным");
+assert.ok(risingMovementHtml.includes("График поднялся в пользу"), "должно быть explanation в пользу фаворита");
+assert.ok(risingMovementHtml.includes("фаворит"), "объяснение должно называть фаворита");
 
 console.log("event-card SSR regressions: ok");

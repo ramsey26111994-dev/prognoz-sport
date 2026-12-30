@@ -9,7 +9,7 @@ export type OddsMovementPick = Pick<
 
 export type FavoriteWinPick = OddsMovementPick & Partial<Pick<PredictionPick, "p" | "winP">>;
 
-export type OddsMovementDirection = "for" | "against" | "flat";
+export type OddsMovementDirection = "down" | "up" | "flat";
 
 export interface OddsMovementPoint {
   value: number;
@@ -119,10 +119,10 @@ export function getOddsMovement(
 
   const delta = Number((current - start).toFixed(4));
   const deltaPercent = Number(((current - start) / start).toFixed(4));
-  const direction: OddsMovementDirection = delta < -0.0001 ? "for" : delta > 0.0001 ? "against" : "flat";
+  const direction: OddsMovementDirection = delta < -0.0001 ? "down" : delta > 0.0001 ? "up" : "flat";
   const shortOutcome = shortOutcomeLabel(pick);
   const directionLabel =
-    direction === "for" ? `в пользу ${shortOutcome}` : direction === "against" ? `против ${shortOutcome}` : "без движения";
+    direction === "down" ? `кф снизился · ${shortOutcome}` : direction === "up" ? `кф вырос · ${shortOutcome}` : "без движения";
 
   return {
     start,
