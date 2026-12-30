@@ -1,4 +1,4 @@
-import type { Cat, EvFull, Express, ExpressKind, ExpressLeg, ExpressStats, LineUnit, Pick, PickStatus } from "./types";
+import type { Cat, EvFull, Express, ExpressKind, ExpressLeg, ExpressStats, LineUnit, Market, Pick, PickStatus } from "./types";
 import { CAT_RU, MARKET_NAME, classifyMiss, isGamesLine, settle } from "./model";
 import { clamp } from "./http";
 import { isExpressKind, isStalePendingExpress } from "./expressOrder";
@@ -36,6 +36,10 @@ export interface ExpressEvent {
 export interface ExpressSelectionOptions {
   includeAllMarkets?: boolean;
   minOdds?: number;
+  /** Дополнительный точный фильтр рынков и исходов. Он не отменяется
+   * includeAllMarkets: так super-luck не может неожиданно взять фору, обе
+   * забьют или углы из внутренних рекомендаций. */
+  allowedSelections?: Partial<Record<Market, readonly string[]>>;
   /** Явно разрешённые пользователем внутренние прогнозы с raw p ≥ 0.8.
    * Для них confidence заменяет value/statistical gates и исторический factor;
    * реальный кф и исключение uncertain сохраняются. */
@@ -53,6 +57,8 @@ export interface ExpressBuildAttempt {
   needed: number;
   kind?: ExpressKind;
   legCount?: number;
+  legCounts?: number[];
+  minCombinedOdds?: number;
 }
 
 /** Параметры сборки, которые не влияют на eligibility отдельных ног. */
@@ -69,8 +75,13 @@ export interface ExpressBuildOptions extends ExpressSelectionOptions {
   kind?: ExpressKind;
   /** Количество ног; обычный путь по умолчанию остаётся равным трём. */
   legCount?: number;
-  /** Для супер-экспресса проверяется средний кф ног, а не общий кф комбинации. */
+  /** Для confident проверяется средний кф ног. Для luck вместо этого можно
+   * задать минимальный произведённый кф всей комбинации. */
   averageOdds?: { target: number; tolerance: number };
+  /** Минимальный кф произведения реальных ног. Не меняет обычные экспрессы. */
+  minCombinedOdds?: number;
+  /** Допустимые количества уникальных событий для специального супер-пути. */
+  legCounts?: number[];
   /** Этап отбора сохраняется в карточке для прозрачного fallback. */
   selectionStage?: string;
   /** Visible dry-run/apply diagnostics; no persistence or write side effects. */
@@ -196,6 +207,15 @@ export function pickFactors(done: Settled[]): ExpressStats["factors"] {
     .sort((a, b) => b.n - a.n);
 }
 
+export function expressSelectionAllowed(
+  pick: { market: Market; sel: string },
+  allowed?: Partial<Record<Market, readonly string[]>>,
+): boolean {
+  if (!allowed) return true;
+  const selections = allowed[pick.market];
+  return Boolean(selections && selections.includes(pick.sel));
+}
+
 /**
  * Строгий фильтр для ноги экспресса. Главный прогноз матча может быть полезен
  * и при более низком шансе, но в комбинацию берём только исходы, где форма,
@@ -214,6 +234,8 @@ export function expressPickEligible(
 ): boolean {
   const includeAllMarkets = options.includeAllMarkets ?? false;
   const minOdds = options.minOdds ?? EXPRESS_MIN_ODDS;
+  if (pick.odds != null && (!Number.isFinite(pick.odds) || pick.odds <= 0)) return false;
+  if (!expressSelectionAllowed(pick, options.allowedSelections)) return false;
   // Пользователь явно разрешил всегда брать дополнительные прогнозы события
   // с raw p ≥ 80% и не применять к ним исторический factor. Для них confidence —
   // основной критерий: value-publish, edge/EV и дополнительные статистические
@@ -481,10 +503,26 @@ function customAverageOddsValid(legs: ExpressLeg[], options: ExpressBuildOptions
   return Math.abs(average - rule.target) <= rule.tolerance + 1e-9;
 }
 
+function combinedLegOdds(legs: ExpressLeg[]): number {
+  return legs.reduce((value, leg) => value * leg.odds, 1);
+}
+
+function customCombinationValid(legs: ExpressLeg[], options: ExpressBuildOptions, threshold: number): boolean {
+  const probability = legs.reduce((value, leg) => value * leg.p, 1);
+  if (probability < threshold || !customAverageOddsValid(legs, options)) return false;
+  if (options.minCombinedOdds != null) {
+    const combinedOdds = combinedLegOdds(legs);
+    if (!Number.isFinite(combinedOdds) || combinedOdds + 1e-9 < options.minCombinedOdds) return false;
+  }
+  return true;
+}
+
 /**
- * Комбинаторный поиск нужен только для новых пятиногих супер-экспрессов.
+ * Комбинаторный поиск нужен только для специальных супер-экспрессов.
  * Обычный трёхногий путь ниже остаётся неизменным. Поиск не выдумывает ноги:
  * все кандидаты прошли expressPickEligible, имеют реальный кф и не uncertain.
+ * Для luck одновременно проверяются 4–6 уникальных событий и кф произведения;
+ * для confident параметры остаются прежними: ровно пять ног и средний кф.
  */
 function findCustomCombination(
   pool: Cand[],
@@ -494,16 +532,25 @@ function findCustomCombination(
   options: ExpressBuildOptions,
   canonicalKey: (key: string) => string,
 ): Cand[] | null {
-  if (pool.length < legCount) return null;
+  const legCounts = options.legCounts?.length
+    ? [...new Set(options.legCounts)].filter((count) => Number.isInteger(count) && count >= 1)
+    : [legCount];
+  if (!legCounts.length) return null;
+  const minLegCount = Math.min(...legCounts);
+  const maxLegCount = Math.max(...legCounts);
+  if (pool.length < minLegCount) return null;
   const byProbability = [...pool].sort(compareCandidates);
-  const orders = [byProbability];
+  const byOdds = [...pool].sort((a, b) => b.leg.odds - a.leg.odds || compareCandidates(a, b));
+  // Сначала пробуем высокий кф для luck: иначе поиск может потратить весь
+  // бюджет на вероятные, но заведомо низкие по произведению комбинации.
+  const orders = options.minCombinedOdds != null ? [byOdds, byProbability] : [byProbability];
   if (options.averageOdds) {
     const target = options.averageOdds.target;
     orders.push([...pool].sort((a, b) =>
       Math.abs(a.leg.odds - target) - Math.abs(b.leg.odds - target) || compareCandidates(a, b),
     ));
   }
-  const caps = [...new Set([1, 2, 3, legCount])].filter((cap) => cap >= 1 && cap <= legCount);
+  const caps = [...new Set([1, 2, 3, maxLegCount])].filter((cap) => cap >= 1 && cap <= maxLegCount);
   for (const cap of caps) {
     for (const ordered of orders) {
       let nodes = 0;
@@ -511,14 +558,39 @@ function findCustomCombination(
       const search = (start: number, chosen: Cand[], used: Set<string>): Cand[] | null => {
         if (nodes >= maxNodes) return null;
         nodes++;
-        const remaining = legCount - chosen.length;
-        if (remaining === 0) {
+        const probability = chosen.reduce((value, item) => value * item.leg.p, 1);
+        // Добавление ног с p ≤ 1 не может повысить вероятность. Эта отсечка
+        // безопасна и для фиксированной, и для переменной длины комбинации.
+        if (probability < threshold) return null;
+        if (legCounts.includes(chosen.length)) {
           const legs = chosen.map((item) => item.leg);
-          const probability = legs.reduce((value, leg) => value * leg.p, 1);
-          return probability >= threshold && customAverageOddsValid(legs, options) ? chosen : null;
+          if (customCombinationValid(legs, options, threshold)) return chosen;
         }
-        if (ordered.length - start < remaining) return null;
-        for (let i = start; i <= ordered.length - remaining; i++) {
+        if (chosen.length >= maxLegCount) return null;
+        const neededToMin = Math.max(0, minLegCount - chosen.length);
+        if (ordered.length - start < neededToMin) return null;
+        if (options.minCombinedOdds != null && chosen.length > 0) {
+          // Оптимистичная верхняя граница: даже все оставшиеся ноги с самым
+          // большим кф не должны быть ниже минимального произведения.
+          const currentOdds = chosen.reduce((value, item) => value * item.leg.odds, 1);
+          const additional = maxLegCount - chosen.length;
+          let remainingProduct = 1;
+          let maxRemainingProduct = 1;
+          let taken = 0;
+          for (const candidate of byOdds) {
+            if (taken >= additional) break;
+            if (used.has(canonicalKey(candidate.leg.key))) continue;
+            remainingProduct *= candidate.leg.odds;
+            taken++;
+            // Consider every possible extension length, not only the maximum:
+            // this remains a safe upper bound for positive odds below 1 too.
+            maxRemainingProduct = Math.max(maxRemainingProduct, remainingProduct);
+          }
+          const upperBound = currentOdds * maxRemainingProduct;
+          if (upperBound + 1e-9 < options.minCombinedOdds) return null;
+        }
+        const lastIndex = ordered.length - Math.max(1, neededToMin);
+        for (let i = start; i <= lastIndex; i++) {
           if (nodes >= maxNodes) return null;
           const candidate = ordered[i];
           const key = canonicalKey(candidate.leg.key);
@@ -625,7 +697,7 @@ function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: numb
   // Внутри super две коллекции не должны повторять события друг друга. Для
   // обычных карточек have содержит только их, поэтому старое поведение не меняется.
   const used = new Set(have.filter((e) => !isStalePendingExpress(e, now) && e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
-  if (need > 0 && (legCount !== LEGS || options.averageOdds || kind !== "daily")) {
+  if (need > 0 && (legCount !== LEGS || options.legCounts != null || options.minCombinedOdds != null || options.averageOdds || kind !== "daily")) {
     return buildCustomExpresses(have, events, now, day, dayEnd, factors, minLegP, options, used, need);
   }
   if (options.targetTotal != null && need > 0) {
@@ -765,6 +837,8 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
       needed: needed ?? result.length,
       ...(stageOptions.kind ? { kind: stageOptions.kind } : {}),
       ...(stageOptions.legCount ? { legCount: stageOptions.legCount } : {}),
+      ...(stageOptions.legCounts ? { legCounts: stageOptions.legCounts } : {}),
+      ...(stageOptions.minCombinedOdds != null ? { minCombinedOdds: stageOptions.minCombinedOdds } : {}),
     });
     return result;
   };

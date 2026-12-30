@@ -8,14 +8,15 @@ import { useData } from "./data";
 import { ExpressCard } from "./Express";
 import { IconChevron, IconZap } from "./icons";
 
-function SuperGroup({ title, description, cards, now, tone }: {
+function SuperGroup({ title, description, emptyText, cards, now, tone }: {
   title: string;
   description: string;
+  emptyText: string;
   cards: Express[];
   now: number;
   tone: "gold" | "bad";
 }) {
-  const relaxed = cards.some((card) => card.selectionStage === "confident-relaxed" || card.selectionStage === "luck-relaxed");
+  const relaxed = cards.some((card) => card.selectionStage === "confident-relaxed");
   return (
     <div className={`min-w-0 rounded-xl border p-2.5 ${tone === "gold" ? "border-gold/25 bg-gold/[0.04]" : "border-bad/25 bg-bad/[0.04]"}`}>
       <div className="mb-2">
@@ -30,14 +31,14 @@ function SuperGroup({ title, description, cards, now, tone }: {
         </div>
       ) : (
         <p className="rounded-lg border border-dashed border-line px-2.5 py-3 text-[11px] leading-relaxed text-mut2">
-          Вечером соберём этот экспресс из пяти событий. Если уверенных недостаточно, планка будет снижена автоматически.
+          {emptyText}
         </p>
       )}
     </div>
   );
 }
 
-/** Новогодний блок с двумя независимыми пятиногими экспрессами. */
+/** Два независимых супер-экспресса: confident — 5 ног, luck — 4–6. */
 export function SuperExpressBlock() {
   const { snap } = useData();
   const [open, setOpen] = useState(true);
@@ -56,7 +57,7 @@ export function SuperExpressBlock() {
         <IconZap size={16} className="shrink-0 text-gold" />
         <span className="min-w-0 flex-1">
           <span className="block bg-gradient-to-r from-gold via-bad to-lime bg-clip-text text-[13px] font-extrabold text-transparent">Супер экспресс на удачу</span>
-          <span className="block text-[10.5px] text-mut2">2 экспресса · по 5 событий · вечером</span>
+          <span className="block text-[10.5px] text-mut2">2 экспресса · уверенный: 5, на удачу: 4–6 · вечером</span>
         </span>
         <span className="tnum shrink-0 text-[11px] font-bold text-gold">{list.length}</span>
         <IconChevron size={14} className={`shrink-0 text-mut2 ${open ? "rotate-90" : ""}`} />
@@ -64,11 +65,25 @@ export function SuperExpressBlock() {
       {open && (
         <div className="border-t border-gold/20 p-2.5">
           <div className="grid items-start gap-2 lg:grid-cols-2">
-            <SuperGroup title="Уверенный экспресс" description="5 событий · средний кф ног около 1,50" cards={confident} now={snap.now} tone="gold" />
-            <SuperGroup title="Экспресс на удачу" description="5 событий · кф каждого события от 1,90" cards={luck} now={snap.now} tone="bad" />
+            <SuperGroup
+              title="Уверенный экспресс"
+              description="5 событий · средний кф ног около 1,50"
+              emptyText="Вечером соберём этот экспресс из пяти событий. Если уверенных недостаточно, планка будет снижена автоматически."
+              cards={confident}
+              now={snap.now}
+              tone="gold"
+            />
+            <SuperGroup
+              title="Экспресс на удачу"
+              description="4–6 событий · общий кф ≥ 8,00 · П1/П2, 1X/X2, ТБ/ТМ"
+              emptyText="Вечером соберём 4–6 событий с общим кф от 8,00: П1/П2, 1X/X2, ТБ/ТМ и внутренние рекомендации."
+              cards={luck}
+              now={snap.now}
+              tone="bad"
+            />
           </div>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] leading-relaxed text-mut2">
-            <span>Сначала выбираем уверенные исходы; при нехватке планка опускается пошагово.</span>
+            <span>На удачу: 4–6 уникальных событий и общий кф не ниже 8,00; внутренние рекомендации учитываются.</span>
             <Link href="/stats" className="shrink-0 font-semibold text-gold underline underline-offset-2">Статистика и архив →</Link>
           </div>
         </div>

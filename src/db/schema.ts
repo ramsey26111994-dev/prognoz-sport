@@ -62,7 +62,8 @@ export const eventsCache = pgTable(
   (t) => [index("events_cache_commence_idx").on(t.commence)],
 );
 
-/** Экспрессы дня. Состав и коэффициенты фиксируются при создании, дальше меняется только результат. */
+/** Экспрессы дня. Обычный состав фиксируется при создании; invalid pending
+ * super-luck может быть безопасно заменён до старта, а результаты не стираются. */
 export const expresses = pgTable("expresses", {
   id: text("id").primaryKey(),
   day: integer("day").notNull(),
