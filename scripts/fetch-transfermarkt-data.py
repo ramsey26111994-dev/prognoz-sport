@@ -68,6 +68,18 @@ def fetch_object(md5: str) -> bytes:
     raise RuntimeError(" | ".join(errors))
 
 
+def fetch_dir_object(dir_md5: str) -> bytes:
+    """DVC directory objects keep the full hash plus a '.dir' suffix in the key."""
+    errors = []
+    for base in R2_BASES:
+        url = f"{base}/files/md5/{dir_md5[:2]}/{dir_md5[2:]}.dir"
+        try:
+            return fetch(url, attempts=2)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(str(exc))
+    raise RuntimeError(" | ".join(errors))
+
+
 def parse_listing(raw: bytes) -> list[tuple[str, str]]:
     """Tolerant DVC .dir parsing: returns (relpath, md5) pairs from known shapes."""
     data = json.loads(raw.decode("utf-8", "replace"))
@@ -116,7 +128,7 @@ def main() -> int:
         match = re.search(r"md5:\s*([0-9a-f]{32})\.dir", dvc_text)
         if not match:
             return fail("could not find DVC directory hash in transfermarkt-api.dvc")
-        entries = parse_listing(fetch_object(match.group(1)))
+        entries = parse_listing(fetch_dir_object(match.group(1)))
         print(f"dataset files ({len(entries)}): " + ", ".join(p for p, _ in entries))
 
         players = pick(entries, lambda p: "player" in p and "valuation" not in p and "appearance" not in p)
@@ -136,7 +148,7 @@ def main() -> int:
     except urllib.error.HTTPError as exc:
         return fail(f"HTTP {exc.code} while fetching dataset: {exc.url}")
     except Exception as exc:  # noqa: BLE001
-        tail = "\n".join(traceback.format_exception(exc).strip().splitlines()[-3:])
+        tail = "\n".join("".join(traceback.format_exception(exc)).strip().splitlines()[-3:])
         return fail(f"{type(exc).__name__}: {exc} | {tail}")
 
 
