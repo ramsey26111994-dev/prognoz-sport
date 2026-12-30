@@ -36,7 +36,7 @@ export const KIT_ENTRIES: KitEntry[] = [
   ["football", "#C8102E", "#FFFFFF", "plain", "Liverpool", "Ливерпуль"],
   ["football", "#6CABDD", "#FFFFFF", "plain", "Manchester City", "Man City", "Манчестер Сити"],
   ["football", "#DA291C", "#FFFFFF", "plain", "Manchester United", "Man United", "Манчестер Юнайтед"],
-  ["football", "#000000", "#FFFFFF", "stripes", "Newcastle United", "Newcastle", "Ньюкасл"],
+  ["football", "#000000", "#FFFFFF", "stripes", "Newcastle United", "Newcastle", "Ньюкасл", "Ньюкасл Юнайтед"],
   ["football", "#DD0000", "#FFFFFF", "plain", "Nottingham Forest", "Nottm Forest", "Ноттингем Форест"],
   ["football", "#D71920", "#FFFFFF", "stripes", "Southampton", "Саутгемптон"],
   ["football", "#EB172B", "#FFFFFF", "stripes", "Sunderland", "Сандерленд"],

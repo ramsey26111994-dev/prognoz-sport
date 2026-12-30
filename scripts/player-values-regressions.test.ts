@@ -44,6 +44,8 @@ assert.equal(findPlayerValue("Фулхэм", "Басси", asset), 25_000_000);
 // English club + English surname straight through.
 assert.equal(findPlayerValue("Newcastle United", "Schar", asset), 9_000_000);
 assert.equal(findPlayerValue("Ньюкасл", "Шер", asset), 9_000_000, "German Schar from Russian «Шер» must match via the sch variant");
+assert.equal(findPlayerValue("Ньюкасл Юнайтед", "Шер", asset), 9_000_000, "full RU club name «Ньюкасл Юнайтед» must resolve (dropped-token variant)");
+assert.equal(teamSquadValueLabel("Ньюкасл Юнайтед", asset), "€9m", "squad total must resolve by the full club name too");
 assert.equal(findPlayerValue("Ливерпуль", "Вирц", asset), 100_000_000, "German Wirtz from Russian «Вирц» must match via the w variant");
 assert.equal(findPlayerValue("Челси", "Кайседо", asset), 100_000_000, "«Кайседо» must match Caicedo via k->c / y->i variants");
 assert.equal(findPlayerValue("Челси", "Роджерс", asset), 70_000_000, "«Роджерс» must match Rogers via dzh->g variant");
