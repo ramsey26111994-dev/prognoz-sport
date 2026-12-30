@@ -3556,6 +3556,50 @@ async function buildCorners(ev: EvFull, now: number, en: Enrich | null): Promise
   };
 }
 
+/**
+ * Special markets for hockey and basketball from our own match statistics:
+ * bookmaker lines for these markets are not available in our sources, so —
+ * exactly like football fouls — we publish model totals (over/under) with a
+ * fair model coefficient and no handicaps.
+ */
+function buildOtherSpecials(ev: EvFull, now: number): SpecialsView | null {
+  if (ev.cat !== "hockey" && ev.cat !== "basketball") return null;
+  const statsOf = (key: string) => S.detail.get(key)?.stats ?? null;
+  const events = [...S.events.values()];
+  const markets: { label: string; re: RegExp }[] =
+    ev.cat === "hockey"
+      ? [
+          { label: "Броски по воротам", re: /броса|брос|shots?/i },
+          { label: "Штрафные минуты", re: /штраф|penalt/i },
+        ]
+      : [
+          { label: "Фолы", re: /фол|foul/i },
+          { label: "Трёхочковые", re: /трёх|трех|3-очк|three/i },
+          { label: "Потери", re: /потер|turnover/i },
+        ];
+  const lines: SpecialLine[] = [];
+  const notes: string[] = [];
+  for (const m of markets) {
+    const homeAvg = statAverages(ev.home, events, statsOf, m.re, now, 200, ev.cat);
+    const awayAvg = statAverages(ev.away, events, statsOf, m.re, now, 200, ev.cat);
+    const exp = simpleExpectation(homeAvg, awayAvg);
+    if (!exp) continue;
+    lines.push(...modelTotalLines(`${m.label} · наша линия`, exp));
+    notes.push(`${m.label.toLowerCase()}: хозяева ${exp.h}, гости ${exp.a}, всего ${exp.total}`);
+  }
+  if (!lines.length) return null;
+  return {
+    at: now,
+    source: null,
+    fixtureId: null,
+    lines,
+    avg: { home: null, away: null, n: 0 },
+    cards: { home: null, away: null, n: 0 },
+    missing: [],
+    note: notes.join("; "),
+  };
+}
+
 /** Local archive fallback for events that have no primary ref and no SportScore selector. */
 function buildArchiveOnlyEnrich(ev: EvFull): Enrich {
   const archived = archiveEventForm([...S.events.values()], ev);
@@ -3631,7 +3675,7 @@ function loadDetail(ev: EvFull): Promise<Detail | null> {
       ]);
       // Угловые: линии букмекеров и наша оценка по статистике — сохраняются вместе
       // с карточкой, то есть попадают в event_snapshots.
-      d.corners = await buildCorners(ev, now, en).catch(() => null);
+      d.corners = ev.cat === "football" ? await buildCorners(ev, now, en).catch(() => null) : buildOtherSpecials(ev, now);
       d.colors = colors;
       ev.colors = colors;
       if (rows.length > 1) {

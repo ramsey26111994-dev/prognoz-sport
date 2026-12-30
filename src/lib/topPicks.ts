@@ -1,5 +1,5 @@
 import type { Game, PickStatus, RecView, SpecialLine, SpecialsView } from "./types";
-import { MIN_COEF, pct } from "./format";
+import { pct } from "./format";
 
 export interface TopPickContext {
   recommendations?: readonly RecView[];
@@ -32,7 +32,8 @@ export interface TopPick {
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const validProbability = (value: unknown): value is number => finite(value) && value > 0 && value < 1;
-const validOdds = (value: unknown): value is number => finite(value) && value >= MIN_COEF;
+const TOP_PICK_MIN_COEF = 1.65;
+const validCoef = (value: unknown): value is number => finite(value) && value >= TOP_PICK_MIN_COEF;
 const number1 = (value: number) => value.toFixed(1).replace(".", ",");
 const signedPercent = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(1).replace(".", ",")}%`;
 const average = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
@@ -83,12 +84,20 @@ const specialReason = (line: SpecialLine, context: TopPickContext): string => {
     const label = corners ? "угловые" : "карточки";
     return `Средние ${label} — ${number1(averages.home)} и ${number1(averages.away)}; вместе ${number1(averages.home + averages.away)}.`;
   }
+  if (/обе забьют/i.test(line.label)) {
+    const h2h = context.h2hGames ?? [];
+    const rate = bothScoreRate(h2h);
+    if (rate != null) return `В ${h2h.length} личных встречах обе забивали в ${pct(rate)}.`;
+  }
   if (line.n > 0) return `Оценка по ${line.n} матчам статистики.`;
   return "Оценка по статистике специального рынка.";
 };
 
 const recCandidate = (rec: RecView, context: TopPickContext): TopPick | null => {
-  if (!validOdds(rec.odds) || !validProbability(rec.p)) return null;
+  // Fallback only (when no special-market data exists): handicaps are never
+  // recommended in this block, and the price must clear the same 1.65 bar.
+  if (rec.market === "hcp" || /фор/i.test(rec.label)) return null;
+  if (!validCoef(rec.odds) || !validProbability(rec.p)) return null;
   return {
     id: `market:${rec.market}:${rec.sel}:${rec.line ?? "null"}:${rec.unit ?? "null"}`,
     label: rec.label,
@@ -104,12 +113,18 @@ const recCandidate = (rec: RecView, context: TopPickContext): TopPick | null => 
 };
 
 const specialCandidate = (line: SpecialLine, context: TopPickContext): TopPick | null => {
-  if (!validOdds(line.odds) || !validProbability(line.p)) return null;
+  // Only special markets, never handicaps. Bookmaker price wins when present;
+  // model-only lines (fouls, team corner totals) use the fair model coefficient
+  // and are labelled as such instead of inventing a bookmaker.
+  if (line.kind === "handicap" || /фор/i.test(line.label)) return null;
+  if (!validProbability(line.p)) return null;
+  const coef = line.odds ?? 1 / line.p;
+  if (!validCoef(coef)) return null;
   return {
     id: `special:${line.kind}:${line.label}:${line.sel}:${line.line}`,
     label: specialLabel(line),
-    odds: line.odds,
-    book: line.book || "Букмекер",
+    odds: coef,
+    book: line.book || "модель",
     probability: line.p,
     reason: specialReason(line, context),
     edge: line.edge,
@@ -119,17 +134,22 @@ const specialCandidate = (line: SpecialLine, context: TopPickContext): TopPick |
 };
 
 /**
- * Display-only top three. This never changes the model, the main prediction,
- * or the internal express pool. Rows without a real bookmaker price or without
- * a numerical model estimate are not turned into recommendations.
+ * Display-only top three recommended special bets. The pool is the special
+ * markets (corners/cards/fouls totals, BTTS, team totals) — handicaps are
+ * excluded and the coefficient must be at least 1.65. Main-market
+ * recommendations are only a fallback when an event has no special-market
+ * data at all. This never changes the model, the main prediction, or the
+ * internal express pool.
  */
 export function selectTopPicks(context: TopPickContext, limit = 3): TopPick[] {
   const max = Math.max(0, Math.floor(limit));
   if (!max) return [];
-  const candidates = [
-    ...(context.recommendations ?? []).map((rec) => recCandidate(rec, context)),
-    ...(context.specials?.lines ?? []).map((line) => specialCandidate(line, context)),
-  ].filter((candidate): candidate is TopPick => Boolean(candidate));
+  const specialLines = context.specials?.lines ?? [];
+  const candidates = (
+    specialLines.length
+      ? specialLines.map((line) => specialCandidate(line, context))
+      : (context.recommendations ?? []).map((rec) => recCandidate(rec, context))
+  ).filter((candidate): candidate is TopPick => Boolean(candidate));
 
   // Several bookmakers can quote the same outcome. Keep the highest model
   // estimate, then the better price, so one real outcome does not take two
