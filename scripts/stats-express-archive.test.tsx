@@ -147,6 +147,9 @@ const html = renderToStaticMarkup(
   </DataProvider>,
 );
 
+assert.ok(html.includes(">Сегодня<"), "the today bank tile must be rendered");
+assert.ok(html.includes(">Вчера<"), "the yesterday bank tile must be rendered");
+assert.ok(html.includes("за сегодня"), "the model block must be scoped to today");
 assert.ok(html.includes("Архив экспрессов"), "the archive section must be rendered");
 assert.ok(html.includes("Открытые экспрессы"), "published pending cards must also be visible");
 for (let index = 1; index <= 9; index++) assert.ok(html.includes(`Express ${index}`), `Express ${index} must be published`);

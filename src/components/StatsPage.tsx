@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
-import { hasLostLeg, isSuperExpress, splitArchiveLost, splitShownExpresses } from "@/lib/expressOrder";
+import { hasLostLeg, isSuperExpress, mskDayOf, splitArchiveLost, splitShownExpresses } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
 import { Accuracy, Area } from "./charts";
@@ -98,6 +98,16 @@ export function StatsPage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // В 00:00 МСК текущий снимок ещё может принадлежать вчерашнему дню: дневные
+  // счётчики («Зашло/Не зашло» модели и банк «Сегодня») должны сразу обнулиться
+  // и начать новый день — сами, без перезагрузки страницы вручную.
+  useEffect(() => {
+    const tick = () => {
+      if (mskDayOf(Date.now()) !== mskDayOf(snap.now)) void refresh();
+    };
+    const id = setInterval(tick, 20_000);
+    return () => clearInterval(id);
+  }, [snap.now, refresh]);
   useEffect(() => {
     fetch("/api/visitors").then((r) => (r.ok ? r.json() : null)).then((j) => j && setVisitors(j)).catch(() => {});
   }, []);
