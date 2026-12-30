@@ -58,13 +58,12 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
   const superKind = x.kind === "super-confident" || x.kind === "super-luck";
   const confident = x.kind === "super-confident";
   const averageOdds = x.legs.length ? x.legs.reduce((sum, leg) => sum + leg.odds, 0) / x.legs.length : 0;
-  const minimumOdds = x.legs.length ? Math.min(...x.legs.map((leg) => leg.odds)) : 0;
   const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : superKind ? "border-gold/45" : "border-line";
   const title = superKind
     ? confident ? "❄ Супер · Уверенный" : "✦ Супер · На удачу"
     : n ? `Экспресс ${n}` : `Экспресс от ${fmtDay(x.createdAt)}`;
   const allLabel = x.legs.length === 3 ? "Зайдут все три" : x.legs.length ? `Зайдут все ${x.legs.length}` : "Состав формируется";
-  const fallback = Boolean(x.selectionStage && x.selectionStage !== "confident" && x.selectionStage !== "luck");
+  const fallback = confident && Boolean(x.selectionStage && x.selectionStage !== "confident");
   return (
     <div data-express-kind={x.kind ?? "daily"} className={`overflow-hidden rounded-xl border bg-panel2 ${superKind ? "bg-gradient-to-br from-gold/[0.08] via-panel2 to-bad/[0.06]" : ""} ${tone}`}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
@@ -94,8 +93,8 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
       </div>
       {superKind && (
         <div className="flex flex-wrap items-center justify-between gap-1 border-t border-gold/15 px-2.5 py-1.5 text-[10.5px] text-mut2">
-          <span>{confident ? `средний кф ног ≈ ${averageOdds.toFixed(2).replace(".", ",")}` : `минимум кф ноги ≥ ${minimumOdds.toFixed(2).replace(".", ",")}`}</span>
-          <span className={fallback ? "font-semibold text-gold" : ""}>{fallback ? "планка снижена автоматически" : confident ? "уверенный подбор" : "подбор на удачу"}</span>
+          <span>{confident ? `средний кф ног ≈ ${averageOdds.toFixed(2).replace(".", ",")}` : "4–6 событий · общий кф ≥ 8,00"}</span>
+          <span className={fallback ? "font-semibold text-gold" : ""}>{fallback ? "планка снижена автоматически" : confident ? "уверенный подбор" : "П1/П2 · 1X/X2 · ТБ/ТМ"}</span>
         </div>
       )}
       {x.analysis?.map((a) => (

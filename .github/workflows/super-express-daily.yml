@@ -100,6 +100,7 @@ jobs:
                       "id": card.get("id"),
                       "kind": card.get("kind"),
                       "stage": card.get("selectionStage"),
+                      "odds": card.get("odds"),
                       "legs": [leg.get("key") for leg in legs if isinstance(leg, dict)],
                   })
               return result
@@ -108,7 +109,8 @@ jobs:
               keys = (
                   "ok", "error", "dryRun", "ready", "reason", "targetDay",
                   "inWindow", "forced", "written", "eventCount", "predictionCount",
-                  "targetTotal", "legsPerExpress",
+                  "targetTotal", "legsPerExpress", "legsByKind", "combinedOddsMinByKind",
+                  "replaced",
               )
               result = {key: data.get(key) for key in keys if key in data}
               result["types"] = data.get("types")
@@ -119,7 +121,7 @@ jobs:
           def valid_batch(data):
               if data.get("ready") is not True:
                   return False
-              if data.get("targetTotal") != 2 or data.get("legsPerExpress") != 5:
+              if data.get("targetTotal") != 2:
                   return False
               cards = data.get("targetCards")
               if not isinstance(cards, list) or len(cards) != 2:
@@ -133,11 +135,28 @@ jobs:
                   return False
               if {card.get("kind") for card in cards} != {"super-confident", "super-luck"}:
                   return False
+              allowed_luck = {
+                  "ml": {"1", "2"},
+                  "dc": {"1X", "X2"},
+                  "total": {"over", "under"},
+              }
               keys = []
+              luck_leg_count = None
               for card in cards:
+                  kind = card.get("kind")
                   legs = card.get("legs")
-                  if not isinstance(legs, list) or len(legs) != 5:
+                  if not isinstance(legs, list):
                       return False
+                  if kind == "super-confident":
+                      if len(legs) != 5:
+                          return False
+                  elif kind == "super-luck":
+                      if len(legs) not in (4, 5, 6):
+                          return False
+                      luck_leg_count = len(legs)
+                  else:
+                      return False
+                  product = 1.0
                   for leg in legs:
                       if not isinstance(leg, dict):
                           return False
@@ -145,12 +164,25 @@ jobs:
                       odds = leg.get("odds")
                       if not isinstance(key, str) or not key:
                           return False
+                      if leg.get("real") is not True:
+                          return False
                       if isinstance(odds, bool) or not isinstance(odds, (int, float)):
                           return False
                       if not math.isfinite(odds) or odds <= 0:
                           return False
+                      if kind == "super-luck" and leg.get("sel") not in allowed_luck.get(leg.get("market"), set()):
+                          return False
+                      product *= odds
                       keys.append(key)
-              return len(keys) == 10 and len(set(keys)) == 10
+                  if kind == "super-luck":
+                      combined = card.get("odds")
+                      if product + 1e-9 < 8:
+                          return False
+                      if isinstance(combined, bool) or not isinstance(combined, (int, float)):
+                          return False
+                      if not math.isfinite(combined) or combined + 1e-9 < 8:
+                          return False
+              return luck_leg_count is not None and len(keys) == 5 + luck_leg_count and len(set(keys)) == len(keys)
 
           def show(label, status, data):
               body = summary(data)

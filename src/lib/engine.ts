@@ -72,7 +72,7 @@ import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressBuildAttempt, type ExpressEvent } from "./express";
 import { isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isExpressKind, isStalePendingExpress, isSuperExpress, sortExpressesForDisplay } from "./expressOrder";
-import { buildSuperBatch, SUPER_EXPRESS_KINDS, SUPER_EXPRESS_RULES, validSuperExpress, type SuperExpressBatchResult, type SuperExpressKind } from "./superExpress";
+import { buildSuperBatch, SUPER_EXPRESS_KINDS, SUPER_EXPRESS_LEGS, SUPER_EXPRESS_RULES, SUPER_LUCK_LEG_COUNTS, SUPER_LUCK_MAX_LEGS, SUPER_LUCK_MIN_COMBINED_ODDS, SUPER_LUCK_MIN_LEGS, validSuperExpress, type SuperExpressBatchResult, type SuperExpressKind } from "./superExpress";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
@@ -2330,10 +2330,21 @@ function dailyGeneratedView(generated: Express[]) {
       label: l.label,
       p: l.p,
       odds: l.odds,
+      real: l.real,
       cat: l.cat,
     })),
   }));
 }
+
+const superExpressLegMetadata = {
+  // Legacy field retained for older consumers; it describes confident only.
+  legsPerExpress: SUPER_EXPRESS_LEGS,
+  legsByKind: {
+    "super-confident": { min: SUPER_EXPRESS_LEGS, max: SUPER_EXPRESS_LEGS, counts: [SUPER_EXPRESS_LEGS] },
+    "super-luck": { min: SUPER_LUCK_MIN_LEGS, max: SUPER_LUCK_MAX_LEGS, counts: SUPER_LUCK_LEG_COUNTS },
+  },
+  combinedOddsMinByKind: { "super-luck": SUPER_LUCK_MIN_COMBINED_ODDS },
+};
 
 export type DailyExpressTarget = "today" | "tomorrow";
 
@@ -2540,9 +2551,10 @@ async function generateDailyExpresses(
 
 /**
  * Вечерняя генерация двух super-карточек. Использует ту же таблицу expresses,
- * но payload.kind отделяет их от обычных карточек; удалений и перезаписи старой
- * истории здесь нет. Partial batch сохраняется, чтобы следующий проход мог
- * добить недостающий тип без дублей.
+ * но payload.kind отделяет их от обычных карточек. Settled/started истории не
+ * перезаписываются; только invalid pending luck может быть заменён до старта.
+ * Partial batch сохраняется, чтобы следующий проход мог добить недостающий
+ * тип без дублей.
  */
 async function generateDailySuperExpresses(
   dryRun: boolean,
@@ -2572,7 +2584,7 @@ async function generateDailySuperExpresses(
       forced: force,
       ready: localReady,
       targetTotal: 2,
-      legsPerExpress: 5,
+      ...superExpressLegMetadata,
       existingTarget: localView,
       targetCards: dailyGeneratedView(localExisting),
       generated: [],
@@ -2605,13 +2617,14 @@ async function generateDailySuperExpresses(
     forced: force,
     ready: batch.ready,
     targetTotal: 2,
-    legsPerExpress: 5,
+    ...superExpressLegMetadata,
     rules: SUPER_EXPRESS_RULES,
     buildAttempts: batch.attempts,
     eventCount: new Set(events.map(({ ev }) => ev.key)).size,
     predictionCount: events.length,
     existingTarget: batch.existing.map((x) => ({ id: x.id, status: x.status, kind: x.kind })),
     existingTomorrow: batch.existing.map((x) => ({ id: x.id, status: x.status, kind: x.kind })),
+    replaced: batch.replaced.map((x) => ({ id: x.id, status: x.status, kind: x.kind })),
     targetCards: dailyGeneratedView(batch.targetCards),
     generated: dailyGeneratedView(batch.generated),
     types: Object.fromEntries(SUPER_EXPRESS_KINDS.map((kind: SuperExpressKind) => [kind, {
@@ -2630,9 +2643,12 @@ async function generateDailySuperExpresses(
 
   if (dryRun || !hasDb) {
     const batch = build(activeSuperExpresses(now));
-    const written = !dryRun && batch.generated.length > 0;
+    // A replacement is written only as part of a complete, freshly validated
+    // batch. Other partial super generation keeps its existing behavior.
+    const written = !dryRun && batch.generated.length > 0 && (batch.replaced.length === 0 || batch.ready);
     if (written) {
-      for (const x of batch.generated) await saveExpress(x, true);
+      const replacedIds = new Set(batch.replaced.map((x) => x.id));
+      for (const x of batch.generated) await saveExpress(x, !replacedIds.has(x.id));
       touch();
     }
     return makeResult(batch, written);
@@ -2649,21 +2665,43 @@ async function generateDailySuperExpresses(
       if (!byId.has(id) && x.day !== targetDay && isSuperExpress(x)) byId.set(id, x);
     }
     const batch = build([...byId.values()]);
-    if (batch.generated.length === 0) return { batch, remote, inserted: [] as Express[] };
-    for (const x of batch.generated) {
-      const inserted = await tx
-        .insert(expresses)
-        .values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), payload: x, status: x.status, updatedAt: new Date() })
-        .onConflictDoNothing()
-        .returning({ id: expresses.id });
-      if (inserted.length !== 1) throw new Error(`Super express ${x.id} already exists`);
+    if (batch.generated.length === 0 || (batch.replaced.length > 0 && !batch.ready)) {
+      return { batch, remote, writtenCards: [] as Express[] };
     }
-    return { batch, remote, inserted: batch.generated };
+    const replacements = new Map(batch.replaced.map((x) => [x.id, x]));
+    const writtenCards: Express[] = [];
+    for (const x of batch.generated) {
+      const previous = replacements.get(x.id);
+      if (previous) {
+        // Compare the complete old payload as well as status. If settlement or
+        // another writer changed the row after the dry-run snapshot, abort the
+        // transaction instead of overwriting a result.
+        const updated = await tx
+          .update(expresses)
+          .set({ day: x.day, payload: x, status: x.status, updatedAt: new Date() })
+          .where(and(
+            eq(expresses.id, x.id),
+            eq(expresses.status, "pending"),
+            sql`${expresses.payload} = ${JSON.stringify(previous)}::jsonb`,
+          ))
+          .returning({ id: expresses.id });
+        if (updated.length !== 1) throw new Error(`Super express ${x.id} changed; replacement refused`);
+      } else {
+        const inserted = await tx
+          .insert(expresses)
+          .values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), payload: x, status: x.status, updatedAt: new Date() })
+          .onConflictDoNothing()
+          .returning({ id: expresses.id });
+        if (inserted.length !== 1) throw new Error(`Super express ${x.id} already exists`);
+      }
+      writtenCards.push(x);
+    }
+    return { batch, remote, writtenCards };
   });
   for (const x of applied.remote) S.express.set(x.id, x);
-  for (const x of applied.inserted) S.express.set(x.id, x);
-  if (applied.inserted.length > 0) touch();
-  return makeResult(applied.batch, applied.inserted.length > 0);
+  for (const x of applied.writtenCards) S.express.set(x.id, x);
+  if (applied.writtenCards.length > 0) touch();
+  return makeResult(applied.batch, applied.writtenCards.length > 0);
 }
 
 /** Scoped dry-run/apply для текущего или завтрашнего дня без полного cron. */
