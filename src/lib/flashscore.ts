@@ -469,16 +469,36 @@ export async function fetchOdds(ev: EvFull, useOpeningAsMain: boolean): Promise<
   return out;
 }
 
-const playerOf = (p: any): Player => ({
-  id: p.id ?? p.participantId,
-  name: p.fieldName ?? p.listName ?? p.name ?? "",
-  number: p.number ?? null,
-  flag: img(p.teamLogo?.[0]?.path) ?? countryFlagUrl(p.teamName),
-  nat: p.teamName ?? null,
-  photo: img(p.images?.find((x: any) => [15, 83, 84].includes(x.variantType))?.path ?? p.images?.[0]?.path),
-  role: p.playerRoles?.map((r: any) => r.suffix).join(" ") || null,
-  rating: parseFloat(p.averageRating ?? p.rating?.value ?? "") || null,
-});
+/** Цена из payload Flashscore, если источник её отдаёт числом или строкой («€25.6m»). */
+const parseLiveValue = (p: any): number | null => {
+  const num = (x: any): number | null => {
+    if (typeof x === "number" && x > 0) return x >= 10_000 ? x : x * 1_000_000;
+    if (typeof x === "string") {
+      const m = x.replace(/\s/g, "").match(/([0-9]+(?:[.,][0-9]+)?)(m|k)?/i);
+      if (!m) return null;
+      const n = parseFloat(m[1].replace(",", "."));
+      return m[2]?.toLowerCase() === "k" ? n * 1_000 : n * 1_000_000;
+    }
+    if (x && typeof x === "object") return num(x.value ?? x.amount ?? x.eur);
+    return null;
+  };
+  return num(p?.marketValue ?? p?.market_value ?? p?.transferValue ?? p?.transfer_value ?? p?.price);
+};
+
+const playerOf = (p: any): Player => {
+  const liveValue = parseLiveValue(p);
+  return {
+    id: p.id ?? p.participantId,
+    name: p.fieldName ?? p.listName ?? p.name ?? "",
+    number: p.number ?? null,
+    flag: img(p.teamLogo?.[0]?.path) ?? countryFlagUrl(p.teamName),
+    nat: p.teamName ?? null,
+    photo: img(p.images?.find((x: any) => [15, 83, 84].includes(x.variantType))?.path ?? p.images?.[0]?.path),
+    role: p.playerRoles?.map((r: any) => r.suffix).join(" ") || null,
+    rating: parseFloat(p.averageRating ?? p.rating?.value ?? "") || null,
+    ...(liveValue ? { valueEur: liveValue } : {}),
+  };
+};
 
 export async function fetchInjuries(ev: EvFull): Promise<{ home: Injury[]; away: Injury[] }> {
   const d = await getJson<any>(`${DS}pq_graphql?_hash=dmpe2&eventId=${ev.ref!.id}&projectId=46`, { headers: H });

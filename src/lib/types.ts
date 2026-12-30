@@ -380,6 +380,8 @@ export interface Player {
   freq?: string;
   /** Рыночная стоимость Transfermarkt, уже отформатированная («€8m»); серверная подсказка для доски составов */
   value?: string;
+  /** Живая цена из payload источника состава (EUR), если источник её отдал */
+  valueEur?: number;
 }
 
 export interface Lineup {

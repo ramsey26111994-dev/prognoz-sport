@@ -79,7 +79,16 @@ function levenshtein(a: string, b: string): number {
 function clubKeyCandidates(teamName: string, asset: TmValuesAsset): string[] {
   const keys = new Set<string>();
   const variants = kitNameVariants(teamName);
-  for (const v of variants) keys.add(v);
+  for (const v of variants) {
+    keys.add(v);
+    // Вне реестра варианты остаются кириллическими («ипсвич таун»): добавляем
+    // латинскую транслитерацию, иначе нереестровый клуб не найдётся в снимке.
+    if (/[\u0400-\u04FF]/.test(v)) {
+      const latin = transliterateRuToEn(v);
+      keys.add(latin);
+      keys.add(latin.replace(/au/g, "ow")); // «таун» -> town
+    }
+  }
   const wanted = new Set(variants);
   for (const entry of KIT_ENTRIES) {
     if (entry[0] !== "football") continue;
@@ -104,15 +113,37 @@ function clubKeyCandidates(teamName: string, asset: TmValuesAsset): string[] {
       }
     }
   }
-  return best ? [best] : [];
+  if (best) return [best];
+  // Edit-distance fallback for clubs outside the kits registry: RU «Ипсвич»
+  // transliterates to "ipsvich", stored TM key is "ipswitch town".
+  const perKey = new Map<string, number>();
+  for (const clubKey of Object.keys(asset.clubs)) {
+    const compactKey = clubKey.replace(/ /g, "");
+    let min = Infinity;
+    for (const candidate of keys) min = Math.min(min, levenshtein(candidate.replace(/ /g, ""), compactKey));
+    perKey.set(clubKey, min);
+  }
+  const sorted = [...perKey.entries()].sort((a, b) => a[1] - b[1]);
+  const [first, second] = sorted;
+  if (!first) return [];
+  const limit = first[0].length >= 10 ? 3 : 2;
+  return first[1] <= limit && (!second || second[1] > first[1]) ? [first[0]] : [];
 }
 
+const squadCache = new WeakMap<TmValuesAsset, Map<string, TmValuePlayer[]>>();
+
 function squadForTeam(teamName: string, asset: TmValuesAsset): TmValuePlayer[] {
+  let byTeam = squadCache.get(asset);
+  if (!byTeam) squadCache.set(asset, (byTeam = new Map()));
+  const cached = byTeam.get(teamName);
+  if (cached) return cached;
+  let squad: TmValuePlayer[] = [];
   for (const key of clubKeyCandidates(teamName, asset)) {
-    const squad = asset.clubs[key];
-    if (squad?.length) return squad;
+    const found = asset.clubs[key];
+    if (found?.length) { squad = found; break; }
   }
-  return [];
+  byTeam.set(teamName, squad);
+  return squad;
 }
 
 /** Surname candidates from a lineup name: every long token, transliterated when Cyrillic. */
@@ -128,6 +159,13 @@ function surnameCandidates(playerName: string): string[] {
     if (norm.includes("sh")) out.add(norm.replace(/sh/g, "sch"));
     // German W is written «В» in Russian («Вирц» -> Wirtz): try the w-initial variant too.
     if (norm.startsWith("v")) out.add(`w${norm.slice(1)}`);
+    // Spanish C is written «К» («Кайседо» kaysedo -> Caicedo) and «й» is often i, not y.
+    if (norm.startsWith("k")) out.add(`c${norm.slice(1)}`);
+    if (norm.includes("y")) out.add(norm.replace(/y/g, "i"));
+    // EN "dg/g" for RU «дж» («Роджерс» rodzhers -> Rogers).
+    if (norm.includes("dzh")) out.add(norm.replace(/dzh/g, "g"));
+    // Initial «У» can be EN W («Уэлбек» uelbek -> Welbeck, «Уолтон» -> Walton).
+    if (norm.startsWith("u")) out.add(`w${norm.slice(1)}`);
     for (const part of norm.split("-")) if (part.length >= 3) out.add(part);
   };
   for (const token of playerName.split(/\s+/)) push(token);
