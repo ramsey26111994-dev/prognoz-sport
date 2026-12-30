@@ -50,6 +50,27 @@ export const SHOWN_LOST_LIMIT = 2;
  * SHOWN_LOST_LIMIT (самые свежие разобранные). Void занимает место, но проигравшим
  * не считается.
  */
+/**
+ * Внутри архива виден только первый (самый свежий) проигравший экспресс:
+ * остальные проигравшие прячем за раскрывающейся кнопкой. Непроигравшие
+ * (won/void/pending) всегда видны.
+ */
+export function splitArchiveLost(list: Express[]): { visible: Express[]; hiddenLost: Express[] } {
+  const visible: Express[] = [];
+  const hiddenLost: Express[] = [];
+  let seenLost = 0;
+  for (const x of list) {
+    if (x.status === "lost") {
+      seenLost++;
+      if (seenLost === 1) visible.push(x);
+      else hiddenLost.push(x);
+    } else {
+      visible.push(x);
+    }
+  }
+  return { visible, hiddenLost };
+}
+
 export function splitShownExpresses(history: Express[]): { shown: Express[]; archived: Express[] } {
   const shown: Express[] = [];
   const archived: Express[] = [];

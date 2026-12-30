@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
-import { hasLostLeg, isSuperExpress, splitShownExpresses } from "@/lib/expressOrder";
+import { hasLostLeg, isSuperExpress, splitArchiveLost, splitShownExpresses } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
 import { Accuracy, Area } from "./charts";
@@ -82,7 +82,14 @@ export function StatsPage() {
   const archivedSuper = [...deadSuper, ...archivedSettledSuper];
   const openSuper = superCards.filter((x) => x.status === "pending" && !hasLostLeg(x));
   const superStats = s.superExpressStats;
+  // В архивах виден только один проигравший — остальные за раскрывающейся кнопкой.
+  const archivedLostSplit = splitArchiveLost(archivedEx);
+  const archivedHiddenIds = new Set(archivedLostSplit.hiddenLost.map((x) => x.id));
+  const superArchivedLostSplit = splitArchiveLost(archivedSuper);
+  const superArchivedHiddenIds = new Set(superArchivedLostSplit.hiddenLost.map((x) => x.id));
   const [missShown, setMissShown] = useState(6);
+  const [showAllArchivedLost, setShowAllArchivedLost] = useState(false);
+  const [showAllSuperArchivedLost, setShowAllSuperArchivedLost] = useState(false);
   const [showAllLeagues, setShowAllLeagues] = useState(false);
   const [showAllAdj, setShowAllAdj] = useState(false);
   const [visitors, setVisitors] = useState<{ days: { date: string; unique: number; views: number }[]; today: { unique: number; views: number } } | null>(null);
@@ -506,8 +513,19 @@ export function StatsPage() {
               <div className="mt-3 border-t border-gold/20 pt-2.5">
                 <div className="mb-2 text-[12px] font-semibold text-gold">Архив супер-экспрессов · {archivedSuper.length}</div>
                 <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
-                  {archivedSuper.map((x) => <ExpressCard key={x.id} x={x} now={snap.now} />)}
+                  {archivedSuper
+                    .filter((x) => showAllSuperArchivedLost || !superArchivedHiddenIds.has(x.id))
+                    .map((x) => <ExpressCard key={x.id} x={x} now={snap.now} />)}
                 </div>
+                {superArchivedLostSplit.hiddenLost.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSuperArchivedLost((v) => !v)}
+                    className="mt-2 w-full rounded-lg border border-gold/25 bg-panel2 px-3 py-2 text-[12px] font-semibold text-gold/90 transition-colors hover:border-gold/50"
+                  >
+                    {showAllSuperArchivedLost ? "Свернуть не зашедшие" : `Показать не зашедшие · ещё ${superArchivedLostSplit.hiddenLost.length}`}
+                  </button>
+                )}
               </div>
             )}
             {openSuper.length > 0 && (
@@ -632,10 +650,21 @@ export function StatsPage() {
       {archivedEx.length > 0 && (
         <Block sub="Вся история" title="Архив экспрессов" hint={`${archivedEx.length} в архиве`}>
           <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {archivedEx.map((x) => (
-              <ExpressCard key={x.id} x={x} now={snap.now} />
-            ))}
+            {archivedEx
+              .filter((x) => showAllArchivedLost || !archivedHiddenIds.has(x.id))
+              .map((x) => (
+                <ExpressCard key={x.id} x={x} now={snap.now} />
+              ))}
           </div>
+          {archivedLostSplit.hiddenLost.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllArchivedLost((v) => !v)}
+              className="mt-2.5 w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-[12px] font-semibold text-mut transition-colors hover:border-bad/40 hover:text-fg"
+            >
+              {showAllArchivedLost ? "Свернуть не зашедшие" : `Показать не зашедшие · ещё ${archivedLostSplit.hiddenLost.length}`}
+            </button>
+          )}
         </Block>
       )}
 

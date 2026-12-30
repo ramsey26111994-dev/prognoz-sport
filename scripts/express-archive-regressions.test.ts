@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { expressStats } from "../src/lib/express";
 import type { Express, PickStatus } from "../src/lib/types";
-import { splitShownExpresses } from "../src/lib/expressOrder";
+import { splitArchiveLost, splitShownExpresses } from "../src/lib/expressOrder";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const HOUR = 3_600_000;
@@ -69,5 +69,21 @@ const lostBeyondCap = splitShownExpresses([
 ]);
 assert.deepEqual(ids(lostBeyondCap.shown), ["w0", "w1", "w2", "w3", "w4"]);
 assert.deepEqual(ids(lostBeyondCap.archived), ["l6"], "a failure beyond the five freshest belongs to the archive");
+
+// Внутри архива виден только первый проигравший, остальные — за кнопкой.
+const archSplit = splitArchiveLost([
+  mkCard("p1", "pending"), mkCard("l1", "lost"), mkCard("w1", "won"),
+  mkCard("l2", "lost"), mkCard("l3", "lost"), mkCard("w2", "won"),
+]);
+assert.deepEqual(ids(archSplit.visible), ["p1", "l1", "w1", "w2"], "only the first archived failure stays visible");
+assert.deepEqual(ids(archSplit.hiddenLost), ["l2", "l3"], "older archived failures hide behind the expand button");
+
+const archOnlyLost = splitArchiveLost([mkCard("l1", "lost"), mkCard("l2", "lost")]);
+assert.deepEqual(ids(archOnlyLost.visible), ["l1"]);
+assert.deepEqual(ids(archOnlyLost.hiddenLost), ["l2"]);
+
+const archNoLost = splitArchiveLost([mkCard("w1", "won"), mkCard("v1", "void")]);
+assert.deepEqual(ids(archNoLost.visible), ["w1", "v1"]);
+assert.deepEqual(archNoLost.hiddenLost, []);
 
 console.log("express archive regressions: ok");

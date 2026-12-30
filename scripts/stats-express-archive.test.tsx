@@ -236,4 +236,37 @@ assert.ok(html2.indexOf("DeadSuper 1") > superArchivePos, "a dead pending super 
 const superOpenPos = html2.indexOf("Открытые супер-экспрессы");
 assert.ok(superOpenPos === -1 || html2.indexOf("DeadSuper 1") < superOpenPos, "dead super cards must not sit in the open section");
 
+// В «Архив экспрессов» виден только один проигравший; остальные не зашедшие —
+// за раскрывающейся кнопкой и в исходном HTML не рендерятся.
+const snapshot3 = structuredClone(snapshot) as unknown as Snapshot;
+snapshot3.stats.express.last = [
+  card(0), lostDailyCard(0), lostDailyCard(1), lostDailyCard(2), lostDailyCard(3), card(1), card(2), card(3),
+];
+snapshot3.stats.express.n = 8;
+snapshot3.stats.express.won = 4;
+snapshot3.stats.express.lost = 4;
+snapshot3.stats.superExpressStats!.last = [
+  superCard(0), lostSuperCard(0), lostSuperCard(1), lostSuperCard(2), lostSuperCard(3), superCard(1), superCard(2),
+];
+snapshot3.stats.superExpressStats!.n = 7;
+snapshot3.stats.superExpressStats!.won = 3;
+snapshot3.stats.superExpressStats!.lost = 4;
+
+const html3 = renderToStaticMarkup(
+  <DataProvider initial={snapshot3}>
+    <StatsPage />
+  </DataProvider>,
+);
+const dailyArchivePos3 = html3.indexOf("Архив экспрессов");
+assert.ok(dailyArchivePos3 > 0, "the daily archive must be rendered");
+assert.ok(html3.indexOf("LostExpress 3") > dailyArchivePos3, "the freshest archived failure stays visible in the archive");
+assert.ok(!html3.includes("LostExpress 4"), "older archived failures are hidden behind the expand button");
+assert.ok(html3.includes("Показать не зашедшие"), "the expand button for hidden archived failures must be rendered");
+assert.ok(html3.indexOf("Express 4") > dailyArchivePos3, "won archived cards stay visible");
+
+const superArchivePos3 = html3.indexOf("Архив супер-экспрессов");
+assert.ok(superArchivePos3 > 0, "the super archive must be rendered");
+assert.ok(html3.indexOf("LostSuper 3") > superArchivePos3, "the freshest archived super failure stays visible");
+assert.ok(!html3.includes("LostSuper 4"), "older archived super failures are hidden behind the expand button");
+
 console.log("stats express archive: ok");
