@@ -15,11 +15,14 @@ function SuperGroup({ title, description, cards, now, tone }: {
   now: number;
   tone: "gold" | "bad";
 }) {
+  const relaxed = cards.some((card) => card.selectionStage === "confident-relaxed" || card.selectionStage === "luck-relaxed");
   return (
     <div className={`min-w-0 rounded-xl border p-2.5 ${tone === "gold" ? "border-gold/25 bg-gold/[0.04]" : "border-bad/25 bg-bad/[0.04]"}`}>
       <div className="mb-2">
         <div className={`text-[12px] font-extrabold ${tone === "gold" ? "text-gold" : "text-bad"}`}>{title}</div>
-        <div className="mt-0.5 text-[10.5px] leading-snug text-mut2">{description}</div>
+        <div className="mt-0.5 text-[10.5px] leading-snug text-mut2">
+          {relaxed ? "5 событий · пороги кф снижены автоматически" : description}
+        </div>
       </div>
       {cards.length ? (
         <div className="space-y-2">

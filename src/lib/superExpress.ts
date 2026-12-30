@@ -32,11 +32,25 @@ export const SUPER_EXPRESS_RULES: Record<SuperExpressKind, SuperExpressRule> = {
   },
 };
 
+/** Последний fallback разрешён пользователем только для супер-экспрессов. */
+const SUPER_RELAXED_RULES: Record<SuperExpressKind, SuperExpressRule> = {
+  "super-confident": {
+    ...SUPER_EXPRESS_RULES["super-confident"],
+    minOdds: 1.2,
+    averageOdds: { target: 1.5, tolerance: 0.5 },
+  },
+  "super-luck": {
+    ...SUPER_EXPRESS_RULES["super-luck"],
+    minOdds: 1.25,
+  },
+};
+
 interface SuperStage {
   name: string;
   minLegP: number;
   combinedThresholds: number[];
   allowWeakSources?: boolean;
+  rule?: SuperExpressRule;
 }
 
 /**
@@ -49,13 +63,25 @@ const SUPER_STAGES: Record<SuperExpressKind, SuperStage[]> = {
     { name: "confident", minLegP: 0.8, combinedThresholds: [0.3] },
     { name: "confident-soft", minLegP: 0.75, combinedThresholds: [0.24] },
     { name: "confident-fallback", minLegP: 0.68, combinedThresholds: [0.18], allowWeakSources: true },
-    { name: "confident-relaxed", minLegP: 0.58, combinedThresholds: [0.12], allowWeakSources: true },
+    {
+      name: "confident-relaxed",
+      minLegP: 0.5,
+      combinedThresholds: [0.05],
+      allowWeakSources: true,
+      rule: SUPER_RELAXED_RULES["super-confident"],
+    },
   ],
   "super-luck": [
     { name: "luck", minLegP: 0.8, combinedThresholds: [0.25] },
     { name: "luck-soft", minLegP: 0.75, combinedThresholds: [0.2] },
     { name: "luck-fallback", minLegP: 0.68, combinedThresholds: [0.15], allowWeakSources: true },
-    { name: "luck-relaxed", minLegP: 0.58, combinedThresholds: [0.1], allowWeakSources: true },
+    {
+      name: "luck-relaxed",
+      minLegP: 0.5,
+      combinedThresholds: [0.05],
+      allowWeakSources: true,
+      rule: SUPER_RELAXED_RULES["super-luck"],
+    },
   ],
 };
 
@@ -92,7 +118,12 @@ export interface SuperExpressBatchResult {
 
 const identity = (key: string) => key;
 
-/** Проверяет и пятиногий состав, и правило коэффициентов для старой/новой записи. */
+function ruleForStage(kind: SuperExpressKind, stageName?: string): SuperExpressRule {
+  const stage = SUPER_STAGES[kind].find((item) => item.name === stageName);
+  return stage?.rule ?? SUPER_EXPRESS_RULES[kind];
+}
+
+/** Проверяет пятиногий состав и правило коэффициентов подходящего этапа. */
 export function validSuperExpress(
   card: Express,
   kind: SuperExpressKind,
@@ -102,7 +133,7 @@ export function validSuperExpress(
   const keys = card.legs.map((leg) => canonicalKey(leg.key));
   if (new Set(keys).size !== SUPER_EXPRESS_LEGS) return false;
   if (card.legs.some((leg) => !leg.real || !Number.isFinite(leg.odds) || leg.odds <= 0)) return false;
-  const rule = SUPER_EXPRESS_RULES[kind];
+  const rule = ruleForStage(kind, card.selectionStage);
   if (card.legs.some((leg) => leg.odds < rule.minOdds - 1e-9)) return false;
   if (kind === "super-luck") return true;
   const average = card.legs.reduce((sum, leg) => sum + leg.odds, 0) / card.legs.length;
@@ -131,7 +162,7 @@ export function buildSuperExpress(input: SuperExpressBuildInput): SuperExpressBu
 
   const attempts: ExpressBuildAttempt[] = [];
   for (const stage of SUPER_STAGES[kind]) {
-    const rule = SUPER_EXPRESS_RULES[kind];
+    const rule = stage.rule ?? SUPER_EXPRESS_RULES[kind];
     const result = buildExpresses(have, events, now, day, dayEnd, factors, stage.minLegP, {
       includeAllMarkets: true,
       includeInternalHighConfidence: true,

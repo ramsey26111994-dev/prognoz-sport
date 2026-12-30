@@ -124,27 +124,65 @@ assert.equal(weak.generated[0].legs.length, 5);
 assert.equal(weak.generated[0].selectionStage, "confident-relaxed");
 assert.ok(validSuperExpress(weak.generated[0], "super-confident"));
 
-// Нельзя обойти правила коэффициентов или uncertain guard ради количества.
+// Базовые правила остаются приоритетными. Пользователь явно разрешил
+// понизить кф-пороги только на последнем fallback-этапе супер-экспрессов.
+const relaxedConfidentEvents = Array.from({ length: 5 }, (_, index) => item(`relaxed-confident-${index}`, index, 1.25));
+const relaxedLuckEvents = Array.from({ length: 5 }, (_, index) => item(`relaxed-luck-${index}`, index + 5, 1.8));
 const lowAverage = buildSuperExpress({
   kind: "super-confident",
   have: [],
-  events: Array.from({ length: 5 }, (_, index) => item(`low-average-${index}`, index, 1.25)),
+  events: relaxedConfidentEvents,
   now: NOW,
   day,
   dayEnd,
   factors: [],
 });
-assert.equal(lowAverage.generated.length, 0, "average leg odds must stay around 1.50");
+assert.equal(lowAverage.generated.length, 1, "relaxed fallback must fill the confident card");
+assert.equal(lowAverage.generated[0].selectionStage, "confident-relaxed");
+assert.ok(lowAverage.generated[0].legs.every((leg) => leg.odds >= 1.2));
+assert.ok(validSuperExpress(lowAverage.generated[0], "super-confident"));
+assert.equal(validSuperExpress({ ...lowAverage.generated[0], selectionStage: "confident" }, "super-confident"), false);
 const lowLuckOdds = buildSuperExpress({
   kind: "super-luck",
   have: [],
-  events: Array.from({ length: 5 }, (_, index) => item(`low-luck-${index}`, index, 1.8)),
+  events: relaxedLuckEvents,
   now: NOW,
   day,
   dayEnd,
   factors: [],
 });
-assert.equal(lowLuckOdds.generated.length, 0, "every luck leg must have odds >= 1.90");
+assert.equal(lowLuckOdds.generated.length, 1, "relaxed fallback must fill the luck card");
+assert.equal(lowLuckOdds.generated[0].selectionStage, "luck-relaxed");
+assert.ok(lowLuckOdds.generated[0].legs.every((leg) => leg.odds >= 1.25));
+assert.ok(validSuperExpress(lowLuckOdds.generated[0], "super-luck"));
+assert.equal(validSuperExpress({ ...lowLuckOdds.generated[0], selectionStage: "luck" }, "super-luck"), false);
+const relaxedBatch = buildSuperBatch([], [...relaxedConfidentEvents, ...relaxedLuckEvents], NOW, day, dayEnd, []);
+assert.equal(relaxedBatch.generated.length, 2, "both cards must be generated after the approved fallback");
+assert.equal(relaxedBatch.ready, true);
+
+// Финальный порог всё ещё обязан отклонять слишком низкие кф.
+const belowConfidentFloor = buildSuperExpress({
+  kind: "super-confident",
+  have: [],
+  events: Array.from({ length: 5 }, (_, index) => item(`below-confident-${index}`, index, 1.1)),
+  now: NOW,
+  day,
+  dayEnd,
+  factors: [],
+});
+assert.equal(belowConfidentFloor.generated.length, 0);
+const belowLuckFloor = buildSuperExpress({
+  kind: "super-luck",
+  have: [],
+  events: Array.from({ length: 5 }, (_, index) => item(`below-luck-${index}`, index, 1.1)),
+  now: NOW,
+  day,
+  dayEnd,
+  factors: [],
+});
+assert.equal(belowLuckFloor.generated.length, 0);
+
+// uncertain guard остаётся обязательным даже на последнем fallback.
 const uncertainEvents = weakEvents.map((entry, index) => index === 0
   ? { ...entry, pick: { ...entry.pick, uncertain: true } }
   : entry);
