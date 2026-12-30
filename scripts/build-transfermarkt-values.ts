@@ -251,8 +251,10 @@ function canonicalClubKey(rawName: string): string | null {
   const hit = aliasToCanonical.get(joined) ?? TM_CLUB_ALIASES.get(joined);
   if (hit) return aliasToCanonical.get(hit) ?? hit;
   // Клуб вне реестра топ-5: берём его собственное нормализованное имя ключом.
-  // Мелкие составы отсекаем ниже по размеру, чтобы снимок не раздувался мусором.
-  return joined || null;
+  // Мелкие составы отсекаем ниже по размеру, чтобы снимок не раздувался мусором,
+  // а href-отпечатки (/as monaco/startseite/verein/162) и «без клуба» пропускаем.
+  if (!joined || joined.includes("/") || joined === "without club") return null;
+  return joined;
 }
 
 const clubs: Record<string, TmValuePlayer[]> = {};
