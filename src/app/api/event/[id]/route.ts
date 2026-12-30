@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import { eventSnapshots } from "@/db/schema";
-import { currentEventAlias, getMatch } from "@/lib/engine";
+import { attachLineupValues, currentEventAlias, getMatch } from "@/lib/engine";
 import { eventCacheControl, eventSnapshotTtlMs, etagFor, ifNoneMatchMatches } from "@/lib/etag";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +36,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (hasDb) {
     const row = (await db.select().from(eventSnapshots).where(eq(eventSnapshots.eventId, eventId)).limit(1).catch(() => []))[0];
     if (row && Date.now() - +row.updatedAt < eventSnapshotTtlMs(row.status)) {
-      return respond(row.payload as MatchPayload, req);
+      const payload = row.payload as MatchPayload;
+      // Строка могла быть записана до появления цен Transfermarkt на сервере:
+      // доклеиваем их к составам прямо при отдаче, не дожидаясь пересчёта.
+      if (payload?.detail) attachLineupValues(payload.ev, payload.detail);
+      return respond(payload, req);
     }
     // Свежая строка есть, но устарела — берём через кэш по статусу.
     const cached = row?.status === "in" ? cachedLive : row?.status === "post" ? cachedFinished : cachedUpcoming;

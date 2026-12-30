@@ -4,6 +4,7 @@ import { DataProvider } from "../src/components/data";
 import { EventAnalytics } from "../src/components/EventAnalytics";
 import { MatchRow } from "../src/components/MatchRow";
 import { OddsMovement } from "../src/components/OddsMovement";
+import { SuperExpressBlock } from "../src/components/SuperExpress";
 import { Logo, Photo } from "../src/components/ui";
 import { FormBars } from "../src/components/charts";
 import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
@@ -289,5 +290,16 @@ const tennisMovementHtml = renderToStaticMarkup(
 );
 assert.ok(tennisMovementHtml.includes("player-one.png") && tennisMovementHtml.includes("player-two.png"), "для тенниса должны быть фото обоих игроков");
 assert.ok(!tennisMovementHtml.includes("flag-home.png") && !tennisMovementHtml.includes("flag-away.png"), "фото игрока имеет приоритет над флагом");
+
+// «Супер экспресс на удачу» при входе на страницу должен быть закрыт и
+// открываться только по нажатию на заголовок (aria-expanded=false, групп внутри нет).
+const superExpressHtml = renderToStaticMarkup(
+  <DataProvider initial={{ ...snapshot, superExpress: [] } as unknown as Snapshot}>
+    <SuperExpressBlock />
+  </DataProvider>,
+);
+assert.ok(superExpressHtml.includes("Супер экспресс на удачу"), "заголовок супер-экспресса должен рендериться");
+assert.ok(superExpressHtml.includes('aria-expanded="false"'), "блок супер-экспресса должен стартовать закрытым");
+assert.ok(!superExpressHtml.includes("Уверенный экспресс"), "содержимое блока не должно показываться до нажатия");
 
 console.log("event-card SSR regressions: ok");
