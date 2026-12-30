@@ -33,6 +33,9 @@ const asset: TmValuesAsset = {
       { n: "Danny Welbeck", last: "Welbeck", v: 5_000_000 },
     ],
     "ipswitch town": [{ n: "Christian Walton", last: "Walton", v: 3_000_000 }],
+    rangers: [{ n: "James Tavernier", last: "Tavernier", v: 8_000_000 }],
+    dundee: [{ n: "Simon Murray", last: "Murray", v: 1_000_000 }],
+    "dundee united": [{ n: "Sam Dalby", last: "Dalby", v: 2_000_000 }],
   },
 };
 
@@ -46,6 +49,9 @@ assert.equal(findPlayerValue("Newcastle United", "Schar", asset), 9_000_000);
 assert.equal(findPlayerValue("Ньюкасл", "Шер", asset), 9_000_000, "German Schar from Russian «Шер» must match via the sch variant");
 assert.equal(findPlayerValue("Ньюкасл Юнайтед", "Шер", asset), 9_000_000, "full RU club name «Ньюкасл Юнайтед» must resolve (dropped-token variant)");
 assert.equal(teamSquadValueLabel("Ньюкасл Юнайтед", asset), "€9m", "squad total must resolve by the full club name too");
+assert.equal(findPlayerValue("Рейнджерс", "Тавернье", asset), 8_000_000, "«Рейнджерс» must resolve to rangers via the phonetic skeleton fallback");
+assert.equal(teamSquadValueLabel("Данди", asset), "€1m", "«Данди» must resolve to dundee via the phonetic skeleton fallback");
+assert.equal(teamSquadValueLabel("Данди Юнайтед", asset), "€2m", "full «Данди Юнайтед» must not collapse into plain «Данди»");
 assert.equal(findPlayerValue("Ливерпуль", "Вирц", asset), 100_000_000, "German Wirtz from Russian «Вирц» must match via the w variant");
 assert.equal(findPlayerValue("Челси", "Кайседо", asset), 100_000_000, "«Кайседо» must match Caicedo via k->c / y->i variants");
 assert.equal(findPlayerValue("Челси", "Роджерс", asset), 70_000_000, "«Роджерс» must match Rogers via dzh->g variant");

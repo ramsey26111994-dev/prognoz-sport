@@ -136,7 +136,22 @@ function clubKeyCandidates(teamName: string, asset: TmValuesAsset): string[] {
   const [first, second] = sorted;
   if (!first) return [];
   const limit = first[0].length >= 10 ? 3 : 2;
-  return first[1] <= limit && (!second || second[1] > first[1]) ? [first[0]] : [];
+  if (first[1] <= limit && (!second || second[1] > first[1])) return [first[0]];
+  // Фонетический скелет без гласных: «Рейнджерс» (reyndzhers) далеко от
+  // "rangers" по буквам, но оба дают "rngrs"; «Данди» (dandi) — "dnd" = dundee.
+  const skeleton = (text: string) =>
+    text.replace(/dzh/g, "g").replace(/zh/g, "g").replace(/kh/g, "h").replace(/[^a-z]/g, "").replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1");
+  // Самое длинное название важнее усечённых вариантов: «Данди Юнайтед» не
+  // должен схлопываться в просто «Данди», если оба ключа есть в снимке.
+  const candidatesByLen = [...keys].sort((a, b) => b.length - a.length);
+  for (const candidate of candidatesByLen) {
+    const sk = skeleton(candidate);
+    if (!sk) continue;
+    const hits = Object.keys(asset.clubs).filter((k) => skeleton(k) === sk);
+    if (hits.length === 1) return hits;
+    if (hits.length > 1) break;
+  }
+  return [];
 }
 
 const squadCache = new WeakMap<TmValuesAsset, Map<string, TmValuePlayer[]>>();
