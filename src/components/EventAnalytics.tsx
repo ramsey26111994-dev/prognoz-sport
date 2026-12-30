@@ -783,7 +783,11 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
               </div>
             </>
           ) : (
-            <NoDataBox title="Недостаточно предматчевых данных для вердикта" checks={h2hChecks} />
+            <NoDataBox
+              title={ev.noCalcNote ? "Прогноз пока недоступен" : "Недостаточно предматчевых данных для вердикта"}
+              note={ev.noCalcNote}
+              checks={h2hChecks}
+            />
           )}
         </Block>
 
