@@ -41,7 +41,7 @@ function SuperGroup({ title, description, emptyText, cards, now, tone }: {
 /** Два независимых супер-экспресса: confident — 5 ног, luck — 4–6. */
 export function SuperExpressBlock() {
   const { snap } = useData();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   // Для старых кэшей без нового поля тоже находим super-карточки в общем списке.
   const source = snap.superExpress ?? (snap.express ?? []).filter(isSuperExpress);
   const list = sortExpressesForDisplay(

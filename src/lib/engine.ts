@@ -3280,7 +3280,7 @@ const countLabel = (n: number) => `последние ${n} ${n % 10 === 1 && n !
  * и ложатся готовой строкой на Player.value — клиентский бандл не тянет датасет.
  * Без снимка (generatedAt=null) или вне футбола — ничего не добавляем.
  */
-function attachLineupValues(ev: EvFull, d: Detail) {
+export function attachLineupValues(ev: { cat: Cat; home: string; away: string }, d: Detail) {
   if (ev.cat !== "football" || !TM_VALUES_UPDATED || !d.lineups) return;
   for (const [side, team] of [["home", ev.home], ["away", ev.away]] as const) {
     const lu = d.lineups[side];
@@ -3826,6 +3826,10 @@ export async function getMatch(key: string, wait: number): Promise<{ ev: Ev; det
         liveProb: predictionAllowed && canComputePrediction(cur, en) ? computeLiveProb(cur, en) : null,
       }
     : safeBase;
+
+  // Цены Transfermarkt доклеиваем и к деталям из кэша движка: такой объект мог
+  // быть собран до появления снимка цен, и без этого игрокам не хватало бы поля value.
+  attachLineupValues(cur, outDetail);
 
   return { ev: view(cur, true), detail: outDetail, ready };
 }
