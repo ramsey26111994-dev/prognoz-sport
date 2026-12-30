@@ -28,7 +28,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 18,
+  rulesRev: 19,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -413,7 +413,13 @@ export function analyzeWeakMatchup(
     awayForm.length >= 3 &&
     winShare(homeForm) <= 0.5 &&
     winShare(awayForm) <= 0.5;
-  const weak = standingWeak || formWeak;
+  const tableKnown = Boolean(
+    standing && Number.isFinite(standing.hWinPct) && Number.isFinite(standing.aWinPct),
+  );
+  // Если таблица доступна, только плохая форма не должна объявлять встречу
+  // «слабый–слабый»: оба клуба должны быть слабыми и по сезону. Без таблицы
+  // сохраняем fallback по форме.
+  const weak = standingWeak || (formWeak && !tableKnown);
 
   const standingClear = Boolean(
     standing &&
@@ -1135,11 +1141,11 @@ export function predict(
     // Контора, у которой коэффициент намного выше остальных, просто не обновила линию: выгоды там нет
     const mid = all.map(getV).sort((a, b) => a - b)[Math.floor((all.length - 1) / 2)];
     const arr = all.filter((x) => getV(x) <= mid * CONFIG.quoteSpread);
-    // Коэффициент ниже 1.2 не показываем никогда: если таких линий нет,
-    // линии нет вовсе — дальше считаем по собственной модели.
+    // Если все котировки ниже минимума, оставляем их для add(): там
+    // shownCoef отсечёт кандидат. Не подменяем реальную линию собственной,
+    // потому что это могло бы создать прогноз без доступной ставки.
     const inRange = arr.filter((x) => getV(x) >= CONFIG.oddsMin);
-    if (!inRange.length) return { odds: null, open: null, book: null };
-    const chosen = inRange.reduce((a, b) => (getV(b) > getV(a) ? b : a));
+    const chosen = (inRange.length ? inRange : arr).reduce((a, b) => (getV(b) > getV(a) ? b : a));
     return { odds: getV(chosen), open: getOpen ? (getOpen(chosen) ?? null) : null, book: chosen.book };
   };
 

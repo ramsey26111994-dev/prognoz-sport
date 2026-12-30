@@ -179,4 +179,66 @@ assert.equal(tennisGamesLinePick.sel, "under");
 assert.equal(tennisGamesLinePick.published, false, "the calculated fallback must not enter the bank or statistics");
 assert.equal(tennisGamesLinePick.lowConf, true, `the calculated fallback must remain display-only when it is below the main pool threshold: ${JSON.stringify({ p: tennisGamesLinePick.p, published: tennisGamesLinePick.published, lowConf: tennisGamesLinePick.lowConf })}`);
 
+// Автомобилист — Металлург: форма 5/10 против 3/10, таблица #5/#2,
+// H2H 8–12. При известной сильной таблице плохая форма сама по себе не должна
+// включать weak-vs-weak guard и отбирать все форы.
+const relativeHome = form("relative-home", [
+  [2, 1], [1, 2], [1, 2], [2, 1], [1, 2],
+  [2, 1], [1, 2], [2, 1], [1, 2], [2, 1],
+]);
+const relativeAway = form("relative-away", [
+  [2, 1], [1, 2], [1, 2], [2, 1], [1, 2],
+  [1, 2], [2, 1], [1, 2], [1, 2], [1, 2],
+]);
+const relativeH2hPattern = ["W", "L", "L", "L", "W", "W", "L", "L", "L", "W", "L", "L", "L", "W", "L", "W", "L", "W", "L", "W"] as const;
+const relativeH2h = relativeH2hPattern.map((r, index) =>
+  game(`relative-h2h-${index}`, future - (index + 1) * DAY, r === "W" ? 2 : 1, r === "W" ? 1 : 2),
+);
+const relativeStanding = { hPos: 5, aPos: 2, hWinPct: 20 / 38, aWinPct: 24 / 40, hStreak: -1, aStreak: 0 };
+const relativeEvent = event({ key: "relative-form-advantage", cat: "hockey", sport: "hockey", bo: null });
+assert.equal(
+  analyzeWeakMatchup(relativeEvent, relativeHome, relativeAway, relativeH2h, relativeStanding, now).active,
+  false,
+  "a known strong table must prevent a form-only weak-vs-weak guard",
+);
+assert.equal(
+  analyzeWeakMatchup(relativeEvent, relativeHome, relativeAway, relativeH2h, undefined, now).active,
+  true,
+  "without table data the existing form-only fallback must remain available",
+);
+const relativePick = predict(
+  relativeEvent,
+  {
+    at: now,
+    home: relativeHome,
+    away: relativeAway,
+    h2h: relativeH2h,
+    standing: relativeStanding,
+    injuries: null,
+    injurySource: { name: "test", status: "ok" },
+    odds: {
+      books: [],
+      ot: [],
+      dc: [{ book: "Test", prio: 4, hx: 1.61, xa: 1.53 }],
+      btts: [],
+      totals: [],
+      hcps: [
+        { book: "Test", prio: 5, line: 1.5, h: 1.35, a: 3 },
+        { book: "Test", prio: 5, line: -1.5, h: 3.2, a: 1.3 },
+        // These quotes are below oddsMin. They must not turn into a
+        // model-only +2.5 line while a real +1.5 quote is available.
+        { book: "Test", prio: 5, line: 2.5, h: 1.16, a: 4.5 },
+        { book: "Test", prio: 5, line: -2.5, h: 4.9, a: 1.14 },
+      ],
+    },
+  } as Enrich,
+  freshModel(),
+  now,
+);
+assert.ok(relativePick, "the known table and form data must leave a calculable prediction");
+assert.equal(relativePick.market, "hcp");
+assert.equal(relativePick.sel, "1");
+assert.equal(relativePick.line, 1.5);
+assert.equal(relativePick.odds, 1.35, "a low-quote line must not be replaced by an invented model line");
+
 console.log("weak matchup regressions: ok");
