@@ -5,7 +5,8 @@ export const isExpressKind = (x: Express, kind: ExpressKind): boolean => (x.kind
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const mskDay = (now: number) => Math.floor((now + 3 * HOUR) / DAY);
+/** Номер МСК-дня момента: граница дня — полночь по Москве (UTC+3), а не UTC. */
+export const mskDayOf = (now: number): number => Math.floor((now + 3 * HOUR) / DAY);
 
 /** Ежедневная генерация завтрашнего набора: [21:00, 23:00) МСК. */
 export const DAILY_EXPRESS_WINDOW_START = 21 * 60;
@@ -19,12 +20,12 @@ export function isDailyExpressWindow(now: number): boolean {
 
 /** Только карточки текущего МСК-дня показываем как экспрессы дня. */
 export function isCurrentDayExpress(x: Express, now: number): boolean {
-  return x.day === mskDay(now);
+  return x.day === mskDayOf(now);
 }
 
 /** На главной сейчас нужны также завтрашние карточки по отдельному запросу владельца. */
 export function isCurrentOrTomorrowDayExpress(x: Express, now: number): boolean {
-  const day = mskDay(now);
+  const day = mskDayOf(now);
   return x.day === day || x.day === day + 1;
 }
 
@@ -33,7 +34,7 @@ export function isCurrentOrTomorrowDayExpress(x: Express, now: number): boolean 
  * Рассчитанные карточки специально не фильтруем: их история остаётся в хранилище.
  */
 export function isStalePendingExpress(x: Express, now: number): boolean {
-  return x.status === "pending" && x.day < mskDay(now);
+  return x.status === "pending" && x.day < mskDayOf(now);
 }
 
 /** Экспресс уже мёртв: хотя бы одна нога проиграла — на главную его не показываем, только в архив. */

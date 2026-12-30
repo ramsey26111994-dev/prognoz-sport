@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickEligible } from "../src/lib/express";
 import type { ExpressBuildAttempt, ExpressEvent } from "../src/lib/express";
-import { isDailyExpressWindow } from "../src/lib/expressOrder";
+import { isDailyExpressWindow, mskDayOf } from "../src/lib/expressOrder";
 import type { EvFull, Express, ExpressLeg, Pick } from "../src/lib/types";
 
 const HOUR = 3_600_000;
@@ -428,5 +428,15 @@ assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T19:00:00Z")), true);
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T19:59:59Z")), true);
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T20:00:00Z")), false);
 assert.equal(isDailyExpressWindow(Date.parse("2026-12-27T17:59:59Z")), false);
+
+// Граница МСК-дня для дневных счётчиков: 23:59:59 МСК и 00:00:00 МСК — разные
+// дни, счётчики за сегодня сбрасываются ровно в полночь по Москве, не по UTC.
+const mskLateEvening = Date.parse("2026-12-30T20:59:59Z"); // 23:59:59 МСК 30.12
+const mskMidnight = Date.parse("2026-12-30T21:00:00Z"); // 00:00:00 МСК 31.12
+assert.equal(mskDayOf(mskMidnight) - mskDayOf(mskLateEvening), 1, "midnight MSK flips the day");
+assert.equal(mskDayOf(Date.parse("2026-12-30T21:00:01Z")), mskDayOf(mskMidnight), "just after midnight is already the new day");
+assert.equal(mskDayOf(Date.parse("2026-12-30T00:00:00Z")), mskDayOf(mskLateEvening), "03:00 МСК and 23:59 МСК share the same day");
+assert.equal(mskDayOf(Date.parse("2026-12-29T21:00:00Z")), mskDayOf(mskLateEvening), "00:00:00 and 23:59:59 MSK share the same day");
+assert.equal(mskDayOf(Date.parse("2026-12-29T21:00:00Z")) + 1, mskDayOf(mskMidnight), "next MSK midnight is exactly one day later");
 
 console.log("express daily regressions: ok");

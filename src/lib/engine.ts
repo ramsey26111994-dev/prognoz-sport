@@ -3986,7 +3986,10 @@ export async function getSnapshot(partial = false, force = false): Promise<Snaps
   // должны появляться онлайн, а не ждать следующий фоновый проход.
   await settleAll().catch((e) => log("расчёт завершённых:", String(e).slice(0, 120)));
   reconcileEsportsEvents();
-  if (force || !S.snap || Date.now() - S.snap.at > 20_000) {
+  // Смена МСК-дня в полночь обязана пересобрать снимок даже у свежего кэша:
+  // дневные счётчики (банк «Сегодня», блок модели) считаются от mskDay(now)
+  // и сбрасываются в 00:00 МСК без ручных действий.
+  if (force || !S.snap || Date.now() - S.snap.at > 20_000 || mskDay(S.snap.at) !== mskDay(Date.now())) {
     const now = Date.now();
     const visibleEvents = [...S.events.values()].filter((event) => event.kind !== "esport" || !S.esportsAliases.has(event.key));
     const availableEvents = limitUpcomingBLeague(visibleEvents, now);
