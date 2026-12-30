@@ -1857,20 +1857,20 @@ export function classifyMiss(
     };
 
   // Перебитый тотал на больше при коротком отдыхе одной из команд: темп
-    // обычно ниже расчётного, поэтому причину помечаем усталостью, а не ошибкой тотала.
-    if (p.market === "total" && p.line != null && !p.unit && p.sel === "over" && rest?.home.days != null && rest?.away.days != null) {
-      const tiredDays = Math.min(rest.home.days, rest.away.days);
-      const freshDays = Math.max(rest.home.days, rest.away.days);
-      if (tiredDays <= 2.1 && freshDays - tiredDays >= 1.4)
-        return {
-          tag: "fatigue_factor",
-          tagLabel: "короткий отдых",
-          why: `Тотал на больше не зашёл (${score}): одна из команд отдыхала всего ${f1(tiredDays)} дн. против ${f1(freshDays)} дн. у соперника, темп оказался ниже ожидаемого.`,
-          lesson,
-        };
-    }
+  // обычно ниже расчётного, поэтому причину помечаем усталостью, а не ошибкой тотала.
+  if (p.market === "total" && p.line != null && !p.unit && p.sel === "over" && rest?.home.days != null && rest?.away.days != null) {
+    const tiredDays = Math.min(rest.home.days, rest.away.days);
+    const freshDays = Math.max(rest.home.days, rest.away.days);
+    if (tiredDays <= 2.1 && freshDays - tiredDays >= 1.4)
+      return {
+        tag: "fatigue_factor",
+        tagLabel: "короткий отдых",
+        why: `Тотал на больше не зашёл (${score}): одна из команд отдыхала всего ${f1(tiredDays)} дн. против ${f1(freshDays)} дн. у соперника, темп оказался ниже ожидаемого.`,
+        lesson,
+      };
+  }
 
-    if (p.market === "ml" && /ОТ|Буллиты|Пенальти/i.test(statusStr))
+  if (p.market === "ml" && /ОТ|Буллиты|Пенальти/i.test(statusStr))
     return { tag: "external_shock", tagLabel: "решила концовка", why: `Основное время закончилось вничью, исход решился позже (${statusStr}, ${score}).`, lesson };
 
   if (p.market === "total" && p.line != null && !p.unit) {

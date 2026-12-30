@@ -65,7 +65,9 @@ assert.ok(!filtered.some((pick) => /фор/i.test(pick.label)), "handicap lines 
 const html = renderToStaticMarkup(<TopPicks {...demoContext} />);
 assert.equal((html.match(/data-top-pick=/g) ?? []).length, 3, "SSR must render exactly three recommendation cards");
 assert.ok(html.includes("Тотал угловых · больше 4,5"));
-assert.ok(html.includes("1.75") && html.includes("78%") && html.includes("text-ok"), "the chosen corners coefficient and percentage must be green");
+assert.ok(html.includes("1.75") && html.includes("78%") && html.includes("text-gold"), "the chosen corners coefficient and percentage must be yellow");
+assert.ok(/text-gold[^>]*>\s*1\.75/.test(html) && /text-gold[^>]*>\s*78%/.test(html), "the coefficient and percentage digits themselves must be yellow (text-gold)");
+assert.ok(!/text-ok[^>]*>\s*1\.75/.test(html) && !/text-ok[^>]*>\s*78%/.test(html), "the digits must no longer be green");
 assert.ok(html.includes("2.00") && html.includes("66%"), "every chosen pick must show its coefficient and confidence");
 assert.ok(html.includes("Почему:") && html.includes("4,5"), "each card must include its explanation");
 assert.ok(html.includes("остальные скрыты") && html.includes("Рекомендуем") && html.includes("text-gold"), "the compact block must show the centred yellow Рекомендуем heading");

@@ -213,13 +213,13 @@ export function TopPicks(context: TopPickContext) {
                     {pick.label}
                   </h3>
                   <span
-                    className="tnum shrink-0 text-[17px] font-extrabold leading-none text-ok"
+                    className="tnum shrink-0 text-[17px] font-extrabold leading-none text-gold"
                   >
                     {pick.odds.toFixed(2)}
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-1.5 text-[9px] leading-tight">
-                  <span className="tnum shrink-0 text-[11.5px] font-extrabold text-ok">{pct(pick.probability)}</span>
+                  <span className="tnum shrink-0 text-[11.5px] font-extrabold text-gold">{pct(pick.probability)}</span>
                   {decided && (
                     <span
                       className={`shrink-0 text-[8px] font-extrabold ${pick.status === "won" ? "text-ok" : pick.status === "lost" ? "text-bad" : "text-mut2"}`}
