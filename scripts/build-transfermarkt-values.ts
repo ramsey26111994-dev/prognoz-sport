@@ -162,7 +162,11 @@ const valuationsFiles = pickFiles(files, ["valuation", "market_value"], []);
 console.log(`players files: ${playersFiles.join(", ")}\nvaluations files: ${valuationsFiles.join(", ")}`);
 
 const players = new Map<string, { first: string; last: string; club: string }>();
-for (const row of playersFiles.flatMap((f) => readTable(f))) {
+const bySeasonAsc = [...playersFiles].sort((a, b) => {
+  const y = (f: string) => Number(f.match(/20\d\d/)?.[0] ?? 0);
+  return y(a) - y(b);
+});
+for (const row of bySeasonAsc.flatMap((f) => readTable(f))) {
   const href = col(row, ["href", "url", "link"]);
   const id =
     col(row, ["player_id", "playerid", "id"]) ||
@@ -188,11 +192,64 @@ for (const row of valuationsFiles.flatMap((f) => readTable(f))) {
   if (!old || t >= old.t) latest.set(id, { v, t });
 }
 
-// Registered football clubs: any alias (EN/RU) -> club is in scope.
-const registered = new Set<string>();
+// Registered football clubs: any alias (EN/RU) -> canonical asset key
+// (normalised first alias of the kits-registry entry).
+const aliasToCanonical = new Map<string, string>();
 for (const entry of KIT_ENTRIES) {
   if (entry[0] !== "football") continue;
-  for (const alias of entry.slice(4)) registered.add(normalizeKitName(alias));
+  const canonical = normalizeKitName(entry[4]);
+  for (const alias of entry.slice(4)) aliasToCanonical.set(normalizeKitName(alias), canonical);
+}
+
+// Transfermarkt spells many clubs differently from the registry aliases
+// ("Arsenal FC", "Bayer 04 Leverkusen", "SSC Napoli", "1. FSV Mainz 05"...).
+// Canonicalise by dropping legal-form tokens and known TM name variants.
+const TM_CLUB_ALIASES = new Map<string, string>([
+  ["bayer 04 leverkusen", "bayer leverkusen"],
+  ["olympique marseille", "marseille"],
+  ["as monaco", "monaco"],
+  ["losc lille", "lille"],
+  ["ogc nice", "nice"],
+  ["stade rennais", "rennes"],
+  ["rc lens", "lens"],
+  ["stade brestois", "brest"],
+  ["angers sco", "angers"],
+  ["aj auxerre", "auxerre"],
+  ["le havre ac", "le havre"],
+  ["celta de vigo", "celta vigo"],
+  ["real betis balompie", "real betis"],
+  ["real valladolid", "valladolid"],
+  ["atalanta bergamo", "atalanta"],
+  ["atalanta bc", "atalanta"],
+  ["cagliari calcio", "cagliari"],
+  ["udinese calcio", "udinese"],
+  ["parma calcio", "parma"],
+  ["us sassuolo calcio", "sassuolo"],
+  ["sassuolo calcio", "sassuolo"],
+  ["1 fsv mainz", "mainz"],
+  ["fsv mainz", "mainz"],
+  ["1 fc heidenheim", "heidenheim"],
+  ["1 fc union berlin", "union berlin"],
+  ["tsg hoffenheim", "hoffenheim"],
+]);
+const CLUB_PREFIX_TOKENS = new Set([
+  "fc", "cf", "sc", "ac", "acf", "afc", "rcd", "rc", "ud", "cd", "ca", "us", "ssc", "ss", "as",
+  "ogc", "losc", "aj", "vfl", "vfb", "tsg", "sv", "stade", "fsv", "1",
+]);
+const CLUB_SUFFIX_TOKENS = new Set(["fc", "cf", "sc", "ac", "afc", "cfc", "bc", "calcio", "sco", "ac"]);
+
+function canonicalClubKey(rawName: string): string | null {
+  const normalized = normalizeKitName(rawName);
+  const direct = aliasToCanonical.get(normalized) ?? TM_CLUB_ALIASES.get(normalized);
+  if (direct) return aliasToCanonical.get(direct) ?? direct;
+  const tokens = normalized.split(" ").filter((t) => !/^\d+$/.test(t));
+  const noNumbers = aliasToCanonical.get(tokens.join(" ")) ?? TM_CLUB_ALIASES.get(tokens.join(" "));
+  if (noNumbers) return aliasToCanonical.get(noNumbers) ?? noNumbers;
+  while (tokens.length > 1 && CLUB_PREFIX_TOKENS.has(tokens[0])) tokens.shift();
+  while (tokens.length > 1 && CLUB_SUFFIX_TOKENS.has(tokens[tokens.length - 1])) tokens.pop();
+  const joined = tokens.join(" ");
+  const hit = aliasToCanonical.get(joined) ?? TM_CLUB_ALIASES.get(joined);
+  return hit ? aliasToCanonical.get(hit) ?? hit : null;
 }
 
 const clubs: Record<string, TmValuePlayer[]> = {};
@@ -200,8 +257,8 @@ let kept = 0;
 for (const [id, p] of players) {
   const val = latest.get(id);
   if (!val || !p.club) continue;
-  const clubKey = normalizeKitName(p.club);
-  if (!registered.has(clubKey)) continue;
+  const clubKey = canonicalClubKey(p.club);
+  if (!clubKey) continue;
   const full = [p.first, p.last].filter(Boolean).join(" ").trim() || p.last || id;
   (clubs[clubKey] ??= []).push({ n: full, last: p.last || full, v: val.v });
   kept++;
