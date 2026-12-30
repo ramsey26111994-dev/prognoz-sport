@@ -228,13 +228,17 @@ export function TopPicks(context: TopPickContext) {
                       {pick.status === "won" ? "✓" : pick.status === "lost" ? "✗" : "↺"}
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-[#cbd5e1]" title={pick.reason}>
-                    <b className="font-bold text-fg">Почему:</b> {pick.reason}
-                  </span>
-                  <span className="max-w-[64px] shrink-0 truncate text-[7.5px] text-mut2" title={pick.book}>
+                  <span className="ml-auto max-w-[64px] shrink-0 truncate text-[7.5px] text-mut2" title={pick.book}>
                     {pick.book}
                   </span>
                 </div>
+                {/* Full-wide centred reason: wraps to two lines instead of being squeezed into one truncated line. */}
+                <p
+                  className="mt-0.5 overflow-hidden text-center text-[9px] leading-snug text-[#cbd5e1] [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]"
+                  title={pick.reason}
+                >
+                  <b className="font-bold text-fg">Почему:</b> {pick.reason}
+                </p>
               </article>
             );
           })}

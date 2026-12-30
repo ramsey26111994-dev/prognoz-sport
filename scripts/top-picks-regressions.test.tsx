@@ -70,6 +70,9 @@ assert.ok(/text-gold[^>]*>\s*1\.75/.test(html) && /text-gold[^>]*>\s*78%/.test(h
 assert.ok(!/text-ok[^>]*>\s*1\.75/.test(html) && !/text-ok[^>]*>\s*78%/.test(html), "the digits must no longer be green");
 assert.ok(html.includes("2.00") && html.includes("66%"), "every chosen pick must show its coefficient and confidence");
 assert.ok(html.includes("Почему:") && html.includes("4,5"), "each card must include its explanation");
+assert.ok(/text-center[^>]*>\s*<b[^>]*>Почему:/.test(html), "the why-comment must be centred");
+assert.ok(html.includes("-webkit-line-clamp:2"), "the why-comment must wrap to two lines instead of one truncated line");
+assert.ok(!/truncate[^>]*>\s*<b[^>]*>Почему:/.test(html), "the why-comment must no longer be squeezed into a single truncated line");
 assert.ok(html.includes("остальные скрыты") && html.includes("Рекомендуем") && html.includes("text-gold"), "the compact block must show the centred yellow Рекомендуем heading");
 for (const hidden of ["ТМ 2.5", "ТБ 2.5", "П1 · Команда А", "1X · Команда А", "Модельная оценка без цены"])
   assert.ok(!html.includes(hidden), `non-special or ineligible demo line must not be rendered: ${hidden}`);
@@ -91,6 +94,8 @@ assert.ok(
   "the statistical reason must cite league form and H2H, not H2H alone",
 );
 assert.ok(statPicks.every((pick) => pick.odds >= 1.65), "statistical fill must respect the 1.65 coefficient bar");
+const statLines = statPicks.map((pick) => pick.label.replace(/^[Т][БМ]\s*/, ""));
+assert.equal(new Set(statLines).size, statLines.length, "opposite sides of the same total line must not both be recommended");
 
 const emptyHtml = renderToStaticMarkup(<TopPicks recommendations={[]} specials={null} />);
 assert.ok(emptyHtml.includes("Пока нет трёх линий"), "an empty state must not invent recommendations");

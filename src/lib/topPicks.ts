@@ -181,9 +181,14 @@ const statTotalCandidates = (context: TopPickContext): TopPick[] => {
       { sel: "over", label: `ТБ ${number1(t.line)}`, p: pOverRaw, odds: t.over, noVig: noVigOver },
       { sel: "under", label: `ТМ ${number1(t.line)}`, p: 1 - pOverRaw, odds: t.under, noVig: 1 - noVigOver },
     ];
-    for (const side of sides) {
-      const prob = Math.round(side.p * 10000) / 10000;
-      if (!validProbability(prob) || !validCoef(side.odds)) continue;
+    // One line, one recommendation: never show both ТБ and ТМ of the same
+    // total as two "recommended" bets — keep only the stronger side.
+    const validSides = sides
+      .map((side) => ({ ...side, prob: Math.round(side.p * 10000) / 10000 }))
+      .filter((side) => validProbability(side.prob) && validCoef(side.odds))
+      .sort((a, b) => b.prob - a.prob || b.odds - a.odds);
+    for (const side of validSides.slice(0, 1)) {
+      const prob = side.prob;
       out.push({
         id: `market:total:${side.sel}:${t.line}:null`,
         label: side.label,
