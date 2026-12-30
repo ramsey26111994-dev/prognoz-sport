@@ -89,7 +89,16 @@ function clubKeyCandidates(teamName: string, asset: TmValuesAsset): string[] {
       keys.add(latin.replace(/au/g, "ow")); // «таун» -> town
     }
   }
-  const wanted = new Set(variants);
+  // Полное название может быть длиннее реестрового алиаса («Ньюкасл Юнайтед»
+  // vs «Ньюкасл»): пробуем также варианты без крайнего токена.
+  for (const v of [...keys]) {
+    const toks = v.split(" ").filter(Boolean);
+    if (toks.length >= 2) {
+      keys.add(toks.slice(0, -1).join(" "));
+      keys.add(toks.slice(1).join(" "));
+    }
+  }
+  const wanted = new Set(keys);
   for (const entry of KIT_ENTRIES) {
     if (entry[0] !== "football") continue;
     const aliases = entry.slice(4).map((a) => normalizeKitName(a));
