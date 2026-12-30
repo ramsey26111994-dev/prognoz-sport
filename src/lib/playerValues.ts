@@ -124,6 +124,10 @@ function surnameCandidates(playerName: string): string[] {
     const en = /[\u0400-\u04FF]/.test(clean) ? transliterateRuToEn(clean) : clean;
     const norm = normalizeKitName(en).replace(/ /g, "-");
     if (norm.length >= 3) out.add(norm);
+    // German names are often written Sch- in Latin while Russian «Ш» reads "sh" («Шер» -> Schar).
+    if (norm.includes("sh")) out.add(norm.replace(/sh/g, "sch"));
+    // German W is written «В» in Russian («Вирц» -> Wirtz): try the w-initial variant too.
+    if (norm.startsWith("v")) out.add(`w${norm.slice(1)}`);
     for (const part of norm.split("-")) if (part.length >= 3) out.add(part);
   };
   for (const token of playerName.split(/\s+/)) push(token);

@@ -26,6 +26,7 @@ const asset: TmValuesAsset = {
       { n: "Andreas Pereira", last: "Pereira", v: 18_000_000 },
     ],
     "newcastle united": [{ n: "Fabian Schar", last: "Schar", v: 9_000_000 }],
+    liverpool: [{ n: "Florian Wirtz", last: "Wirtz", v: 100_000_000 }],
   },
 };
 
@@ -36,6 +37,8 @@ assert.equal(findPlayerValue("Fulham", "Бернд Лено", asset), 8_000_000,
 assert.equal(findPlayerValue("Фулхэм", "Басси", asset), 25_000_000);
 // English club + English surname straight through.
 assert.equal(findPlayerValue("Newcastle United", "Schar", asset), 9_000_000);
+assert.equal(findPlayerValue("Ньюкасл", "Шер", asset), 9_000_000, "German Schar from Russian «Шер» must match via the sch variant");
+assert.equal(findPlayerValue("Ливерпуль", "Вирц", asset), 100_000_000, "German Wirtz from Russian «Вирц» must match via the w variant");
 // No confident match -> no guessed price.
 assert.equal(findPlayerValue("Фулхэм", "Зидане", asset), null);
 assert.equal(findPlayerValue("Фулхэм", "М.", asset), null, "a lone initial must never match");
