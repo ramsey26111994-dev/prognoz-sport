@@ -41,7 +41,7 @@ export function Block({
   sub?: string;
   hint?: ReactNode;
   source?: SourceTag | null;
-  /** Chevron in the header expands/collapses the body when set. */
+  /** A centred golden toggle button under the header shows/hides the body. */
   toggleable?: boolean;
   /** Initial state for a toggleable block; false starts collapsed. */
   defaultOpen?: boolean;
@@ -51,34 +51,29 @@ export function Block({
   const expanded = !toggleable || open;
   return (
     <Card className="mb-3 break-inside-avoid p-3">
-      <div className={`${expanded ? "mb-2.5 " : ""}flex flex-wrap items-center gap-2`}>
-        {toggleable ? (
+      <div className={`${toggleable || !expanded ? "" : "mb-2.5 "}flex flex-wrap items-center gap-2`}>
+        <div className="min-w-0 flex-1">
+          {sub && <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</div>}
+          <h2 className="text-[14px] font-bold leading-snug">{title}</h2>
+        </div>
+        {hint && <span className="text-right text-[11px] text-mut2">{hint}</span>}
+        {source && <Source tag={source} />}
+      </div>
+      {toggleable && (
+        <div className="mt-2.5 flex justify-center">
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-label={open ? `Свернуть блок: ${title}` : `Показать блок: ${title}`}
-            className="flex min-w-[165px] flex-1 items-center gap-2 text-left"
+            className="inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold/15 px-5 py-2 text-[13px] font-extrabold leading-none text-gold shadow-[0_0_14px_rgba(251,191,36,0.18)] transition hover:bg-gold/25"
           >
-            <span className="min-w-0">
-              {sub && <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</span>}
-              <span className="block text-[14px] font-bold leading-snug">{title}</span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-panel2 px-2 py-1 text-[10px] font-bold leading-none text-mut transition-colors hover:text-fg">
-              {open ? "Свернуть" : "Нажми"}
-              <IconChevron size={11} className={`transition-transform ${open ? "rotate-90" : ""}`} />
-            </span>
+            {open ? "Свернуть" : "Нажми"}
+            <IconChevron size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
           </button>
-        ) : (
-          <div className="min-w-0 flex-1">
-            {sub && <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</div>}
-            <h2 className="text-[14px] font-bold leading-snug">{title}</h2>
-          </div>
-        )}
-        {hint && <span className="text-right text-[11px] text-mut2">{hint}</span>}
-        {source && <Source tag={source} />}
-      </div>
-      {expanded && children}
+        </div>
+      )}
+      {expanded && (toggleable ? <div className="mt-2.5">{children}</div> : children)}
     </Card>
   );
 }
