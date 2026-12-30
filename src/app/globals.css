@@ -118,3 +118,20 @@ button {
     animation: none;
   }
 }
+@keyframes top-pick-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+.top-pick-icon {
+  animation: top-pick-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-pick-icon {
+    animation: none;
+  }
+}

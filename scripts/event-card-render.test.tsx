@@ -181,9 +181,9 @@ const liveRow = renderToStaticMarkup(
 );
 assert.ok(liveRow.includes("LIVE"), "the explicit live tab still marks live rows");
 
-// Блок оценок показывает до четырёх строк по нашему шансу, даже если у них
-// низкий коэффициент: это оценка модели, а не опубликованная ставка.
-const recommendation = (index: number, p: number) => ({
+// Блок топ-3 показывает ровно три линии с реальной ценой по нашему шансу.
+// Линия без коэффициента (ниже минимума 1.20) не является ставкой и не берётся.
+const recommendation = (index: number, p: number, odds = 1.9) => ({
   market: "total" as const,
   sel: "over" as const,
   label: `Оценка ${index}`,
@@ -193,9 +193,9 @@ const recommendation = (index: number, p: number) => ({
   pRaw: p,
   pStat: p,
   noVigP: null,
-  odds: 1.1,
+  odds,
   fair: 1 / p,
-  book: null,
+  book: odds >= 1.2 ? "TestBook" : null,
   edge: null,
   ev: null,
   safe: false,
@@ -216,11 +216,13 @@ const recommendationsHtml = renderToStaticMarkup(
     />
   </DataProvider>,
 );
-for (const index of [1, 2, 3, 4]) assert.ok(recommendationsHtml.includes(`Оценка ${index}`), `SSR must show assessment ${index}`);
-const assessmentPositions = [1, 2, 3, 4].map((index) => recommendationsHtml.indexOf(`Оценка ${index}`));
+for (const index of [1, 2, 3]) assert.ok(recommendationsHtml.includes(`Оценка ${index}`), `SSR must show assessment ${index}`);
+const assessmentPositions = [1, 2, 3].map((index) => recommendationsHtml.indexOf(`Оценка ${index}`));
 assert.ok(assessmentPositions.every((position, index) => index === 0 || assessmentPositions[index - 1] < position), "SSR must sort assessments by descending probability");
-assert.ok(!recommendationsHtml.includes("Оценка 5"), "SSR must cap the block at four assessments");
-assert.equal((recommendationsHtml.match(/только оценка модели/g) ?? []).length, 4, "low-coefficient assessments must remain visible");
+assert.ok(!recommendationsHtml.includes("Оценка 4") && !recommendationsHtml.includes("Оценка 5"), "SSR must show only the top three assessments");
+assert.ok(!recommendationsHtml.includes("Оценка 9"), "a high estimate whose coefficient is below the minimum must not be shown");
+assert.equal((recommendationsHtml.match(/data-top-pick=/g) ?? []).length, 3, "the compact block must render exactly three picks");
+assert.ok(recommendationsHtml.includes("1.90"), "each pick must show its bookmaker coefficient");
 
 const renderComparison = (openH: number | null, openA: number | null = 3.8) =>
   renderToStaticMarkup(
