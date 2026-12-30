@@ -1806,6 +1806,8 @@ async function buildEnrich(ev: EvFull): Promise<Enrich> {
           aPos: ar.pos,
           hWinPct: hr.played ? hr.w / hr.played : 0.5,
           aWinPct: ar.played ? ar.w / ar.played : 0.5,
+          hPpg: hr.played ? hr.pts / hr.played : null,
+          aPpg: ar.played ? ar.pts / ar.played : null,
           hStreak: streakOf(games.home),
           aStreak: streakOf(games.away),
         };

@@ -355,7 +355,7 @@ export interface Enrich {
   rating?: { h: number; a: number } | null;
   /** Турнирная таблица и текущая серия: лидер конференции и серия побед должны
    *  влиять на фаворита, а не только на последние 10 игр и линию. */
-  standing?: { hPos: number; aPos: number; hWinPct: number; aWinPct: number; hStreak: number; aStreak: number } | null;
+  standing?: { hPos: number; aPos: number; hWinPct: number; aWinPct: number; hStreak: number; aStreak: number; hPpg?: number | null; aPpg?: number | null } | null;
   /** Матчи команд из второго источника: в них есть угловые и карточки каждого матча */
   apiMatches?: { home: unknown[]; away: unknown[] } | null;
   tennisRanks?: {

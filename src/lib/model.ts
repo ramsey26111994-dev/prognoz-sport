@@ -28,7 +28,7 @@ export const CONFIG: Config = {
   modelVersion: "v4.7-selflearn",
   /** Ревизия правил отбора: при повышении repickOutdated пересчитывает все
    *  ожидающие прогнозы (без смены modelVersion, чтобы не сбрасывать Platt). */
-  rulesRev: 19,
+  rulesRev: 20,
   statWeight: 0.21,
   statWeightMin: 0,
   statWeightMax: 0.5,
@@ -335,7 +335,17 @@ const h2hRecent = (g: Game[]) => {
     if (result === "W") wins += k;
     else if (result === "D") wins += 0.5 * k;
   });
-  return (wins + 1) / (w + 2); // априор — 2 условные встречи на 50/50
+  const recent = (wins + 1) / (w + 2); // априор — 2 условные встречи на 50/50
+  // Целиком выборка: баланс 11–9 за 20 встреч не должен отменяться случайными
+  // 4–1 в свежих пяти, и наоборот. Смешиваем оба сигнала.
+  let fullWins = 0;
+  for (const x of g) {
+    const result = gameResult(x);
+    if (result === "W") fullWins += 1;
+    else if (result === "D") fullWins += 0.5;
+  }
+  const full = (fullWins + 1) / (g.length + 2);
+  return 0.55 * recent + 0.45 * full;
 };
 const h2hShiftPp = (g: Game[]) => (h2hRecent(g) - 0.5) * CONFIG.h2hWeight * 100;
 
@@ -855,7 +865,9 @@ export function predict(
   // давал 64%, а модель печатала 74% из рынка).
   const catStatW = Math.max(lw.statWeightByCat[ev.cat] ?? st.statWeight, ev.cat === "tennis" ? 0.12 : 0);
   const sampleScale = m ? clamp(m.n / 6, 0.35, 1) : 0;
-  const ws = m ? catStatW * sampleScale : 0;
+  // Котировку с маржой немного урезаем: +10 п.п. веса статистике, чтобы форма
+  // последних игр, H2H и место в таблице не тонули в чистой линии рынка.
+  const ws = m ? clamp(catStatW * sampleScale + 0.1, 0, 0.6) : 0;
   // Независимая от котировки база: не меньше трёх игр у более слабой стороны,
   // либо Elo-рейтинг, либо оба теннисных рейтинга. Без неё оценка — это почти
   // чистая котировка букмекера, и такие события прогнозом не берём.
@@ -869,10 +881,23 @@ export function predict(
   const stg = e.standing;
   let standingShift = 0;
   if (stg && stg.hPos != null && stg.aPos != null) {
-    standingShift = clamp(stg.hWinPct - stg.aWinPct, -0.12, 0.12) * 0.5
-      + clamp(stg.aPos - stg.hPos, -10, 10) * 0.002
-      + clamp(stg.hStreak - stg.aStreak, -3, 3) * 0.01;
-    shift += clamp(standingShift, -0.08, 0.08);
+    // Очки за игру честнее доли побед: ничьи и овертаймы её искажают.
+    const seasonDiff = stg.hPpg != null && stg.aPpg != null
+      ? clamp(stg.hPpg - stg.aPpg, -1.2, 1.2) * 0.035
+      : clamp(stg.hWinPct - stg.aWinPct, -0.12, 0.12) * 0.5;
+    standingShift = seasonDiff
+      + clamp(stg.aPos - stg.hPos, -12, 12) * 0.0035
+      + clamp(stg.hStreak - stg.aStreak, -3, 3) * 0.012;
+    shift += clamp(standingShift, -0.09, 0.09);
+  }
+  // Форма последних игр — отдельный сдвиг поверх шайб/голов в стат-модели:
+  // серия побед и поражений сама по себе сигнал, а не только средний тотал.
+  let formShiftPp = 0;
+  const formN = Math.min(homeG.length, awayG.length);
+  if (formN >= 3) {
+    const formDiff = winRate(homeG.slice(0, 10)) - winRate(awayG.slice(0, 10));
+    formShiftPp = clamp(formDiff, -0.4, 0.4) * 15 * clamp(formN / 6, 0.35, 1);
+    shift += formShiftPp / 100;
   }
   // В баскетболе вклад каждого игрока посчитан отдельно и уже внутри статистической модели (см. impact.ts)
   const imp = ev.cat === "basketball" ? (e.impact ?? null) : null;
@@ -1558,7 +1583,7 @@ export function predict(
     details.push({
       name: `Форма (${Math.min(10, homeG.length)} / ${Math.min(10, awayG.length)} матчей)`,
       value: `${ev.home}: ${wl(homeG)} (${f1(H.gf)}:${f1(H.ga)}) · ${ev.away}: ${wl(awayG)} (${f1(A.gf)}:${f1(A.ga)})`,
-      impact: m?.mean ? `ожидание ${f1(m.mean[0])} : ${f1(m.mean[1])}` : `победа П1 ${Math.round((m?.h ?? 0.5) * 100)}%`,
+      impact: `${m?.mean ? `ожидание ${f1(m.mean[0])} : ${f1(m.mean[1])}` : `победа П1 ${Math.round((m?.h ?? 0.5) * 100)}%`} · форма ${formShiftPp >= 0 ? "+" : ""}${f1(formShiftPp)} п.п.`,
     });
   }
 
@@ -1581,7 +1606,7 @@ export function predict(
         h2hTotal != null
           ? `исход: сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п.; тотал: вероятности ТМ/ТБ смещены к ${h2hTotal.toFixed(2)} (затухание: последние 12 встреч)`
           : h2h.length >= 3
-            ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (затухание: последние 5 встреч)`
+            ? `сдвиг ${h2hShiftPp(h2h).toFixed(1)} п.п. (последние 5 встреч с затуханием + вся выборка)`
             : "мало данных (вес 0)",
     });
   }

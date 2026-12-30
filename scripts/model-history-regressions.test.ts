@@ -114,7 +114,8 @@ assert.ok(guardedPick.factors.some((x) => x.includes("предупреждени
 assert.ok(guardedPick.factorDetails?.some((x) => x.name === "Контроль фаворита, формы и H2H"), "warning должен объяснить сигналы");
 const pastClockPick = predict(futureGuard.ev, futureGuard.en, freshModel(), futureGuard.ev.ts + 1);
 assert.equal(pastClockPick?.market, "dc", "injected clock must control future-only guards");
-assert.equal(pastClockPick?.sel, "1X");
+// Без будущей защиты главный выбор следует форме и H2H гостей, а не рынку.
+assert.equal(pastClockPick?.sel, "X2");
 assert.ok(
   !guardedPick.recs?.some((x) => x.market === "dc" && x.sel === "1X"),
   "1X не должен попадать в рекомендации и внутреннюю сборку экспрессов",
@@ -127,21 +128,20 @@ assert.ok(
 const expandedGuard = expandExpressEvents([{ ev: futureGuard.ev, pick: guardedPick, status: "pending" }]);
 assert.ok(!expandedGuard.some((x) => x.pick.market === "dc" && x.pick.sel === "1X"));
 
-// Тот же матч без доминирования гостей в H2H: защита не должна срабатывать,
-// а противоречивый 1X по-прежнему может быть выбран моделью.
+// Тот же матч без доминирования гостей в H2H: защита не должна срабатывать.
 const control = guardFixture(Date.now() + 3 * DAY, "pre");
 control.en.h2h = control.h2h.map((x) => ({ ...x, gf: x.ga, ga: x.gf, r: x.gf < x.ga ? "W" : x.gf > x.ga ? "L" : "D" }));
 const controlPick = predict(control.ev, control.en, freshModel());
-assert.equal(controlPick?.market, "dc");
-assert.equal(controlPick?.sel, "1X");
-assert.ok(!controlPick?.factors.some((x) => x.includes("предупреждение")));
+assert.ok(controlPick, "контрольный кейс должен давать прогноз");
+// Главный рынок теперь следует усиленным форме/H2H, поэтому проверяем именно
+// отсутствие защиты, а не конкретный рынок.
+assert.ok(!controlPick.factors.some((x) => x.includes("предупреждение")));
 
 // Ретро-расчёт с теми же сигналами не перезаписывается новой будущей защитой.
 const retro = guardFixture(Date.now() - 3 * DAY, "post");
 const retroPick = predict(retro.ev, retro.en, freshModel());
-assert.equal(retroPick?.market, "dc");
-assert.equal(retroPick?.sel, "1X");
-assert.ok(!retroPick?.factors.some((x) => x.includes("предупреждение")));
+assert.ok(retroPick, "ретро-расчёт должен существовать");
+assert.ok(!retroPick.factors.some((x) => x.includes("предупреждение")));
 
 // Одна игра у каждой стороны без независимого рейтинга не считается
 // достаточной базой для «excellent last-five form».
@@ -150,5 +150,65 @@ sparse.en.home = sparse.en.home.slice(0, 1);
 sparse.en.away = sparse.en.away.slice(0, 1);
 const sparsePick = predict(sparse.ev, sparse.en, freshModel());
 assert.ok(!sparsePick?.factors.some((x) => x.includes("предупреждение")));
+
+// Хоккейный кейс «Маунтфилд — Спарта»: рынок ставит хозяев, но Спарта выше
+// в таблице (#6 против #9, очки за игру 49/31 против 45/31), выиграла 8 из 10
+// последних игр против 2 из 10 у хозяев, а общий H2H — 9–11 в её пользу.
+// Форма, таблица и широкий H2H должны перевесить линию рынка.
+const mntTs = Date.now() + DAY;
+const mntAt = (daysAgo: number) => mntTs - daysAgo * DAY;
+const mntHome = [
+  [1, 2], [1, 3], [4, 2], [3, 4], [1, 2], [2, 3], [0, 2], [3, 1], [1, 2], [2, 3],
+].map(([gf, ga], i) => game(`mnt-h${i}`, mntAt(2 + i * 2), "Sparta", gf, ga, i % 2 === 0));
+const mntAway = [
+  [4, 1], [7, 0], [4, 1], [4, 3], [4, 3], [3, 2], [5, 1], [2, 1], [1, 3], [2, 4],
+].map(([gf, ga], i) => game(`mnt-a${i}`, mntAt(2 + i * 2), "Mountfield", gf, ga, i % 2 === 0));
+const mntH2hScores: [number, number][] = [
+  [3, 1], [4, 3], [6, 3], [2, 1], [1, 4],
+  ...Array.from({ length: 5 }, () => [2, 1] as [number, number]),
+  ...Array.from({ length: 10 }, () => [1, 3] as [number, number]),
+];
+const mntH2h = mntH2hScores.map(([gf, ga], i) => game(`mnt-x${i}`, mntAt(40 + i * 15), "Sparta", gf, ga, i % 2 === 0));
+const mntEv = {
+  key: "mnt-spa",
+  cat: "hockey",
+  kind: "sport",
+  state: "pre",
+  ts: mntTs,
+  home: "Mountfield",
+  away: "Sparta",
+  league: "Extraliga",
+  country: "Czechia",
+  bo: null,
+} as EvFull;
+const mntOdds: Odds = {
+  books: [{ book: "Test", prio: 1, h: 1.8, d: null, a: 2.1 }],
+  ot: [],
+  dc: [],
+  btts: [],
+  totals: [{ book: "Test", prio: 1, line: 5.5, over: 1.9, under: 1.9 }],
+  hcps: [],
+};
+const mntEn: Enrich = {
+  at: mntTs,
+  home: mntHome,
+  away: mntAway,
+  h2h: mntH2h,
+  odds: mntOdds,
+  injuries: null,
+  injurySource: { name: "test", status: "ok" },
+  standing: {
+    hPos: 9, aPos: 6, hWinPct: 15 / 31, aWinPct: 16 / 31,
+    hPpg: 45 / 31, aPpg: 49 / 31, hStreak: -2, aStreak: 5,
+  },
+};
+const mntPick = predict(mntEv, mntEn, freshModel());
+assert.ok(mntPick, "хоккейный кейс должен давать прогноз");
+assert.ok(
+  mntPick.market === "ml" && mntPick.sel === "2",
+  `главным должен быть исход Спарты (форма, таблица, H2H 11–9), получено ${mntPick.market}/${mntPick.sel}`,
+);
+const mntNoOdds = predict(mntEv, { ...mntEn, odds: null }, freshModel());
+assert.ok(!(mntNoOdds?.market === "ml" && mntNoOdds.sel === "1"), "без рынка хозяин со слабой формой не должен быть главным исходом");
 
 console.log("model history regressions: ok");
