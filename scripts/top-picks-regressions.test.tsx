@@ -72,6 +72,24 @@ assert.ok(html.includes("остальные скрыты") && html.includes("Р�
 for (const hidden of ["ТМ 2.5", "ТБ 2.5", "П1 · Команда А", "1X · Команда А", "Модельная оценка без цены"])
   assert.ok(!html.includes(hidden), `non-special or ineligible demo line must not be rendered: ${hidden}`);
 
+// Statistical fallback: with no special-market data, totals priced by the
+// bookmaker are filled from recent championship form blended with H2H.
+const statPicks = selectTopPicks({
+  recommendations: [],
+  specials: null,
+  homeGames: demoContext.homeGames,
+  awayGames: demoContext.awayGames,
+  h2hGames: demoContext.h2hGames,
+  totals: [{ line: 2.5, over: 2.0, under: 1.8, book: "Bet365" }],
+});
+assert.ok(statPicks.length >= 1, "statistical totals must fill an otherwise empty block");
+assert.ok(statPicks[0].label.startsWith("ТМ"), "the low combined form must favour the under");
+assert.ok(
+  statPicks[0].reason.includes("чемпионата") && statPicks[0].reason.includes("личным встречам"),
+  "the statistical reason must cite league form and H2H, not H2H alone",
+);
+assert.ok(statPicks.every((pick) => pick.odds >= 1.65), "statistical fill must respect the 1.65 coefficient bar");
+
 const emptyHtml = renderToStaticMarkup(<TopPicks recommendations={[]} specials={null} />);
 assert.ok(emptyHtml.includes("Пока нет трёх линий"), "an empty state must not invent recommendations");
 assert.equal((emptyHtml.match(/data-top-pick=/g) ?? []).length, 0);
