@@ -141,9 +141,21 @@ export interface PredView extends Pick {
   updatedToday?: boolean;
 }
 
+export type KitPattern =
+  | "plain"
+  | "stripes"
+  | "hoops"
+  | "halves"
+  | "sash"
+  | "sleeves"
+  | "band"
+  | "cross";
+
 export interface TeamColors {
   primary: string;
   secondary: string;
+  /** Signature kit pattern in the secondary colour; absent = plain shirt. */
+  pattern?: KitPattern;
 }
 
 export interface Ev {

@@ -1,6 +1,7 @@
 import type { Cat, EvFull, Injury, Leader, Lineup, Odds, Player, SourceTag, TableRow, TeamColors } from "./types";
 import { countryFlagUrl, getJson, getText, norm, teamPalette } from "./http";
 import { fillLeaderPhotos, uniqueLeaders, type LeaderPhotoCandidate } from "./leaders";
+import { kitForTeam } from "./kits";
 
 /**
  * Многоуровневая система профильных источников по видам спорта.
@@ -418,19 +419,23 @@ export async function espnStates(slug: string): Promise<Map<string, { state: "pr
 
 export async function resolveTeamColors(ev: EvFull): Promise<{ home: TeamColors; away: TeamColors }> {
   const def = { home: teamPalette(ev.home, false), away: teamPalette(ev.away, true) };
+  // Реальные клубные формы (цвета + узор) для топ-5 лиг, НХЛ, КХЛ и НБА —
+  // приоритетно, по обоим написаниям названия (EN из ESPN/API, RU из Flashscore).
+  const kitHome = kitForTeam(ev.home, ev.cat) ?? kitForTeam(ev.ref?.hs, ev.cat);
+  const kitAway = kitForTeam(ev.away, ev.cat) ?? kitForTeam(ev.ref?.as, ev.cat);
+  if (kitHome && kitAway) return { home: kitHome, away: kitAway };
   const slug = espnSlugFor(ev);
-  if (!slug) return def;
-  const meta = await espnLeagueMeta(slug).catch(() => null);
-  if (!meta) return def;
+  const meta = slug ? await espnLeagueMeta(slug).catch(() => null) : null;
   const find = (s: string, name: string) => {
+    if (!meta) return null;
     const ns = norm(s);
     const nn = norm(name);
     for (const [k, v] of meta.colors) if (k === ns || k === nn || (ns.length >= 4 && k.includes(ns))) return v;
     return null;
   };
   return {
-    home: find(ev.ref?.hs ?? "", ev.home) ?? def.home,
-    away: find(ev.ref?.as ?? "", ev.away) ?? def.away,
+    home: kitHome ?? find(ev.ref?.hs ?? "", ev.home) ?? def.home,
+    away: kitAway ?? find(ev.ref?.as ?? "", ev.away) ?? def.away,
   };
 }
 
