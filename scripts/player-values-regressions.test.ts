@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { findPlayerValue, formatEurValue, transliterateRuToEn, type TmValuesAsset } from "../src/lib/playerValues";
+
+// Russian surnames from lineup sources transliterate to Transfermarkt spellings.
+assert.equal(transliterateRuToEn("Лено"), "leno");
+assert.equal(transliterateRuToEn("Гарсия"), "garsia"); // EN "Garcia" (with c) is caught by the squad fuzzy match
+assert.equal(transliterateRuToEn("Ндойе"), "ndoye");
+assert.equal(transliterateRuToEn("Шер"), "sher");
+assert.equal(transliterateRuToEn("Бёрн"), "bern");
+
+// Compact EUR formatting used on the board.
+assert.equal(formatEurValue(8_000_000), "€8m");
+assert.equal(formatEurValue(12_500_000), "€12,5m");
+assert.equal(formatEurValue(750_000), "€750k");
+assert.equal(formatEurValue(0), null);
+assert.equal(formatEurValue(null), null);
+
+const asset: TmValuesAsset = {
+  generatedAt: "2026-12-01T00:00:00.000Z",
+  source: "test",
+  clubs: {
+    fulham: [
+      { n: "Bernd Leno", last: "Leno", v: 8_000_000 },
+      { n: "Calvin Bassey", last: "Bassey", v: 25_000_000 },
+      { n: "Rodrigo Muniz", last: "Muniz", v: 20_000_000 },
+      { n: "Andreas Pereira", last: "Pereira", v: 18_000_000 },
+    ],
+    "newcastle united": [{ n: "Fabian Schar", last: "Schar", v: 9_000_000 }],
+  },
+};
+
+// Club resolved by Russian name, player by transliterated surname.
+assert.equal(findPlayerValue("Фулхэм", "Лено", asset), 8_000_000);
+assert.equal(findPlayerValue("Fulham", "Бернд Лено", asset), 8_000_000, "full Russian name must match by surname");
+// Fuzzy squad match: RU «Басси» vs EN Bassey (common transliteration drift).
+assert.equal(findPlayerValue("Фулхэм", "Басси", asset), 25_000_000);
+// English club + English surname straight through.
+assert.equal(findPlayerValue("Newcastle United", "Schar", asset), 9_000_000);
+// No confident match -> no guessed price.
+assert.equal(findPlayerValue("Фулхэм", "Зидане", asset), null);
+assert.equal(findPlayerValue("Фулхэм", "М.", asset), null, "a lone initial must never match");
+// Unknown club with city-only ambiguity stays empty.
+assert.equal(findPlayerValue("Лос-Анджелес", "Джеймс", asset), null);
+
+console.log("player values regressions: ok");

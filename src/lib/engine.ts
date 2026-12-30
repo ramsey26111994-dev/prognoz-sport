@@ -123,6 +123,7 @@ import {
 } from "./model";
 import { countryFlagUrl, norm, sleep, teamPalette } from "./http";
 import { kitForTeam } from "./kits";
+import { TM_VALUES_UPDATED, findPlayerValue, formatEurValue } from "./playerValues";
 
 type Row = Omit<typeof predictions.$inferSelect, "pick" | "id"> & { pick: Pick };
 
@@ -3273,6 +3274,25 @@ const RECENT_NOTE = "Расчёт по последним матчам: сезо
 const countLabel = (n: number) => `последние ${n} ${n % 10 === 1 && n !== 11 ? "матч" : n >= 2 && n <= 4 ? "матча" : "матчей"}`;
 
 /** Составы, лидеры и потери. Сначала официальные источники, затем вывод по протоколам последних матчей. */
+/**
+ * Рыночные цены Transfermarkt рядом с игроками футбольных составов.
+ * Цены резолвятся на сервере по датированному CC0-снимку (см. playerValues.ts)
+ * и ложатся готовой строкой на Player.value — клиентский бандл не тянет датасет.
+ * Без снимка (generatedAt=null) или вне футбола — ничего не добавляем.
+ */
+function attachLineupValues(ev: EvFull, d: Detail) {
+  if (ev.cat !== "football" || !TM_VALUES_UPDATED || !d.lineups) return;
+  for (const [side, team] of [["home", ev.home], ["away", ev.away]] as const) {
+    const lu = d.lineups[side];
+    if (!lu) continue;
+    const players = [...lu.units.flatMap((u) => u.rows.flat()), ...lu.bench];
+    for (const player of players) {
+      const label = formatEurValue(findPlayerValue(team, player.name));
+      if (label) player.value = label;
+    }
+  }
+}
+
 async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
   const cat = ev.cat;
   const [hg, ag] = [en?.home ?? [], en?.away ?? []];
@@ -3333,6 +3353,7 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
       };
     };
     d.lineups = { home: five(0), away: five(1), checks: joined };
+    attachLineupValues(ev, d);
     return;
   }
 
@@ -3387,6 +3408,7 @@ async function squadBlocks(ev: EvFull, en: Enrich | null, d: Detail) {
   // Сайты, закрытые для нас целиком, закрыты и для составов со статистикой
   const shut = jc.filter((c) => c.status === "403" || c.status === "rate");
   d.lineups = { ...five, checks: joinChecks(lc, five.home || five.away ? [] : shut) };
+  attachLineupValues(ev, d);
 
   // Лидеры. ESPN даёт сезонную статистику, а протоколы — фото того же
   // игрока. Не отдаём официальный список с пустыми аватарками, если фото

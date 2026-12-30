@@ -18,7 +18,7 @@ import type { Cat, KitPattern, TeamColors } from "./types";
 
 type KitEntry = [cat: Cat, primary: string, secondary: string, pattern: KitPattern, ...aliases: string[]];
 
-const KITS: KitEntry[] = [
+export const KIT_ENTRIES: KitEntry[] = [
   // ---------- Англия · Premier League ----------
   ["football", "#EF0107", "#FFFFFF", "sleeves", "Arsenal", "Арсенал"],
   ["football", "#670E36", "#95BFE5", "sleeves", "Aston Villa", "Астон Вилла"],
@@ -237,7 +237,7 @@ export function normalizeKitName(name: string): string {
 const PREFIXES = ["fc ", "фк ", "fk ", "sk ", "ск ", "hc ", "хк ", "bk ", "бк ", "hockey club ", "football club ", "хоккейный клуб ", "футбольный клуб "];
 const SUFFIXES = [" hockey club", " football club", " хоккейный клуб", " футбольный клуб"];
 
-function nameVariants(name: string): string[] {
+export function kitNameVariants(name: string): string[] {
   const n = normalizeKitName(name);
   const out = new Set<string>([n]);
   for (const p of PREFIXES) if (n.startsWith(p)) out.add(n.slice(p.length));
@@ -246,7 +246,7 @@ function nameVariants(name: string): string[] {
 }
 
 const BY_KEY = new Map<string, TeamColors>();
-for (const [cat, primary, secondary, pattern, ...aliases] of KITS) {
+for (const [cat, primary, secondary, pattern, ...aliases] of KIT_ENTRIES) {
   const spec: TeamColors = { primary, secondary, ...(pattern !== "plain" ? { pattern } : {}) };
   for (const alias of aliases) {
     const key = normalizeKitName(alias);
@@ -258,7 +258,7 @@ for (const [cat, primary, secondary, pattern, ...aliases] of KITS) {
 /** Real club colours/pattern for a team name, or null when not registered. */
 export function kitForTeam(name: string | null | undefined, cat?: Cat): TeamColors | null {
   if (!name?.trim()) return null;
-  for (const variant of nameVariants(name)) {
+  for (const variant of kitNameVariants(name)) {
     if (cat) {
       const hit = BY_KEY.get(`${cat}:${variant}`);
       if (hit) return { ...hit };

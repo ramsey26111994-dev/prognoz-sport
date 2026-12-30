@@ -1,0 +1,182 @@
+/**
+ * Builds src/data/transfermarkt-values.json from a Transfermarkt CC0 dataset
+ * checkout (players + player valuations), filtered to the football clubs in
+ * the src/lib/kits.ts registry (top-5 leagues).
+ *
+ * Source: https://github.com/dcaribou/transfermarkt-datasets (CC0-1.0),
+ * files are fetched from its public DVC/R2 storage by
+ * scripts/fetch-transfermarkt-data.py (run monthly by the
+ * transfermarkt-values GitHub workflow; can also be run manually):
+ *
+ *   python3 scripts/fetch-transfermarkt-data.py --out /tmp/tm-data
+ *   npx tsx scripts/build-transfermarkt-values.ts --dir /tmp/tm-data
+ *
+ * Column matching is deliberately tolerant (raw acquirer files and prepared
+ * files differ slightly): player_id/id, first_name, last_name,
+ * current_club_name/club_name, date, market_value_in_eur/market_value.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { KIT_ENTRIES, normalizeKitName } from "../src/lib/kits";
+import type { TmValuePlayer, TmValuesAsset } from "../src/lib/playerValues";
+
+function arg(name: string, fallback: string): string {
+  const i = process.argv.indexOf(name);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+}
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile()) out.push(full);
+  }
+  return out;
+}
+
+function pickFile(files: string[], mustInclude: string[], mustExclude: string[]): string {
+  const candidates = files
+    .filter((f) => /\.(csv|json|jsonl)$/i.test(f))
+    .filter((f) => {
+      const name = basename(f).toLowerCase();
+      return mustInclude.every((m) => name.includes(m)) && mustExclude.every((m) => !name.includes(m));
+    })
+    .sort((a, b) => statSync(b).size - statSync(a).size);
+  if (!candidates[0]) throw new Error(`no data file matching ${mustInclude.join("+")} (excluding ${mustExclude.join(",")}) in dataset dir`);
+  return candidates[0];
+}
+
+type Row = Record<string, string>;
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((c) => c !== "")) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function readTable(file: string): Row[] {
+  const text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+  const first = text.trimStart().charAt(0);
+  if (first === "[") {
+    const arr = JSON.parse(text) as Record<string, unknown>[];
+    return arr.map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase().trim(), v == null ? "" : String(v)])));
+  }
+  if (first === "{") {
+    return text.split(/\r?\n/).filter((l) => l.trim()).map((l) => {
+      const o = JSON.parse(l) as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase().trim(), v == null ? "" : String(v)]));
+    });
+  }
+  const [header, ...data] = parseCsv(text);
+  if (!header) return [];
+  const cols = header.map((h) => h.toLowerCase().trim());
+  return data.map((cells) => Object.fromEntries(cols.map((c, i) => [c, cells[i] ?? ""])));
+}
+
+function col(row: Row, names: string[]): string {
+  for (const n of names) if (row[n] !== undefined && row[n] !== "") return row[n];
+  const keys = Object.keys(row);
+  for (const n of names) {
+    const hit = keys.find((k) => k.includes(n));
+    if (hit && row[hit] !== "") return row[hit];
+  }
+  return "";
+}
+
+function parseValue(raw: string): number {
+  if (!raw) return 0;
+  const cleaned = raw.replace(/[€$£\s]/g, "");
+  const m = cleaned.match(/^([\d.,]+)([km])?$/i);
+  if (!m) {
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+  const num = Number(m[1].replace(",", "."));
+  if (!Number.isFinite(num)) return 0;
+  const suffix = (m[2] ?? "").toLowerCase();
+  return Math.round(num * (suffix === "m" ? 1_000_000 : suffix === "k" ? 1_000 : 1));
+}
+
+function dateKey(raw: string): number {
+  const t = Date.parse(raw);
+  return Number.isFinite(t) ? t : 0;
+}
+
+const dir = arg("--dir", process.env.TM_DATA_DIR ?? "/tmp/tm-data");
+const out = arg("--out", join(process.cwd(), "src/data/transfermarkt-values.json"));
+if (!existsSync(dir)) throw new Error(`dataset dir not found: ${dir} (run scripts/fetch-transfermarkt-data.py first)`);
+
+const files = walk(dir);
+const playersFile = pickFile(files, ["player"], ["valuation", "appearance"]);
+const valuationsFile = pickFile(files, ["valuation"], []);
+console.log(`players: ${playersFile}\nvaluations: ${valuationsFile}`);
+
+const players = new Map<string, { first: string; last: string; club: string }>();
+for (const row of readTable(playersFile)) {
+  const id = col(row, ["player_id", "playerid", "id"]);
+  if (!id) continue;
+  players.set(id, {
+    first: col(row, ["first_name", "firstname", "first name"]),
+    last: col(row, ["last_name", "surname", "lastname", "last name"]),
+    club: col(row, ["current_club_name", "club_name", "club", "current_club"]),
+  });
+}
+
+const latest = new Map<string, { v: number; t: number }>();
+for (const row of readTable(valuationsFile)) {
+  const id = col(row, ["player_id", "playerid", "id", "player"]);
+  if (!id) continue;
+  const v = parseValue(col(row, ["market_value_in_eur", "market_value", "value_eur", "value"]));
+  if (!(v > 0)) continue;
+  const t = dateKey(col(row, ["date", "datetime", "valuation_date"]));
+  const old = latest.get(id);
+  if (!old || t >= old.t) latest.set(id, { v, t });
+}
+
+// Registered football clubs: any alias (EN/RU) -> club is in scope.
+const registered = new Set<string>();
+for (const entry of KIT_ENTRIES) {
+  if (entry[0] !== "football") continue;
+  for (const alias of entry.slice(4)) registered.add(normalizeKitName(alias));
+}
+
+const clubs: Record<string, TmValuePlayer[]> = {};
+let kept = 0;
+for (const [id, p] of players) {
+  const val = latest.get(id);
+  if (!val || !p.club) continue;
+  const clubKey = normalizeKitName(p.club);
+  if (!registered.has(clubKey)) continue;
+  const full = [p.first, p.last].filter(Boolean).join(" ").trim() || p.last || id;
+  (clubs[clubKey] ??= []).push({ n: full, last: p.last || full, v: val.v });
+  kept++;
+}
+for (const key of Object.keys(clubs)) clubs[key].sort((a, b) => b.v - a.v);
+
+const asset: TmValuesAsset = {
+  generatedAt: new Date().toISOString(),
+  source: "dcaribou/transfermarkt-datasets (CC0-1.0), filtered to top-5-league clubs in src/lib/kits.ts",
+  clubs: Object.fromEntries(Object.entries(clubs).sort(([a], [b]) => a.localeCompare(b))),
+};
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, JSON.stringify(asset, null, 1) + "\n");
+console.log(`wrote ${out}: ${Object.keys(asset.clubs).length} clubs, ${kept} players`);

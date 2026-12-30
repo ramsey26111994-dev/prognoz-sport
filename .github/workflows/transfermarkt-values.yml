@@ -1,0 +1,41 @@
+name: Transfermarkt values refresh
+# Monthly snapshot of Transfermarkt market values (CC0 dataset
+# dcaribou/transfermarkt-datasets) filtered to top-5-league clubs.
+# The filtered asset is committed back by the workflow bot when it changes.
+# Manual runs push to the branch they were dispatched from.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 1 * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: transfermarkt-values
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+      - name: Download Transfermarkt dataset files (public DVC/R2 storage)
+        run: python3 scripts/fetch-transfermarkt-data.py --out /tmp/tm-data
+      - name: Build filtered values snapshot (top-5 leagues)
+        run: npx --yes tsx scripts/build-transfermarkt-values.ts --dir /tmp/tm-data
+      - name: Commit updated snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/transfermarkt-values.json
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+            exit 0
+          fi
+          git commit -m "Update Transfermarkt player values snapshot"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
