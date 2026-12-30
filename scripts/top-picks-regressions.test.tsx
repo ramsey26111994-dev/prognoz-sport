@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TopPicks } from "../src/components/TopPicks";
 import { selectTopPicks } from "../src/lib/topPicks";
 import { demoContext } from "../src/app/odds-preview/demo";
+import type { Game, RecView, SpecialsView } from "../src/lib/types";
 
 const picks = selectTopPicks(demoContext);
 assert.equal(picks.length, 3, "the display list must contain exactly three picks when enough special lines exist");
@@ -100,5 +101,77 @@ assert.equal(new Set(statLines).size, statLines.length, "opposite sides of the s
 const emptyHtml = renderToStaticMarkup(<TopPicks recommendations={[]} specials={null} />);
 assert.ok(emptyHtml.includes("Пока нет трёх линий"), "an empty state must not invent recommendations");
 assert.equal((emptyHtml.match(/data-top-pick=/g) ?? []).length, 0);
+
+// ХОККЕЙ: баннер собирается по статистике, а не тремя тоталами с разных
+// линий. Ожидаемый тотал 5,0 (форма чемпионата + H2H) — одна сторона ТБ 4,5,
+// без ТМ 4,5 и без второго ТБ 5,5; плюс броски по воротам и П1.
+let hkN = 0;
+const hkGame = (gf: number, ga: number, r: "W" | "L" = "W"): Game =>
+  ({ id: `hk-${hkN++}`, ts: 0, opp: "Opponent", oppLogo: null, home: true, gf, ga, r, league: "Extraliga" }) as Game;
+const hkHome = [hkGame(2, 3, "L"), hkGame(3, 2), hkGame(4, 1), hkGame(1, 4, "L")];
+const hkAway = [hkGame(3, 2), hkGame(2, 3, "L"), hkGame(4, 1), hkGame(1, 4, "L")];
+const hkH2h = [hkGame(3, 2), hkGame(2, 3, "L")];
+const hkTotals = [
+  { line: 4.5, over: 1.72, under: 2.2, book: "1xBet" },
+  { line: 5.5, over: 2.4, under: 1.75, book: "Unibet" },
+];
+const hkRec = (partial: Partial<RecView>): RecView => ({ line: null, unit: null, book: "Winline", edge: null, ev: null, ...partial } as unknown as RecView);
+const hkRecs: RecView[] = [
+  hkRec({ market: "ml", sel: "1", label: "П1 · Хозяева", p: 0.62, odds: 1.9 }),
+  hkRec({ market: "ml", sel: "2", label: "П2 · Гости", p: 0.38, odds: 2.1 }),
+  hkRec({ market: "total", sel: "under", label: "ТМ 4,5", line: 4.5, p: 0.44, odds: 2.2 }),
+];
+const hkSpecials = {
+  at: 0,
+  source: null,
+  fixtureId: null,
+  lines: [
+    { kind: "total", label: "Броски по воротам · наша линия", sel: "over", line: 55.5, p: 0.6, noVigP: null, odds: null, book: null, edge: null, ev: null, n: 10 },
+    { kind: "total", label: "Броски по воротам · наша линия", sel: "under", line: 55.5, p: 0.4, noVigP: null, odds: null, book: null, edge: null, ev: null, n: 10 },
+    { kind: "total", label: "Штрафные минуты · наша линия", sel: "over", line: 12.5, p: 0.58, noVigP: null, odds: null, book: null, edge: null, ev: null, n: 10 },
+  ],
+  avg: { home: null, away: null, n: 0 },
+  cards: { home: null, away: null, n: 0 },
+  missing: [],
+  note: "",
+} as unknown as SpecialsView;
+const hkContext = {
+  cat: "hockey" as const,
+  recommendations: hkRecs,
+  specials: hkSpecials,
+  totals: hkTotals,
+  homeGames: hkHome,
+  awayGames: hkAway,
+  h2hGames: hkH2h,
+  homeName: "Хозяева",
+  awayName: "Гости",
+};
+const hkPicks = selectTopPicks(hkContext);
+assert.equal(hkPicks.length, 3, "hockey banner must show three picks");
+assert.ok(/брос/i.test(hkPicks[0].label), "shots on goal must lead the hockey banner");
+const hkGoalTotals = hkPicks.filter((pick) => /^Т[БМ]\s/.test(pick.label));
+assert.equal(hkGoalTotals.length, 1, "exactly one goals total in the hockey banner");
+assert.ok(
+  hkGoalTotals[0].label === "ТБ 4,5" || hkGoalTotals[0].label === "ТМ 5,5",
+  `single total must be the strongest side consistent with expected 5,0, got ${hkGoalTotals[0].label}`,
+);
+assert.ok(!hkPicks.some((pick) => pick.label.startsWith(hkGoalTotals[0].label.startsWith("ТБ") ? "ТМ" : "ТБ")), "no opposite side of any goals total next to the chosen one");
+assert.ok(hkPicks.some((pick) => pick.id.startsWith("market:ml:")), "П1/П2 moneyline must be in the hockey banner");
+assert.ok(hkPicks.every((pick) => pick.odds >= 1.65));
+
+const hkNoSpecials = selectTopPicks({ ...hkContext, specials: null });
+assert.equal(hkNoSpecials.filter((pick) => /^Т[БМ]\s/.test(pick.label)).length, 1, "without specials still exactly one goals total");
+assert.ok(hkNoSpecials.some((pick) => pick.id.startsWith("market:ml:")), "moneyline stays without specials data");
+
+// Низкий ожидаемый тотал — одна сторона ТМ, без ТБ рядом.
+const hkLow = selectTopPicks({
+  ...hkContext,
+  specials: null,
+  homeGames: [hkGame(2, 1), hkGame(1, 2, "L")],
+  awayGames: [hkGame(2, 1), hkGame(2, 1)],
+  h2hGames: [hkGame(2, 1), hkGame(1, 2, "L")],
+});
+assert.ok(hkLow.some((pick) => pick.label.startsWith("ТМ")), "low expected total must recommend the under");
+assert.ok(!hkLow.some((pick) => pick.label.startsWith("ТБ")), "no over next to the under");
 
 console.log("top picks regressions: ok");
