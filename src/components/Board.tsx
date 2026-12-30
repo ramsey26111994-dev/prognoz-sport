@@ -88,7 +88,19 @@ function Spot({
         <Flag src={p.flag} title={p.nat} />
         <span className="truncate">{p.name}</span>
       </span>
-      {p.freq && <span className="tnum mt-0.5 rounded bg-ink/70 px-1 text-[9.5px] leading-tight text-fg/75">{p.freq}</span>}
+      {(p.freq || p.value) && (
+        <span className="mt-0.5 flex items-center justify-center gap-1">
+          {p.freq && <span className="tnum rounded bg-ink/70 px-1 text-[9.5px] leading-tight text-fg/75">{p.freq}</span>}
+          {p.value && (
+            <span
+              className="tnum rounded border border-gold/35 bg-gold/15 px-1 text-[9.5px] font-bold leading-tight text-gold"
+              title="Рыночная стоимость игрока — Transfermarkt, евро"
+            >
+              {p.value}
+            </span>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -190,6 +202,8 @@ export function TacticalBoard({
   const rows = (lineup.units[safeUnit] ?? lineup.units[0]).rows;
   const n = rows.length;
   const goalieColors: TeamColors = { primary: "#475569", secondary: "#cbd5e1" };
+  const hasValues =
+    cat === "football" && (lineup.units.some((u) => u.rows.flat().some((pl) => pl.value)) || lineup.bench.some((pl) => pl.value));
 
   return (
     <div>
@@ -291,11 +305,21 @@ export function TacticalBoard({
             <span key={p.id} className="inline-flex items-center gap-1 rounded-md bg-panel2 px-1.5 py-0.5 text-[11px] text-mut">
               <Flag src={p.flag} title={p.nat} />
               {p.name}
+              {p.value && (
+                <span className="tnum font-bold text-gold" title="Рыночная стоимость игрока — Transfermarkt, евро">
+                  {p.value}
+                </span>
+              )}
             </span>
           ))}
         </div>
       )}
       <Checks list={lineups.checks} />
+      {hasValues && (
+        <p className="mt-1 text-[10px] leading-snug text-mut2">
+          Цены игроков — Transfermarkt (открытый CC0-датасет), оценка в евро на дату снимка, не трансферная цена.
+        </p>
+      )}
     </div>
   );
 }

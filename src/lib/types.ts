@@ -378,6 +378,8 @@ export interface Player {
   rating: number | null;
   /** «старт 4 из 5»: на чём основан прогнозируемый состав */
   freq?: string;
+  /** Рыночная стоимость Transfermarkt, уже отформатированная («€8m»); серверная подсказка для доски составов */
+  value?: string;
 }
 
 export interface Lineup {
