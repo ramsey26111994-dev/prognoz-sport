@@ -7,7 +7,7 @@ import { OddsMovement } from "../src/components/OddsMovement";
 import { SuperExpressBlock } from "../src/components/SuperExpress";
 import { Logo, Photo } from "../src/components/ui";
 import { FormBars } from "../src/components/charts";
-import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
+import type { Detail, Ev, Express, Game, Leader, Snapshot } from "../src/lib/types";
 
 const DAY = 86_400_000;
 const base = Date.UTC(2026, 10, 20, 12);
@@ -313,5 +313,43 @@ const squadValueHtml = renderToStaticMarkup(
 );
 assert.ok(squadValueHtml.includes("€71m"), "сумма состава хозяев должна быть в шапке матча");
 assert.ok(squadValueHtml.includes("€1,2 млрд"), "сумма состава гостей должна быть в шапке матча");
+
+// Экспресс с проигранной ногой сразу уходит с главной в архив: если все
+// сегодняшние super-карточки мёртвые, блок не рендерится вовсе.
+const mskDayOfBase = Math.floor((base + 3 * 3_600_000) / DAY);
+const superCard = (id: string, kind: Express["kind"], legStatus: string): Express =>
+  ({
+    id,
+    kind,
+    day: mskDayOfBase,
+    createdAt: base,
+    status: "pending",
+    settledAt: null,
+    p: 0.3,
+    odds: 4,
+    legs: [
+      { key: `${id}-leg`, cat: "football", home: "Home", away: "Away", homeLogo: null, awayLogo: null, league: "League", ts: base + 3_600_000, market: "ml", sel: "2", line: null, label: "П2", p: 0.7, odds: 1.5, real: true, status: legStatus },
+    ],
+  }) as unknown as Express;
+const deadLuckHtml = renderToStaticMarkup(
+  <DataProvider initial={{ ...snapshot, superExpress: [superCard("dead-luck", "super-luck", "lost")] } as unknown as Snapshot}>
+    <SuperExpressBlock />
+  </DataProvider>,
+);
+assert.ok(!deadLuckHtml.includes("Супер экспресс на удачу"), "dead luck express must leave the homepage immediately");
+const mixedSuperHtml = renderToStaticMarkup(
+  <DataProvider
+    initial={
+      {
+        ...snapshot,
+        superExpress: [superCard("dead-luck", "super-luck", "lost"), superCard("live-conf", "super-confident", "won")],
+      } as unknown as Snapshot
+    }
+  >
+    <SuperExpressBlock />
+  </DataProvider>,
+);
+assert.ok(mixedSuperHtml.includes("Супер экспресс на удачу"), "alive confident express keeps the block on the homepage");
+assert.ok(/text-gold">1</.test(mixedSuperHtml), "header counter must count only alive slips");
 
 console.log("event-card SSR regressions: ok");

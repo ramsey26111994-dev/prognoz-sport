@@ -36,6 +36,9 @@ export function isStalePendingExpress(x: Express, now: number): boolean {
   return x.status === "pending" && x.day < mskDay(now);
 }
 
+/** Экспресс уже мёртв: хотя бы одна нога проиграла — на главную его не показываем, только в архив. */
+export const hasLostLeg = (x: Express): boolean => x.legs.some((l) => l.status === "lost");
+
 /** Стабильно опускает экспрессы с уже проигранной ногой, не меняя остальной порядок. */
 export function sortExpressesByLostLeg(list: Express[]): Express[] {
   const lost = (x: Express) => x.legs.some((l) => l.status === "lost");

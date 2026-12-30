@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Express } from "@/lib/types";
-import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, isSuperExpress, sortExpressesForDisplay } from "@/lib/expressOrder";
+import { hasLostLeg, isCurrentOrTomorrowDayExpress, isStalePendingExpress, isSuperExpress, sortExpressesForDisplay } from "@/lib/expressOrder";
 import { useData } from "./data";
 import { ExpressCard } from "./Express";
 import { IconChevron, IconZap } from "./icons";
@@ -44,12 +44,18 @@ export function SuperExpressBlock() {
   const [open, setOpen] = useState(false);
   // Для старых кэшей без нового поля тоже находим super-карточки в общем списке.
   const source = snap.superExpress ?? (snap.express ?? []).filter(isSuperExpress);
-  const list = sortExpressesForDisplay(
+  const scheduled = sortExpressesForDisplay(
     source.filter((x) => isSuperExpress(x) && isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now)),
     snap.now,
   );
+  // Хотя бы одна нога проиграла — экспрессу уже ничего не светит: сразу в архив
+  // (страница статистики), с главной не показываем, не дожидаясь остальных ног.
+  const list = scheduled.filter((x) => !hasLostLeg(x));
+  const confidentScheduled = scheduled.filter((x) => x.kind === "super-confident").length;
+  const luckScheduled = scheduled.filter((x) => x.kind === "super-luck").length;
   const confident = list.filter((x) => x.kind === "super-confident");
   const luck = list.filter((x) => x.kind === "super-luck");
+  if (scheduled.length > 0 && list.length === 0) return null;
   return (
     <section aria-label="Супер экспресс на удачу" className="mb-4 overflow-hidden rounded-[14px] border border-gold/55 bg-gradient-to-br from-gold/[0.09] via-panel to-bad/[0.08] shadow-[0_0_18px_rgba(251,113,133,0.12)]">
       <button onClick={() => setOpen((value) => !value)} aria-expanded={open} className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left">
@@ -65,6 +71,7 @@ export function SuperExpressBlock() {
       {open && (
         <div className="border-t border-gold/20 p-2.5">
           <div className="grid items-start gap-2 lg:grid-cols-2">
+            {(!confidentScheduled || confident.length > 0) && (
             <SuperGroup
               title="Уверенный экспресс"
               description="5 событий · средний кф ног около 1,50"
@@ -73,6 +80,8 @@ export function SuperExpressBlock() {
               now={snap.now}
               tone="gold"
             />
+            )}
+            {(!luckScheduled || luck.length > 0) && (
             <SuperGroup
               title="Экспресс на удачу"
               description="4–6 событий · общий кф ≥ 8,00 · П1/П2, 1X/X2, ТБ/ТМ"
@@ -81,6 +90,7 @@ export function SuperExpressBlock() {
               now={snap.now}
               tone="bad"
             />
+            )}
           </div>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] leading-relaxed text-mut2">
             <span>На удачу: 4–6 уникальных событий и общий кф не ниже 8,00; внутренние рекомендации учитываются.</span>
