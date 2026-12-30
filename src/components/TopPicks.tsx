@@ -1,7 +1,6 @@
 "use client";
 
 import { pct } from "@/lib/format";
-import { probTier } from "@/lib/http";
 import { selectTopPicks, type TopPick, type TopPickContext } from "@/lib/topPicks";
 import { Logo } from "./ui";
 
@@ -180,7 +179,6 @@ export function TopPicks(context: TopPickContext) {
       {picks.length ? (
         <div className="divide-y divide-white/[0.07]" aria-label="Три выбранные аналитикой линии">
           {picks.map((pick, index) => {
-            const tier = probTier(pick.probability);
             const decided = pick.status === "won" || pick.status === "lost" || pick.status === "void";
             return (
               <article
@@ -200,13 +198,13 @@ export function TopPicks(context: TopPickContext) {
                     {pick.label}
                   </h3>
                   <span
-                    className={`tnum shrink-0 text-[17px] font-extrabold leading-none ${pick.probability >= 0.75 ? "text-ok" : "text-fg"}`}
+                    className="tnum shrink-0 text-[17px] font-extrabold leading-none text-ok"
                   >
                     {pick.odds.toFixed(2)}
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-1.5 text-[9px] leading-tight">
-                  <span className={`tnum shrink-0 text-[11.5px] font-extrabold ${tier.textCls}`}>{pct(pick.probability)}</span>
+                  <span className="tnum shrink-0 text-[11.5px] font-extrabold text-ok">{pct(pick.probability)}</span>
                   {decided && (
                     <span
                       className={`shrink-0 text-[8px] font-extrabold ${pick.status === "won" ? "text-ok" : pick.status === "lost" ? "text-bad" : "text-mut2"}`}

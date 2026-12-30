@@ -1,4 +1,4 @@
-import type { CornersLine, EvFull } from "./types";
+import type { Cat, CornersLine, EvFull } from "./types";
 
 /**
  * Собственная оценка угловых: сколько команда подаёт и сколько допускает в среднем.
@@ -248,12 +248,13 @@ export function statAverages(
   rowRe: RegExp,
   now: number,
   days = 200,
+  cat: Cat = "football",
 ): SimpleAvg {
   const t = norm(team);
   const since = now - days * 24 * 3_600_000;
   const mine: { f: number; a: number }[] = [];
   for (const ev of events) {
-    if (ev.cat !== "football" || ev.state !== "post" || ev.ts < since) continue;
+    if (ev.cat !== cat || ev.state !== "post" || ev.ts < since) continue;
     const home = norm(ev.home) === t;
     const away = norm(ev.away) === t;
     if (!home && !away) continue;
