@@ -39,6 +39,33 @@ export function isStalePendingExpress(x: Express, now: number): boolean {
 /** Экспресс уже мёртв: хотя бы одна нога проиграла — на главную его не показываем, только в архив. */
 export const hasLostLeg = (x: Express): boolean => x.legs.some((l) => l.status === "lost");
 
+/** Сколько свежих карточек показываем в шапке статистики. */
+export const SHOWN_EXPRESS_LIMIT = 5;
+/** Из них не зашедших — не больше одной, остальные проигравшие уходят в архив. */
+export const SHOWN_LOST_LIMIT = 1;
+
+/**
+ * Делит историю (от новой к старой) на «свежие сверху» и архив: сверху не
+ * более SHOWN_EXPRESS_LIMIT карточек, и среди них не зашедших не больше
+ * SHOWN_LOST_LIMIT (самая свежая). Void занимает место, но проигравшим
+ * не считается.
+ */
+export function splitShownExpresses(history: Express[]): { shown: Express[]; archived: Express[] } {
+  const shown: Express[] = [];
+  const archived: Express[] = [];
+  let shownLost = 0;
+  for (const x of history) {
+    const lost = x.status === "lost";
+    if (shown.length < SHOWN_EXPRESS_LIMIT && (!lost || shownLost < SHOWN_LOST_LIMIT)) {
+      shown.push(x);
+      if (lost) shownLost++;
+    } else {
+      archived.push(x);
+    }
+  }
+  return { shown, archived };
+}
+
 /** Стабильно опускает экспрессы с уже проигранной ногой, не меняя остальной порядок. */
 export function sortExpressesByLostLeg(list: Express[]): Express[] {
   const lost = (x: Express) => x.legs.some((l) => l.status === "lost");

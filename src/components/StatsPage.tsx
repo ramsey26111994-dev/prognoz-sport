@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
-import { isSuperExpress } from "@/lib/expressOrder";
+import { hasLostLeg, isSuperExpress, splitShownExpresses } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
 import { Accuracy, Area } from "./charts";
@@ -63,16 +63,24 @@ export function StatsPage() {
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
   const ex = s.express;
-  const latestEx = ex.last.filter((x) => !isSuperExpress(x)).slice(0, 5);
-  const archivedEx = ex.last.filter((x) => !isSuperExpress(x)).slice(5);
-  const openEx = (snap.express ?? []).filter((x) => !isSuperExpress(x) && x.status === "pending");
+  // Сверху — не более пяти свежих карточек и не более одной не зашедшей;
+  // остальные проигравшие и мёртвые (нога уже проиграла) уходят в архив.
+  const { shown: latestEx, archived: archivedSettledEx } = splitShownExpresses(ex.last.filter((x) => !isSuperExpress(x)));
+  const deadDaily = (snap.express ?? [])
+    .filter((x) => !isSuperExpress(x) && x.status === "pending" && hasLostLeg(x))
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const archivedEx = [...deadDaily, ...archivedSettledEx];
+  const openEx = (snap.express ?? []).filter((x) => !isSuperExpress(x) && x.status === "pending" && !hasLostLeg(x));
   const superCards = (snap.superExpress ?? (snap.express ?? []).filter(isSuperExpress)).filter(isSuperExpress);
   const superHistory = s.superExpressStats?.last ?? superCards
     .filter((x) => x.status !== "pending")
     .sort((a, b) => (b.settledAt ?? b.createdAt) - (a.settledAt ?? a.createdAt) || b.createdAt - a.createdAt);
-  const latestSuper = superHistory.slice(0, 5);
-  const archivedSuper = superHistory.slice(5);
-  const openSuper = superCards.filter((x) => x.status === "pending");
+  const { shown: latestSuper, archived: archivedSettledSuper } = splitShownExpresses(superHistory);
+  const deadSuper = superCards
+    .filter((x) => x.status === "pending" && hasLostLeg(x))
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const archivedSuper = [...deadSuper, ...archivedSettledSuper];
+  const openSuper = superCards.filter((x) => x.status === "pending" && !hasLostLeg(x));
   const superStats = s.superExpressStats;
   const [missShown, setMissShown] = useState(6);
   const [showAllLeagues, setShowAllLeagues] = useState(false);
@@ -425,7 +433,7 @@ export function StatsPage() {
           )}
         </Block>
 
-        {/* ЭКСПРЕССЫ: последние пять сверху, весь остальной архив сразу ниже */}
+        {/* ЭКСПРЕССЫ: сверху свежие (не более одного не зашедшего), остальное — в архиве ниже */}
         <Block sub="Экспрессы" title="Последние 5 экспрессов и разбор" hint={ex.pending ? `открыто ${ex.pending}` : undefined}>
           <div className="grid grid-cols-4 gap-2 rounded-xl bg-panel2 p-2.5">
             <Num k="Зашло" v={ex.won} c="text-ok" />
