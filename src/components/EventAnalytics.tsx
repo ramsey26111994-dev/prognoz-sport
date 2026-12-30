@@ -829,6 +829,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
 
         {/* 2. ТОП-3 ОТ АНАЛИТИКИ: компактный прямоугольник вместо прежнего списка рекомендаций */}
         <TopPicks
+          cat={ev.cat}
           recommendations={d?.recommendations ?? []}
           specials={d?.corners ?? null}
           totals={odds?.totals ?? []}

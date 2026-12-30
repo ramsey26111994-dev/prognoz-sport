@@ -1,4 +1,4 @@
-import type { Game, PickStatus, RecView, SpecialLine, SpecialsView } from "./types";
+import type { Cat, Game, PickStatus, RecView, SpecialLine, SpecialsView } from "./types";
 import { pct } from "./format";
 import { poissonOver } from "./corners";
 
@@ -10,6 +10,8 @@ export interface BookTotalLine {
 }
 
 export interface TopPickContext {
+  /** Sport category: hockey gets its own banner composition (see selectTopPicks). */
+  cat?: Cat;
   recommendations?: readonly RecView[];
   specials?: SpecialsView | null;
   /** Bookmaker total lines used for the statistical fallback below. */
@@ -236,6 +238,72 @@ export function selectTopPicks(context: TopPickContext, limit = 3): TopPick[] {
   const specialPicks = byProb(
     (context.specials?.lines ?? []).map((line) => specialCandidate(line, context)).filter((c): c is TopPick => Boolean(c)),
   );
+
+  // ХОККЕЙ: фиксированная композиция баннера по статистике, а не три самых
+  // вероятных тотала с разных линий. Порядок: 1) броски по воротам (спец-линия
+  // по средним броскам команд), 2) ровно один тотал по шайбам — сторона по
+  // ожидаемому тоталу (форма чемпионата + личные встречи), 3) П1/П2.
+  // Противоположные стороны (ТБ+ТМ) и повтор тотала в баннере недопустимы.
+  if (context.cat === "hockey") {
+    const isShotsPick = (c: TopPick) => /брос|shots/i.test(`${c.id} ${c.label}`);
+    const goalTotalPart = (c: TopPick): { sel: string; line: number } | null => {
+      if (isShotsPick(c)) return null;
+      const m = c.id.match(/^market:total:([^:]+):([0-9.]+):/);
+      return m ? { sel: m[1], line: parseFloat(m[2]) } : null;
+    };
+    const isGoalTotalPick = (c: TopPick) => goalTotalPart(c) != null;
+    const isMoneylinePick = (c: TopPick) => c.id.startsWith("market:ml:");
+    const mlSide = (c: TopPick) => c.id.split(":")[2] ?? "";
+    const exp = expectedTotal(context)?.exp ?? null;
+    const consistentTotal = (c: TopPick) => {
+      const t = goalTotalPart(c);
+      if (!t || exp == null) return true;
+      return t.sel === "over" ? exp > t.line : exp < t.line;
+    };
+
+    const specialIdsH = new Set(specialPicks.map((pick) => pick.id));
+    const recPicks = byProb(
+      (context.recommendations ?? [])
+        .map((rec) => recCandidate(rec, context))
+        .filter((c): c is TopPick => c != null && !specialIdsH.has(c.id)),
+    );
+    const statTotals = statTotalCandidates(context);
+
+    const picks: TopPick[] = [];
+    const usedIds = new Set<string>();
+    let goalTotalTaken = false;
+    let mlSideTaken: string | null = null;
+    const take = (c: TopPick | undefined | null): boolean => {
+      if (!c || picks.length >= max || usedIds.has(c.id)) return false;
+      picks.push(c);
+      usedIds.add(c.id);
+      return true;
+    };
+
+    take(specialPicks.find(isShotsPick));
+    const totalPool = byProb([...statTotals, ...recPicks.filter(isGoalTotalPick)]).filter(consistentTotal);
+    if (take(totalPool[0])) goalTotalTaken = true;
+    const mlPool = recPicks.filter(isMoneylinePick);
+    if (mlPool.length && take(mlPool[0])) mlSideTaken = mlSide(mlPool[0]);
+
+    for (const c of specialPicks) {
+      if (usedIds.has(c.id)) continue;
+      if (goalTotalTaken && isGoalTotalPick(c)) continue;
+      take(c);
+    }
+    for (const c of byProb([...recPicks, ...statTotals])) {
+      if (usedIds.has(c.id)) continue;
+      if (isGoalTotalPick(c)) {
+        if (goalTotalTaken || !consistentTotal(c)) continue;
+        if (take(c)) goalTotalTaken = true;
+        continue;
+      }
+      if (isMoneylinePick(c) && mlSideTaken && mlSide(c) !== mlSideTaken) continue;
+      take(c);
+    }
+    return picks.slice(0, max);
+  }
+
   if (specialPicks.length >= max) return specialPicks.slice(0, max);
 
   const specialIds = new Set(specialPicks.map((pick) => pick.id));
