@@ -58,13 +58,16 @@ export function Block({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-label={open ? `Свернуть блок: ${title}` : `Показать блок: ${title}`}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+            className="flex min-w-[165px] flex-1 items-center gap-2 text-left"
           >
             <span className="min-w-0">
               {sub && <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</span>}
               <span className="block text-[14px] font-bold leading-snug">{title}</span>
             </span>
-            <IconChevron size={15} className={`shrink-0 text-mut2 transition-transform ${open ? "rotate-90" : ""}`} />
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-panel2 px-2 py-1 text-[10px] font-bold leading-none text-mut transition-colors hover:text-fg">
+              {open ? "Свернуть" : "Нажми"}
+              <IconChevron size={11} className={`transition-transform ${open ? "rotate-90" : ""}`} />
+            </span>
           </button>
         ) : (
           <div className="min-w-0 flex-1">
