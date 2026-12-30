@@ -1,4 +1,7 @@
-import type { Express, ExpressLeg } from "./types";
+import type { Express, ExpressKind, ExpressLeg } from "./types";
+
+export const isSuperExpress = (x: Express): boolean => x.kind === "super-confident" || x.kind === "super-luck";
+export const isExpressKind = (x: Express, kind: ExpressKind): boolean => (x.kind ?? "daily") === kind;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

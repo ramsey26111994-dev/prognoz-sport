@@ -5,6 +5,9 @@ export type PickStatus = "pending" | "won" | "lost" | "void";
 export type MissTag = "variance" | "model_error" | "external_shock" | "fatigue_factor";
 export type ProbTier = "high" | "mid" | "low";
 
+/** Тип карточки. Без kind — старые обычные экспрессы дня. */
+export type ExpressKind = "daily" | "super-confident" | "super-luck";
+
 export interface SourceTag {
   name: string;
   status: "ok" | "fallback" | "no_data";
@@ -608,6 +611,10 @@ export interface Express {
   odds: number;
   status: PickStatus;
   settledAt: number | null;
+  /** Отсутствует у старых записей: это обычный экспресс дня. */
+  kind?: ExpressKind;
+  /** Этап отбора; fallback-значение видно пользователю, а не скрывается. */
+  selectionStage?: string;
   /** Разбор незахода: что подвело и что изменено в отборе */
   analysis?: { key: string; label: string; tag: string; why: string; lesson: string }[];
 }
@@ -692,6 +699,8 @@ export interface StatsView {
   value: Bucket & { pending: number };
   bank: { start: number; stake: number; now: number; byOdds: number; curve: number[]; last: BankRow[]; today: DayResult; yesterday: DayResult };
   express: ExpressStats;
+  /** Отдельная статистика новогодних супер-экспрессов; optional для старых snapshots. */
+  superExpressStats?: ExpressStats;
   metrics: {
     brier: number | null;
     logLoss: number | null;
@@ -770,6 +779,8 @@ export interface Snapshot {
   quota: QuotaReport;
   partial?: boolean;
   express: Express[];
+  /** Отдельный список супер-экспрессов; optional для старых snapshots. */
+  superExpress?: Express[];
   stats: StatsView;
   /** «Сенсация дня»: один прогноз, где модель сильнее всего расходится с коэффициентом */
   sensational: Ev | null;

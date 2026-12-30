@@ -71,7 +71,8 @@ import {
 import { cornerRecordsFor, cornersExpectation, gradeBttsLines, gradeCornersLines, halfTimeExpectation, individualCornerLines, modelTotalLines, plausibleCorners, simpleExpectation, statAverages, teamCorners, type SimpleAvg, type TeamCorners } from "./corners";
 import { check, pruneCache } from "./cache";
 import { buildExpresses, expandExpressEvents, expressCandidateSummary, expressPickConfidence, expressStats, finishLegs, LEGS, pickFactors, settleExpress, type ExpressBuildAttempt, type ExpressEvent } from "./express";
-import { isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isStalePendingExpress, sortExpressesForDisplay } from "./expressOrder";
+import { isCurrentOrTomorrowDayExpress, isDailyExpressWindow, isExpressKind, isStalePendingExpress, isSuperExpress, sortExpressesForDisplay } from "./expressOrder";
+import { buildSuperBatch, SUPER_EXPRESS_KINDS, SUPER_EXPRESS_RULES, validSuperExpress, type SuperExpressBatchResult, type SuperExpressKind } from "./superExpress";
 export { isDailyExpressWindow } from "./expressOrder";
 import { basketNews, nbaSeasonLeaders, rosterFive } from "./impact";
 import { backupInjuries } from "./sources";
@@ -768,9 +769,14 @@ function visibleExpresses(): Express[] {
   return [...S.express.values()];
 }
 
-/** Открытые карточки и счётчики не включают pending предыдущего МСК-дня. */
+/** Открытые обычные карточки не включают pending предыдущего МСК-дня. */
 function activeExpresses(now = Date.now()): Express[] {
-  return visibleExpresses().filter((x) => !isStalePendingExpress(x, now));
+  return visibleExpresses().filter((x) => !isSuperExpress(x) && !isStalePendingExpress(x, now));
+}
+
+/** Super-карточки — отдельная коллекция: их добавление не меняет обычный отбор. */
+function activeSuperExpresses(now = Date.now()): Express[] {
+  return visibleExpresses().filter((x) => isSuperExpress(x) && !isStalePendingExpress(x, now));
 }
 
 async function dropPendingPrediction(ev: EvFull): Promise<void> {
@@ -2167,6 +2173,9 @@ export async function manageExpresses(debug = false) {
   // Сначала резервируем ноги для следующего дня, чтобы обычная генерация
   // текущего дня не заняла их раньше вечернего набора из пяти карточек.
   await generateDailyExpresses(false, now, false).catch((e) => log("ежедневные экспрессы:", String(e).slice(0, 200)));
+  // Вечерняя генерация super происходит в том же существующем cron-цикле;
+  // новый отдельный планировщик не нужен.
+  await generateDailySuperExpresses(false, now, false).catch((e) => log("супер-экспрессы:", String(e).slice(0, 200)));
   const day = mskDay(now);
   const events = expressEvents(now, true);
   const dayEnd = (day + 1) * DAY - 3 * HOUR;
@@ -2305,6 +2314,9 @@ function dailyGeneratedView(generated: Express[]) {
   return generated.map((x) => ({
     id: x.id,
     day: x.day,
+    kind: x.kind ?? "daily",
+    selectionStage: x.selectionStage ?? null,
+    legCount: x.legs.length,
     p: x.p,
     odds: x.odds,
     legs: x.legs.map((l) => ({
@@ -2404,9 +2416,12 @@ async function generateDailyExpresses(
   let buildAttempts: ExpressBuildAttempt[] = [];
   const build = (have: Express[]) => {
     buildAttempts = [];
-    const existing = have.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
+    // В общей таблице могут уже лежать super-карточки. Они не должны
+    // увеличивать target обычных экспрессов или блокировать их ноги.
+    const regularHave = have.filter((x) => !isSuperExpress(x));
+    const existing = regularHave.filter((x) => x.day === targetDay && !isStalePendingExpress(x, now));
     const used = new Set(
-      have
+      regularHave
         .filter((x) => !isStalePendingExpress(x, now) && x.status === "pending")
         .flatMap((x) => x.legs.filter((leg) => leg.status === "pending").map((leg) => canonicalExpressKey(leg.key))),
     );
@@ -2417,7 +2432,7 @@ async function generateDailyExpresses(
     )];
     const needed = Math.max(0, DAILY_EXPRESS_TARGET - existing.length);
     const generated = needed > 0
-      ? buildExpresses(have, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, {
+      ? buildExpresses(regularHave, events, now, targetDay, dayEnd, factors, DAILY_EXPRESS_MIN_LEG_P, {
           ...DAILY_EXPRESS_OPTIONS,
           canonicalKey: canonicalExpressKey,
           ensureTarget: true,
@@ -2523,6 +2538,134 @@ async function generateDailyExpresses(
   return makeResult(applied.batch, applied.inserted.length > 0);
 }
 
+/**
+ * Вечерняя генерация двух super-карточек. Использует ту же таблицу expresses,
+ * но payload.kind отделяет их от обычных карточек; удалений и перезаписи старой
+ * истории здесь нет. Partial batch сохраняется, чтобы следующий проход мог
+ * добить недостающий тип без дублей.
+ */
+async function generateDailySuperExpresses(
+  dryRun: boolean,
+  now: number,
+  sync = true,
+  target: DailyExpressTarget = "tomorrow",
+  force = false,
+) {
+  if (sync) await pullChanges();
+  const targetDay = mskDay(now) + (target === "today" ? 0 : 1);
+  const localExisting = activeSuperExpresses(now).filter((x) => x.day === targetDay);
+  const localView = localExisting.map((x) => ({ id: x.id, status: x.status, kind: x.kind }));
+  const inWindow = isDailyExpressWindow(now);
+  const localReady = SUPER_EXPRESS_KINDS.every((kind) => {
+    const cards = localExisting.filter((x) => isExpressKind(x, kind));
+    return cards.length === 1 && validSuperExpress(cards[0], kind, canonicalExpressKey);
+  });
+  if (!force && !inWindow) {
+    return {
+      ok: dryRun || localReady,
+      dryRun,
+      super: true,
+      daily: true,
+      target,
+      targetDay,
+      inWindow: false,
+      forced: force,
+      ready: localReady,
+      targetTotal: 2,
+      legsPerExpress: 5,
+      existingTarget: localView,
+      targetCards: dailyGeneratedView(localExisting),
+      generated: [],
+      written: false,
+      deleted: [] as string[],
+      reason: localReady ? "target-reached" : "outside-window",
+    };
+  }
+
+  const dayEnd = (targetDay + 1) * DAY - 3 * HOUR;
+  const events = expressEvents(now, true).filter(({ ev }) => mskDay(ev.ts) === targetDay);
+  const factors = expressFactors();
+  const build = (have: Express[]): SuperExpressBatchResult => buildSuperBatch(
+    have.filter((x) => isSuperExpress(x)),
+    events,
+    now,
+    targetDay,
+    dayEnd,
+    factors,
+    canonicalExpressKey,
+  );
+  const makeResult = (batch: SuperExpressBatchResult, written: boolean) => ({
+    ok: dryRun || batch.ready,
+    dryRun,
+    super: true,
+    daily: true,
+    target,
+    targetDay,
+    inWindow,
+    forced: force,
+    ready: batch.ready,
+    targetTotal: 2,
+    legsPerExpress: 5,
+    rules: SUPER_EXPRESS_RULES,
+    buildAttempts: batch.attempts,
+    eventCount: new Set(events.map(({ ev }) => ev.key)).size,
+    predictionCount: events.length,
+    existingTarget: batch.existing.map((x) => ({ id: x.id, status: x.status, kind: x.kind })),
+    existingTomorrow: batch.existing.map((x) => ({ id: x.id, status: x.status, kind: x.kind })),
+    targetCards: dailyGeneratedView(batch.targetCards),
+    generated: dailyGeneratedView(batch.generated),
+    types: Object.fromEntries(SUPER_EXPRESS_KINDS.map((kind: SuperExpressKind) => [kind, {
+      ready: batch.byKind[kind].ready,
+      stage: batch.byKind[kind].stage ?? null,
+      existing: batch.byKind[kind].existing.length,
+      generated: batch.byKind[kind].generated.length,
+      reason: batch.byKind[kind].reason ?? null,
+    }])),
+    written,
+    deleted: [] as string[],
+    reason: batch.ready
+      ? batch.generated.length === 0 ? "target-reached" : undefined
+      : batch.reason,
+  });
+
+  if (dryRun || !hasDb) {
+    const batch = build(activeSuperExpresses(now));
+    const written = !dryRun && batch.generated.length > 0;
+    if (written) {
+      for (const x of batch.generated) await saveExpress(x, true);
+      touch();
+    }
+    return makeResult(batch, written);
+  }
+
+  const applied = await db.transaction(async (tx) => {
+    // Та же блокировка дня, что у обычной генерации: параллельные cron не
+    // могут оба посчитать один targetDay и вставить дубли.
+    await tx.execute(sql`select pg_advisory_xact_lock(${targetDay}::bigint)`);
+    const rows = await tx.select().from(expresses);
+    const remote = rows.map((row) => row.payload as Express);
+    const byId = new Map(remote.map((x) => [x.id, x]));
+    for (const [id, x] of S.express) {
+      if (!byId.has(id) && x.day !== targetDay && isSuperExpress(x)) byId.set(id, x);
+    }
+    const batch = build([...byId.values()]);
+    if (batch.generated.length === 0) return { batch, remote, inserted: [] as Express[] };
+    for (const x of batch.generated) {
+      const inserted = await tx
+        .insert(expresses)
+        .values({ id: x.id, day: x.day, createdAt: new Date(x.createdAt), payload: x, status: x.status, updatedAt: new Date() })
+        .onConflictDoNothing()
+        .returning({ id: expresses.id });
+      if (inserted.length !== 1) throw new Error(`Super express ${x.id} already exists`);
+    }
+    return { batch, remote, inserted: batch.generated };
+  });
+  for (const x of applied.remote) S.express.set(x.id, x);
+  for (const x of applied.inserted) S.express.set(x.id, x);
+  if (applied.inserted.length > 0) touch();
+  return makeResult(applied.batch, applied.inserted.length > 0);
+}
+
 /** Scoped dry-run/apply для текущего или завтрашнего дня без полного cron. */
 export async function runDailyExpressGeneration(
   dryRun = true,
@@ -2553,7 +2696,48 @@ export async function runDailyExpressGeneration(
       targetCards: [],
     };
   }
-  return generateDailyExpresses(dryRun, at, true, target, force);
+  const result = await generateDailyExpresses(dryRun, at, true, target, force);
+  // Сохраняем старый ответ и его поля для существующих workflows, а super
+  // возвращаем отдельным вложенным результатом.
+  let superExpress: unknown;
+  try {
+    superExpress = await generateDailySuperExpresses(dryRun, at, false, target, force);
+  } catch (error) {
+    // Новый блок не должен стать причиной падения старого вечернего cron.
+    superExpress = { ok: false, super: true, ready: false, reason: "generation-error", error: String(error).slice(0, 300) };
+  }
+  return { ...result, superExpress };
+}
+
+/** Ручной dry-run/apply только для новогоднего блока. */
+export async function runSuperExpressGeneration(
+  dryRun = true,
+  now?: number,
+  target: DailyExpressTarget = "tomorrow",
+  force = false,
+) {
+  await boot();
+  const at = now ?? Date.now();
+  if (hasDb && (!S.storageRestored || S.storageError)) {
+    return {
+      ok: dryRun,
+      dryRun,
+      super: true,
+      daily: true,
+      target,
+      targetDay: mskDay(at) + (target === "today" ? 0 : 1),
+      inWindow: isDailyExpressWindow(at),
+      forced: force,
+      ready: false,
+      reason: "storage-unavailable",
+      storageError: S.storageError ?? "storage-not-restored",
+      written: false,
+      deleted: [] as string[],
+      generated: [],
+      targetCards: [],
+    };
+  }
+  return generateDailySuperExpresses(dryRun, at, true, target, force);
 }
 
 function recalibratePlatt() {
@@ -3738,7 +3922,7 @@ export async function getSnapshot(partial = false, force = false): Promise<Snaps
       missingNotes,
     };
 
-    S.snap = { at: now, full: { buildId: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev", now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), stats: buildStats(now), sensational: pickSensational(events, now) } };
+    S.snap = { at: now, full: { buildId: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev", now, syncedAt: S.syncedAt, esportsAt: S.esportsAt, events, counts, quota, express: expressList(now), superExpress: superExpressList(now), stats: buildStats(now), sensational: pickSensational(events, now) } };
   }
 
   const { full } = S.snap;
@@ -3763,6 +3947,10 @@ function group<T>(xs: T[], f: (x: T) => string) {
 /** Для главной: текущий и следующий МСК-день; старые pending остаются выше новых. */
 function expressList(now: number): Express[] {
   return sortExpressesForDisplay(activeExpresses(now).filter((x) => isCurrentOrTomorrowDayExpress(x, now)), now);
+}
+
+function superExpressList(now: number): Express[] {
+  return sortExpressesForDisplay(activeSuperExpresses(now).filter((x) => isCurrentOrTomorrowDayExpress(x, now)), now);
 }
 
 function buildStats(now: number): StatsView {
@@ -4033,6 +4221,7 @@ function buildStats(now: number): StatsView {
     // Статистика показывает всю опубликованную историю, а не только текущий МСК-день.
     // activeExpresses по-прежнему скрывает устаревшие неподтверждённые карточки.
     express: expressStats(activeExpresses(), expressFactors()),
+    superExpressStats: expressStats(activeSuperExpresses(), expressFactors()),
     metrics: { brier, logLoss, avgClv, clvToday, avgEdge, avgEv },
     calibration,
     oddsBuckets,
@@ -4105,5 +4294,6 @@ export async function runCronCycle() {
     expressError,
     expressDiagnostics,
     expressIds: snap.express.map((x) => x.id),
+    superExpressIds: snap.superExpress?.map((x) => x.id) ?? [],
   };
 }

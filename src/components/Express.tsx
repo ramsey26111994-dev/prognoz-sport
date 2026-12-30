@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Express, ExpressLeg } from "@/lib/types";
-import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, sortExpressesForDisplay, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
+import { isCurrentOrTomorrowDayExpress, isStalePendingExpress, isSuperExpress, sortExpressesForDisplay, sortExpressLegsByLostLeg } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, pct } from "@/lib/format";
 import { useData } from "./data";
 import { IconChevron, IconZap } from "./icons";
@@ -54,11 +54,21 @@ function Leg({ l }: { l: ExpressLeg }) {
 export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number }) {
   const started = x.legs.some((l) => l.ts <= now);
   const legs = sortExpressLegsByLostLeg(x.legs);
-  const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : "border-line";
+  const firstLeg = x.legs[0];
+  const superKind = x.kind === "super-confident" || x.kind === "super-luck";
+  const confident = x.kind === "super-confident";
+  const averageOdds = x.legs.length ? x.legs.reduce((sum, leg) => sum + leg.odds, 0) / x.legs.length : 0;
+  const minimumOdds = x.legs.length ? Math.min(...x.legs.map((leg) => leg.odds)) : 0;
+  const tone = x.status === "won" ? "border-ok/45" : x.status === "lost" ? "border-bad/40" : superKind ? "border-gold/45" : "border-line";
+  const title = superKind
+    ? confident ? "❄ Супер · Уверенный" : "✦ Супер · На удачу"
+    : n ? `Экспресс ${n}` : `Экспресс от ${fmtDay(x.createdAt)}`;
+  const allLabel = x.legs.length === 3 ? "Зайдут все три" : x.legs.length ? `Зайдут все ${x.legs.length}` : "Состав формируется";
+  const fallback = Boolean(x.selectionStage && x.selectionStage !== "confident" && x.selectionStage !== "luck");
   return (
-    <div className={`overflow-hidden rounded-xl border bg-panel2 ${tone}`}>
+    <div data-express-kind={x.kind ?? "daily"} className={`overflow-hidden rounded-xl border bg-panel2 ${superKind ? "bg-gradient-to-br from-gold/[0.08] via-panel2 to-bad/[0.06]" : ""} ${tone}`}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
-        <b className="text-[12px]">{n ? `Экспресс ${n}` : `Экспресс от ${fmtDay(x.createdAt)}`}</b>
+        <b className={`text-[12px] ${superKind ? "text-gold" : ""}`}>{title}</b>
         {x.status === "won" ? (
           <span className="rounded-full bg-ok/18 px-2 py-0.5 text-[11px] font-bold text-ok">✓ зашёл</span>
         ) : x.status === "lost" ? (
@@ -69,7 +79,7 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
           <span className="text-[11px] text-mut">
             {started
               ? `в игре${x.legs.some((l) => l.status !== "pending") ? ` · зашло ${x.legs.filter((l) => l.status === "won").length} из ${x.legs.filter((l) => l.status !== "pending").length}` : ""}`
-              : `старт в ${fmtTime(x.legs[0].ts)}`}
+              : `старт в ${firstLeg ? fmtTime(firstLeg.ts) : "—"}`}
           </span>
         )}
       </div>
@@ -78,10 +88,16 @@ export function ExpressCard({ x, now, n }: { x: Express; now: number; n?: number
           <Leg key={l.key} l={l} />
         ))}
       </div>
-      <div className="tnum flex items-center justify-between border-t border-line px-2.5 py-1.5 text-[12px] text-mut">
-        <span>Зайдут все три: {pct(x.p)}</span>
+      <div className="tnum flex items-center justify-between gap-2 border-t border-line px-2.5 py-1.5 text-[12px] text-mut">
+        <span>{allLabel}: {pct(x.p)}</span>
         <b className="text-lime">кф {x.odds.toFixed(2)}</b>
       </div>
+      {superKind && (
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-gold/15 px-2.5 py-1.5 text-[10.5px] text-mut2">
+          <span>{confident ? `средний кф ног ≈ ${averageOdds.toFixed(2).replace(".", ",")}` : `минимум кф ноги ≥ ${minimumOdds.toFixed(2).replace(".", ",")}`}</span>
+          <span className={fallback ? "font-semibold text-gold" : ""}>{fallback ? "планка снижена автоматически" : confident ? "уверенный подбор" : "подбор на удачу"}</span>
+        </div>
+      )}
       {x.analysis?.map((a) => (
         <div key={a.key} className="border-t border-line px-2.5 py-2 text-[11.5px] leading-snug">
           <div className="font-semibold text-bad">
@@ -115,7 +131,7 @@ export function ExpressBlock() {
   }, []);
   // Показываем текущий и завтрашний МСК-день; старый pending не должен скрыть новые карточки.
   const list = sortExpressesForDisplay(
-    (snap.express ?? []).filter((x) => isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now)),
+    (snap.express ?? []).filter((x) => !isSuperExpress(x) && isCurrentOrTomorrowDayExpress(x, snap.now) && !isStalePendingExpress(x, snap.now)),
     snap.now,
   );
   const going = list.filter((x) => x.status === "pending");
