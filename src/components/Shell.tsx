@@ -23,7 +23,7 @@ function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-ink/95 backdrop-blur">
       <div className="mx-auto max-w-[1080px] px-3">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 pt-2 lg:flex lg:h-14 lg:items-center lg:gap-6 lg:pt-0">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2 lg:flex lg:h-14 lg:items-center lg:gap-6 lg:pt-0">
           <Link href="/" className="col-start-1 row-start-1 flex shrink-0 items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel text-lime">
               <IconPulse size={16} />
@@ -50,7 +50,7 @@ function Header() {
               </Link>
             ))}
           </nav>
-          <SiteSearch className="col-start-2 row-start-1 w-[clamp(110px,36vw,160px)] lg:col-start-auto lg:row-start-auto lg:ml-auto lg:w-72" />
+          <SiteSearch className="col-start-2 row-start-1 w-full max-w-[280px] justify-self-center lg:col-start-auto lg:row-start-auto lg:ml-auto lg:w-72 lg:max-w-none" />
         </div>
       </div>
     </header>

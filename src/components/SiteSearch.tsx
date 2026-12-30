@@ -103,67 +103,69 @@ export function SiteSearch({ className = "" }: { className?: string }) {
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <form role="search" onSubmit={submit} className="relative">
-        <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mut2" />
-        <input
-          ref={inputRef}
-          type="search"
-          role="combobox"
-          aria-autocomplete="list"
-          name="q"
-          value={query}
-          maxLength={80}
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          placeholder="Поиск"
-          aria-label="Поиск по командам и событиям"
-          aria-expanded={open}
-          aria-controls="site-search-panel"
-          aria-activedescendant={active >= 0 && visible[active] ? `site-search-option-${visible[active].key}` : undefined}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActive(-1);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              setOpen(true);
-              if (!visible.length) return;
-              setActive((current) => {
-                if (event.key === "ArrowDown") return current < 0 ? 0 : (current + 1) % visible.length;
-                return current <= 0 ? visible.length - 1 : current - 1;
-              });
-            } else if (event.key === "Escape") {
-              setOpen(false);
-              setActive(-1);
-              inputRef.current?.blur();
-            } else if (event.key === "Enter" && open && visible[active]) {
-              event.preventDefault();
-              setOpen(false);
-              router.push(`/match/${encodeURIComponent(visible[active].key)}`);
-            }
-          }}
-          className="h-10 w-full rounded-xl border border-line bg-panel pl-9 pr-9 text-[12px] font-medium text-fg shadow-sm outline-none transition placeholder:text-mut2 hover:border-line2 focus:border-lime/60 focus:bg-panel2 focus:ring-2 focus:ring-lime/15 [&::-webkit-search-cancel-button]:hidden"
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Очистить поиск"
-            onClick={() => {
-              setQuery("");
+      <div className="search-frost relative rounded-xl">
+        <form role="search" onSubmit={submit} className="relative">
+          <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sky" />
+          <input
+            ref={inputRef}
+            type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            name="q"
+            value={query}
+            maxLength={80}
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            placeholder="Поиск"
+            aria-label="Поиск по командам и событиям"
+            aria-expanded={open}
+            aria-controls="site-search-panel"
+            aria-activedescendant={active >= 0 && visible[active] ? `site-search-option-${visible[active].key}` : undefined}
+            onChange={(event) => {
+              setQuery(event.target.value);
               setActive(-1);
               setOpen(true);
-              inputRef.current?.focus();
             }}
-            className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-mut2 transition hover:bg-raise hover:text-fg"
-          >
-            <IconX size={14} />
-          </button>
-        )}
-      </form>
+            onFocus={() => setOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setOpen(true);
+                if (!visible.length) return;
+                setActive((current) => {
+                  if (event.key === "ArrowDown") return current < 0 ? 0 : (current + 1) % visible.length;
+                  return current <= 0 ? visible.length - 1 : current - 1;
+                });
+              } else if (event.key === "Escape") {
+                setOpen(false);
+                setActive(-1);
+                inputRef.current?.blur();
+              } else if (event.key === "Enter" && open && visible[active]) {
+                event.preventDefault();
+                setOpen(false);
+                router.push(`/match/${encodeURIComponent(visible[active].key)}`);
+              }
+            }}
+            className="h-10 w-full rounded-[11px] border border-sky/25 bg-panel2/95 pl-9 pr-9 text-[12px] font-medium text-fg shadow-sm outline-none transition placeholder:text-sky/65 hover:border-sky/50 focus:border-sky focus:bg-panel2 focus:ring-2 focus:ring-sky/25 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="Очистить поиск"
+              onClick={() => {
+                setQuery("");
+                setActive(-1);
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+              className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-mut2 transition hover:bg-raise hover:text-fg"
+            >
+              <IconX size={14} />
+            </button>
+          )}
+        </form>
+      </div>
 
       {open && (
         <div
