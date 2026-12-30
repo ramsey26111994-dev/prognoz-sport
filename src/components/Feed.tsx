@@ -118,56 +118,6 @@ function Tile({
   );
 }
 
-/** Подсказка наверху сайта: объяснение цветовой подсветки вероятности захода прогноза. */
-function HighlightLegend() {
-  const [infoOpen, setInfoOpen] = useState(false);
-  return (
-    <div className="search-frost mb-3">
-      <Card className="highlight-frost-inner overflow-hidden border-0 bg-panel2/95">
-        <div className="border-b border-sky/15 bg-gradient-to-br from-sky/10 via-panel2/80 to-lime/5 px-3.5 py-2">
-          <p className="text-[12.5px] leading-snug text-fg/90">
-            <b className="text-sky">Нажмите на матч: внутри есть другие прогнозы.</b> У каждого события своя страница с отдельными ставками на победу, тотал и фору, составами и травмами.
-          </p>
-        </div>
-        <div className="bg-panel2/70 px-3 py-2">
-          <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-            <span className="font-semibold text-mut">Подсветка шанса на исход:</span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-ok/40 bg-ok/12 px-2 py-0.5 font-semibold text-ok">
-              <span className="h-2 w-2 rounded-full bg-ok" />
-              ≥ 75% · высокий шанс
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-away/40 bg-away/12 px-2 py-0.5 font-semibold text-away">
-              <span className="h-2 w-2 rounded-full bg-away" />
-              60–74% · средний шанс
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-bad/40 bg-bad/12 px-2 py-0.5 font-semibold text-bad">
-              <span className="h-2 w-2 rounded-full bg-bad" />
-              &lt; 60% · слабый / риск
-            </span>
-            <button
-              type="button"
-              onClick={() => setInfoOpen(!infoOpen)}
-              aria-expanded={infoOpen}
-              className="ml-auto rounded-md border border-line bg-panel2 px-2 py-0.5 text-[11px] font-semibold text-mut hover:text-fg"
-            >
-              {infoOpen ? "Скрыть подсказку" : "Что это значит?"}
-            </button>
-          </div>
-          {infoOpen && (
-            <p className="mt-2 border-t border-line pt-2 text-[11.5px] leading-relaxed text-mut">
-              Каждое событие автоматически окрашивается по расчётной вероятности прохода модели (учитываются линия без маржи, форма за 10 туров, H2H, травмы и дни отдыха с прошлого матча).{" "}
-              <b className="text-ok">Зелёным</b> выделены самые надёжные рынки (от 75%),{" "}
-              <b className="text-away">оранжевым</b> — умеренные варианты (60–74%),{" "}
-              <b className="text-bad">красным</b> — матчи без перевеса с повышенным риском.
-            </p>
-          )}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-
 /** «Сенсация дня»: одно событие, где модель сильнее всего расходится с коэффициентом. Компактная карточка. */
 function SensationalCard({ ev }: { ev: Ev }) {
   const p = ev.pred!;
@@ -304,8 +254,6 @@ export function Feed({ kind, initialDay = "today" }: { kind: "sport" | "esport";
           <IconRefresh size={16} className={busy ? "spin" : ""} />
         </button>
       </div>
-
-      <HighlightLegend />
 
       {day === "today" && snap.sensational ? <SensationalCard ev={snap.sensational} /> : null}
 

@@ -95,13 +95,11 @@ assert.equal(
   "the Live tab and every unfinished event row must have a Live indicator",
 );
 assert.ok(html.includes("blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad"), "the indicator must be red and blinking");
-assert.ok(html.includes('class="search-frost mb-3"'), "the hint banner must use the same frost treatment as search");
-assert.ok(html.includes('class="text-sky">Нажмите на матч'), "the hint heading must use the search blue accent");
-assert.ok(html.includes("bg-panel2/95"), "the hint banner must be darker");
-assert.ok(html.includes("px-3.5 py-2"), "the hint banner must have reduced vertical padding");
-assert.ok(html.includes("bg-panel2/70 px-3 py-2"), "the hint legend must also be shorter");
-assert.ok(!html.includes("rounded-full bg-sky text-[13px]"), "the round blue info icon must be removed");
-assert.ok(!html.includes("text-emerald-100/90"), "the hint banner must not keep the old green text treatment");
+assert.ok(!html.includes("Нажмите на матч"), "the hint heading must be removed");
+assert.ok(!html.includes("Подсветка шанса на исход"), "the legend heading must be removed");
+assert.ok(!html.includes("Что это значит?"), "the legend toggle must be removed");
+assert.ok(!html.includes("highlight-frost-inner"), "the banner container must not be rendered");
+assert.ok(!html.includes('class="search-frost mb-3"'), "the banner wrapper must not leave an empty container");
 
 const postRow = renderToStaticMarkup(
   <DataProvider initial={snapshot}>
