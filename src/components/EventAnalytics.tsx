@@ -861,6 +861,8 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           sub="Котировки и маржа"
           title="Линия букмекера / оценка модели"
           source={odds?.source}
+          toggleable
+          defaultOpen={false}
         >
           {books.length > 0 || otBooks.length > 0 || dcBooks.length > 0 || bttsBooks.length > 0 || totalBooks.length > 0 || hcpBooks.length > 0 ? (
             <div className="space-y-2">

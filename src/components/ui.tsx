@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import type { Cat, CheckStatus, PickStatus, SourceCheck, SourceTag, TeamColors } from "@/lib/types";
 import { proxiedImageUrl } from "@/lib/image";
-import { IconBasketball, IconFootball, IconGamepad, IconHockey, IconTennis, IconVolleyball } from "./icons";
+import { IconBasketball, IconChevron, IconFootball, IconGamepad, IconHockey, IconTennis, IconVolleyball } from "./icons";
 
 /** Прямая картинка имеет приоритет; известный CDN повторяется через same-origin proxy. */
 function useRemoteImage(src: string | null | undefined) {
@@ -33,25 +33,49 @@ export function Block({
   sub,
   hint,
   source,
+  toggleable = false,
+  defaultOpen = true,
   children,
 }: {
   title: string;
   sub?: string;
   hint?: ReactNode;
   source?: SourceTag | null;
+  /** Chevron in the header expands/collapses the body when set. */
+  toggleable?: boolean;
+  /** Initial state for a toggleable block; false starts collapsed. */
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const expanded = !toggleable || open;
   return (
     <Card className="mb-3 break-inside-avoid p-3">
-      <div className="mb-2.5 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          {sub && <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</div>}
-          <h2 className="text-[14px] font-bold leading-snug">{title}</h2>
-        </div>
+      <div className={`${expanded ? "mb-2.5 " : ""}flex flex-wrap items-center gap-2`}>
+        {toggleable ? (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={open ? `Свернуть блок: ${title}` : `Показать блок: ${title}`}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+          >
+            <span className="min-w-0">
+              {sub && <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</span>}
+              <span className="block text-[14px] font-bold leading-snug">{title}</span>
+            </span>
+            <IconChevron size={15} className={`shrink-0 text-mut2 transition-transform ${open ? "rotate-90" : ""}`} />
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1">
+            {sub && <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-mut2">{sub}</div>}
+            <h2 className="text-[14px] font-bold leading-snug">{title}</h2>
+          </div>
+        )}
         {hint && <span className="text-right text-[11px] text-mut2">{hint}</span>}
         {source && <Source tag={source} />}
       </div>
-      {children}
+      {expanded && children}
     </Card>
   );
 }
