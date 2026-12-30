@@ -634,6 +634,14 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 <span className="tnum rounded-md bg-sky/12 px-2 py-0.5 text-[11.5px] font-bold text-sky">{rankLong(ev.ranks.tour, i ? ev.ranks.a : ev.ranks.h)}</span>
               )}
               <Dots g={gList} />
+              {(i ? ev.awayValue : ev.homeValue) && (
+                <span
+                  className="tnum rounded bg-gold px-1.5 py-0.5 text-[11px] font-extrabold leading-tight text-black"
+                  title="Суммарная рыночная стоимость состава — Transfermarkt, евро"
+                >
+                  {i ? ev.awayValue : ev.homeValue}
+                </span>
+              )}
             </div>
           ))}
 

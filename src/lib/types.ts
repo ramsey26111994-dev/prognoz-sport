@@ -178,6 +178,9 @@ export interface Ev {
   awayFlag?: string | null;
   homeCountry?: string | null;
   awayCountry?: string | null;
+  /** Суммарная рыночная стоимость состава, готовая строка («€850m»); только футбол */
+  homeValue?: string | null;
+  awayValue?: string | null;
   colors?: { home: TeamColors; away: TeamColors };
   surface?: string | null;
   ts: number;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { findPlayerValue, formatEurValue, transliterateRuToEn, type TmValuesAsset } from "../src/lib/playerValues";
+import { findPlayerValue, formatEurValue, transliterateRuToEn, formatSquadTotal, teamSquadValueLabel, type TmValuesAsset } from "../src/lib/playerValues";
 
 // Russian surnames from lineup sources transliterate to Transfermarkt spellings.
 assert.equal(transliterateRuToEn("Лено"), "leno");
@@ -54,5 +54,13 @@ assert.equal(findPlayerValue("Фулхэм", "Зидане", asset), null);
 assert.equal(findPlayerValue("Фулхэм", "М.", asset), null, "a lone initial must never match");
 // Unknown club with city-only ambiguity stays empty.
 assert.equal(findPlayerValue("Лос-Анджелес", "Джеймс", asset), null);
+
+// Суммарная стоимость состава для шапки матча: только цифры и знак евро.
+assert.equal(formatSquadTotal(311_300_000), "€311,3m");
+assert.equal(formatSquadTotal(1_250_000_000), "€1,3 млрд");
+assert.equal(formatSquadTotal(0), null);
+assert.equal(teamSquadValueLabel("Фулхэм", asset), "€71m", "8+25+20+18 млн по синтетическому составу");
+assert.equal(teamSquadValueLabel("Ипсвич Таун", asset), "€3m");
+assert.equal(teamSquadValueLabel("Реал Мадрид", asset), null, "клуба нет в снимке — цены нет");
 
 console.log("player values regressions: ok");
