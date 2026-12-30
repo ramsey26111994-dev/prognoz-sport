@@ -3289,7 +3289,9 @@ export function attachLineupValues(ev: { cat: Cat; home: string; away: string },
     if (!lu) continue;
     const players = [...lu.units.flatMap((u) => u.rows.flat()), ...lu.bench];
     for (const player of players) {
-      const label = formatEurValue(findPlayerValue(team, player.name));
+      // Живая цена из payload состава свежее снимка и покрывает клубы вне него;
+      // снимок Transfermarkt остаётся запасным вариантом.
+      const label = formatEurValue(player.valueEur && player.valueEur > 0 ? player.valueEur : findPlayerValue(team, player.name));
       if (label) player.value = label;
     }
   }

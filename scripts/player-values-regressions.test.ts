@@ -27,6 +27,12 @@ const asset: TmValuesAsset = {
     ],
     "newcastle united": [{ n: "Fabian Schar", last: "Schar", v: 9_000_000 }],
     liverpool: [{ n: "Florian Wirtz", last: "Wirtz", v: 100_000_000 }],
+    chelsea: [
+      { n: "Moises Caicedo", last: "Caicedo", v: 100_000_000 },
+      { n: "Morgan Rogers", last: "Rogers", v: 70_000_000 },
+      { n: "Danny Welbeck", last: "Welbeck", v: 5_000_000 },
+    ],
+    "ipswitch town": [{ n: "Christian Walton", last: "Walton", v: 3_000_000 }],
   },
 };
 
@@ -39,6 +45,10 @@ assert.equal(findPlayerValue("Фулхэм", "Басси", asset), 25_000_000);
 assert.equal(findPlayerValue("Newcastle United", "Schar", asset), 9_000_000);
 assert.equal(findPlayerValue("Ньюкасл", "Шер", asset), 9_000_000, "German Schar from Russian «Шер» must match via the sch variant");
 assert.equal(findPlayerValue("Ливерпуль", "Вирц", asset), 100_000_000, "German Wirtz from Russian «Вирц» must match via the w variant");
+assert.equal(findPlayerValue("Челси", "Кайседо", asset), 100_000_000, "«Кайседо» must match Caicedo via k->c / y->i variants");
+assert.equal(findPlayerValue("Челси", "Роджерс", asset), 70_000_000, "«Роджерс» must match Rogers via dzh->g variant");
+assert.equal(findPlayerValue("Челси", "Уэлбек", asset), 5_000_000, "«Уэлбек» must match Welbeck via u->w variant");
+assert.equal(findPlayerValue("Ипсвич Таун", "Уолтон", asset), 3_000_000, "non-registry club must resolve by edit-distance club fallback");
 // No confident match -> no guessed price.
 assert.equal(findPlayerValue("Фулхэм", "Зидане", asset), null);
 assert.equal(findPlayerValue("Фулхэм", "М.", asset), null, "a lone initial must never match");

@@ -249,7 +249,10 @@ function canonicalClubKey(rawName: string): string | null {
   while (tokens.length > 1 && CLUB_SUFFIX_TOKENS.has(tokens[tokens.length - 1])) tokens.pop();
   const joined = tokens.join(" ");
   const hit = aliasToCanonical.get(joined) ?? TM_CLUB_ALIASES.get(joined);
-  return hit ? aliasToCanonical.get(hit) ?? hit : null;
+  if (hit) return aliasToCanonical.get(hit) ?? hit;
+  // Клуб вне реестра топ-5: берём его собственное нормализованное имя ключом.
+  // Мелкие составы отсекаем ниже по размеру, чтобы снимок не раздувался мусором.
+  return joined || null;
 }
 
 const clubs: Record<string, TmValuePlayer[]> = {};
@@ -263,13 +266,17 @@ for (const [id, p] of players) {
   (clubs[clubKey] ??= []).push({ n: full, last: p.last || full, v: val.v });
   kept++;
 }
+const registryKeys = new Set(aliasToCanonical.values());
+for (const key of Object.keys(clubs)) {
+  if (!registryKeys.has(key) && clubs[key].length < 12) delete clubs[key];
+}
 for (const key of Object.keys(clubs)) clubs[key].sort((a, b) => b.v - a.v);
 
 const freshest = Math.max(0, ...[...latest.values()].filter((x, i, arr) => arr.indexOf(x) >= 0).map((x) => x.t));
 const asset: TmValuesAsset = {
   // Data currency date (latest valuation in the snapshot), not the build date.
   generatedAt: freshest > 0 ? new Date(freshest).toISOString() : new Date().toISOString(),
-  source: "dcaribou/transfermarkt-datasets (CC0-1.0), filtered to top-5-league clubs in src/lib/kits.ts",
+  source: "dcaribou/transfermarkt-datasets (CC0-1.0), top-5-league registry clubs plus every other club with a full valued squad (>=12 players)",
   clubs: Object.fromEntries(Object.entries(clubs).sort(([a], [b]) => a.localeCompare(b))),
 };
 mkdirSync(dirname(out), { recursive: true });
