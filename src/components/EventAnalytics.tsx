@@ -422,6 +422,21 @@ function PlayerChangeChip({ c, homeLogo, awayLogo, home, away }: { c: PlayerChan
   );
 }
 
+const usableTennisPhoto = (ranked: string | null | undefined, logo: string | null | undefined, flag: string | null | undefined) => {
+  for (const candidate of [ranked, logo]) {
+    if (
+      !candidate ||
+      candidate.startsWith("data:image/") ||
+      candidate.includes("/transparent.png") ||
+      candidate.includes("flagcdn.com") ||
+      candidate === flag
+    )
+      continue;
+    return candidate;
+  }
+  return null;
+};
+
 export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Detail; ready: boolean }; id: string }) {
   const m = useEventDetails(id, initial);
   const [showAllFactors, setShowAllFactors] = useState(false);
@@ -700,7 +715,13 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 odds={odds}
                 probabilities={p.winP ?? d?.probs ?? null}
                 line={ev.line}
-                overtime={ev.cat === "hockey"}
+                homeLogo={home.logo}
+                awayLogo={away.logo}
+                homeAbbr={ev.homeAbbr}
+                awayAbbr={ev.awayAbbr}
+                homePhoto={ev.cat === "tennis" ? usableTennisPhoto(ev.ranks?.img?.[0], ev.homeLogo, ev.homeFlag) : null}
+                awayPhoto={ev.cat === "tennis" ? usableTennisPhoto(ev.ranks?.img?.[1], ev.awayLogo, ev.awayFlag) : null}
+                tennis={ev.cat === "tennis"}
               />
               {p.uncertain && (
                 <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">

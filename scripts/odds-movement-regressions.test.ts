@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getFavoriteWinMovement, getOddsMovement, type OddsMovementPick } from "../src/lib/oddsMovement";
+import { getFavoriteWinMovement, getOddsComparison, getOddsMovement, type OddsMovementPick } from "../src/lib/oddsMovement";
 
 const pick = (extra: Partial<OddsMovementPick> = {}): OddsMovementPick => ({
   market: "ml",
@@ -141,5 +141,45 @@ const withoutOpening = getFavoriteWinMovement({
   probabilities: { h: 0.55, d: null, a: 0.45 },
 });
 assert.equal(withoutOpening, null);
+
+// Новый блок карточки показывает оба исхода из одной строки конторы.
+const comparison = getOddsComparison({
+  odds: {
+    books: [{ book: "Fonbet", prio: 1, h: 2.15, d: null, a: 2.85, openH: 2.1, openA: 2.9 }],
+    ot: [],
+  },
+  line: { h: 2.15, d: null, a: 2.85, book: "Fonbet" },
+});
+assert.ok(comparison);
+assert.equal(comparison.book, "Fonbet");
+assert.equal(comparison.overtime, false);
+assert.equal(comparison.home.direction, "up");
+assert.equal(comparison.away.direction, "down");
+assert.equal(comparison.home.delta, 0.05);
+assert.equal(comparison.home.deltaPercent, 0.0238);
+assert.equal(comparison.away.delta, -0.05);
+assert.equal(comparison.away.deltaPercent, -0.0172);
+
+// Если открытия нет, текущий кф остаётся видимым, но стрелку не выдумываем.
+const comparisonWithoutOpening = getOddsComparison({
+  odds: { books: [{ book: "Fonbet", prio: 1, h: 2.15, d: null, a: 2.85, openH: null, openA: null }], ot: [] },
+});
+assert.ok(comparisonWithoutOpening);
+assert.equal(comparisonWithoutOpening.home.current, 2.15);
+assert.equal(comparisonWithoutOpening.home.start, null);
+assert.equal(comparisonWithoutOpening.home.delta, null);
+assert.equal(comparisonWithoutOpening.away.start, null);
+
+// ОТ — запасной вариант только при отсутствии регулярной 1X2-линии.
+const overtimeComparison = getOddsComparison({
+  odds: {
+    books: [],
+    ot: [{ book: "Winline", prio: 1, h: 1.7, a: 2.15, openH: 1.67, openA: 2.19 }],
+  },
+});
+assert.ok(overtimeComparison);
+assert.equal(overtimeComparison.overtime, true);
+assert.equal(overtimeComparison.home.direction, "up");
+assert.equal(overtimeComparison.away.direction, "down");
 
 console.log("odds movement regressions: ok");

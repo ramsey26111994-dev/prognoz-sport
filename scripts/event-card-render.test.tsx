@@ -222,7 +222,7 @@ assert.ok(assessmentPositions.every((position, index) => index === 0 || assessme
 assert.ok(!recommendationsHtml.includes("Оценка 5"), "SSR must cap the block at four assessments");
 assert.equal((recommendationsHtml.match(/только оценка модели/g) ?? []).length, 4, "low-coefficient assessments must remain visible");
 
-const renderFavoriteMovement = (openH: number) =>
+const renderComparison = (openH: number | null, openA: number | null = 3.8) =>
   renderToStaticMarkup(
     <OddsMovement
       pick={{
@@ -236,8 +236,12 @@ const renderFavoriteMovement = (openH: number) =>
       }}
       home="Barcelona"
       away="Real Madrid"
+      homeLogo="https://img.test/home.png"
+      awayLogo="https://img.test/away.png"
+      homeAbbr="BAR"
+      awayAbbr="RMA"
       odds={{
-        books: [{ book: "Fonbet", prio: 1, h: 1.8, d: 4, a: 3.5, openH, openD: 4.2, openA: 3.8 }],
+        books: [{ book: "Fonbet", prio: 1, h: 1.8, d: 4, a: 3.5, openH, openD: 4.2, openA }],
         ot: [],
       }}
       probabilities={{ h: 0.62, d: 0.2, a: 0.18 }}
@@ -245,21 +249,43 @@ const renderFavoriteMovement = (openH: number) =>
     />,
   );
 
-const fallingMovementHtml = renderFavoriteMovement(2);
-assert.ok(fallingMovementHtml.includes("П1 · Barcelona"), "график должен показать победу фаворита, а не фору");
-assert.ok(!fallingMovementHtml.includes("Фора"), "внутри графика не должно быть форы");
-assert.ok(fallingMovementHtml.includes("−0.20"), "должен быть виден коэффициент падения");
+const fallingMovementHtml = renderComparison(2);
+assert.ok(fallingMovementHtml.includes("Barcelona") && fallingMovementHtml.includes("Real Madrid"), "должны быть оба участника");
+assert.ok(!fallingMovementHtml.includes("Фора"), "в блоке сравнения не должно быть форы");
+assert.ok(fallingMovementHtml.includes("1.80") && fallingMovementHtml.includes("3.50"), "должны быть текущие кф обоих исхода");
+assert.ok(fallingMovementHtml.includes("было 2.00") && fallingMovementHtml.includes("было 3.80"), "должны быть реальные открытия");
+assert.ok(fallingMovementHtml.includes("−10.0%") && fallingMovementHtml.includes("−7.9%"), "должны быть проценты падения для каждого исхода");
 assert.ok(fallingMovementHtml.includes("text-bad"), "падение кф должно быть красным");
-assert.ok(fallingMovementHtml.includes("График опустился"), "должно быть объяснение падения");
-assert.ok(fallingMovementHtml.includes("было") && fallingMovementHtml.includes("стало"));
-assert.ok(fallingMovementHtml.includes("62%"), "должна быть оценка фаворита");
-assert.ok(fallingMovementHtml.includes("bg-[#05070a]"), "график должен иметь чёрную подложку");
-assert.ok(fallingMovementHtml.includes("feGaussianBlur"), "должен быть объёмный световой эффект");
+assert.ok(fallingMovementHtml.includes("home.png") && fallingMovementHtml.includes("away.png"), "должны быть эмблемы обоих клубов");
+assert.ok(fallingMovementHtml.includes("bg-[#05070a]"), "блок должен иметь чёрную подложку");
+assert.ok(fallingMovementHtml.includes("linear-gradient"), "должна быть тёмная сетка и объёмный фон");
 
-const risingMovementHtml = renderFavoriteMovement(1.6);
-assert.ok(risingMovementHtml.includes("+0.20"), "должен быть виден коэффициент роста");
+const risingMovementHtml = renderComparison(1.6);
+assert.ok(risingMovementHtml.includes("+12.5%"), "должен быть виден процент роста П1");
 assert.ok(risingMovementHtml.includes("text-ok"), "рост кф должен быть зелёным");
-assert.ok(risingMovementHtml.includes("График поднялся в пользу"), "должно быть explanation в пользу фаворита");
-assert.ok(risingMovementHtml.includes("фаворит"), "объяснение должно называть фаворита");
+assert.ok(risingMovementHtml.includes("−7.9%") && risingMovementHtml.includes("text-bad"), "падение П2 должно остаться красным");
+
+const awayRisingHtml = renderComparison(2, 3.2);
+assert.ok(awayRisingHtml.includes("+9.4%"), "должен быть виден процент роста П2");
+
+const noOpeningHtml = renderComparison(null, null);
+assert.ok(noOpeningHtml.includes("открытие недоступно"), "отсутствие открытия должно быть подписано");
+assert.ok(noOpeningHtml.includes("нет открытия"), "стрелку при отсутствии открытия не выдумываем");
+
+const tennisMovementHtml = renderToStaticMarkup(
+  <OddsMovement
+    pick={{ market: "ml", sel: "1", label: "П1", odds: 1.8, openOdds: 1.7, firstOdds: null, book: "Fonbet" }}
+    home="Player One"
+    away="Player Two"
+    homeLogo="https://img.test/flag-home.png"
+    awayLogo="https://img.test/flag-away.png"
+    homePhoto="https://img.test/player-one.png"
+    awayPhoto="https://img.test/player-two.png"
+    tennis
+    odds={{ books: [{ book: "Fonbet", prio: 1, h: 1.8, d: null, a: 2.1, openH: 1.7, openA: 2.2 }], ot: [] }}
+  />,
+);
+assert.ok(tennisMovementHtml.includes("player-one.png") && tennisMovementHtml.includes("player-two.png"), "для тенниса должны быть фото обоих игроков");
+assert.ok(!tennisMovementHtml.includes("flag-home.png") && !tennisMovementHtml.includes("flag-away.png"), "фото игрока имеет приоритет над флагом");
 
 console.log("event-card SSR regressions: ok");

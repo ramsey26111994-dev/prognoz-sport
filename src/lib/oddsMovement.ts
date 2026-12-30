@@ -140,6 +140,80 @@ export function getOddsMovement(
   };
 }
 
+export interface OddsComparisonSide {
+  side: "1" | "2";
+  current: number;
+  start: number | null;
+  delta: number | null;
+  deltaPercent: number | null;
+  direction: OddsMovementDirection;
+}
+
+export interface OddsComparison {
+  home: OddsComparisonSide;
+  away: OddsComparisonSide;
+  book: string;
+  overtime: boolean;
+}
+
+export interface OddsComparisonInput {
+  odds?: Pick<Odds, "books" | "ot"> | null;
+  line?: { h: number; d?: number | null; a: number; book: string } | null;
+  /** Предпочтительная контора главного прогноза; не влияет на расчёт модели. */
+  book?: string | null;
+}
+
+type ComparisonRow = {
+  book: string;
+  prio: number;
+  h: number;
+  a: number;
+  openH?: number | null;
+  openA?: number | null;
+};
+
+type ComparisonCandidate = {
+  row: ComparisonRow;
+  overtime: boolean;
+  group: number;
+  order: number;
+};
+
+const comparisonBookKey = (value: string | null | undefined) => value?.trim().toLowerCase().replace(/\s+/g, "") ?? "";
+const comparisonDirection = (delta: number): OddsMovementDirection => (delta < -0.0001 ? "down" : delta > 0.0001 ? "up" : "flat");
+
+/**
+ * Два исхода победы из одной строки букмейкера. Регулярная 1X2-линия имеет
+ * приоритет; победа с ОТ используется только если regular line отсутствует.
+ * Открытие никогда не подменяется текущим кф или данными другой конторы.
+ */
+export function getOddsComparison({ odds, line, book }: OddsComparisonInput): OddsComparison | null {
+  const candidates: ComparisonCandidate[] = [
+    ...(odds?.books ?? []).map((row, order) => ({ row, overtime: false, group: 0, order })),
+    ...(odds?.ot ?? []).map((row, order) => ({ row, overtime: true, group: 1, order })),
+  ];
+  const usable = candidates.filter(({ row }) => validOdds(row.h) && validOdds(row.a));
+  const preferredBooks = [line?.book, book].map(comparisonBookKey).filter(Boolean);
+  const selected =
+    usable.find(({ row }) => preferredBooks.includes(comparisonBookKey(row.book))) ??
+    [...usable].sort((a, b) => (a.row.prio ?? 999) - (b.row.prio ?? 999) || a.group - b.group || a.order - b.order)[0] ??
+    (line && validOdds(line.h) && validOdds(line.a)
+      ? { row: { ...line, prio: 999 }, overtime: false, group: 2, order: 0 }
+      : null);
+  if (!selected) return null;
+
+  const makeSide = (side: "1" | "2"): OddsComparisonSide => {
+    const current = side === "1" ? selected.row.h : selected.row.a;
+    const open = side === "1" ? selected.row.openH : selected.row.openA;
+    if (!validOdds(open)) return { side, current, start: null, delta: null, deltaPercent: null, direction: "flat" };
+    const delta = Number((current - open).toFixed(4));
+    const deltaPercent = Number(((current - open) / open).toFixed(4));
+    return { side, current, start: open, delta, deltaPercent, direction: comparisonDirection(delta) };
+  };
+
+  return { home: makeSide("1"), away: makeSide("2"), book: selected.row.book, overtime: selected.overtime };
+}
+
 /**
  * Для карточки события нужен именно чистый исход победы фаворита. Главный
  * прогноз модели может быть форой, тоталом или двойным шансом, поэтому его
