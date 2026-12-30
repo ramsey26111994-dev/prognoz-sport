@@ -93,7 +93,7 @@ function Spot({
           {p.freq && <span className="tnum rounded bg-ink/70 px-1 text-[9.5px] leading-tight text-fg/75">{p.freq}</span>}
           {p.value && (
             <span
-              className="tnum rounded border border-gold/35 bg-gold/15 px-1 text-[9.5px] font-bold leading-tight text-gold"
+              className="tnum rounded border border-gold bg-gold px-1 text-[9.5px] font-extrabold leading-tight text-black"
               title="Рыночная стоимость игрока — Transfermarkt, евро"
             >
               {p.value}
@@ -306,7 +306,7 @@ export function TacticalBoard({
               <Flag src={p.flag} title={p.nat} />
               {p.name}
               {p.value && (
-                <span className="tnum font-bold text-gold" title="Рыночная стоимость игрока — Transfermarkt, евро">
+                <span className="tnum rounded bg-gold px-1 font-extrabold text-black" title="Рыночная стоимость игрока — Transfermarkt, евро">
                   {p.value}
                 </span>
               )}
