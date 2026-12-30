@@ -189,7 +189,12 @@ export function Logo({
   );
 }
 
-/** SVG-джерси / свитер / майка клуба в цветах команды без белых прямоугольников. */
+/**
+ * SVG-джерси / свитер / майка клуба без белых прямоугольников.
+ * Цвета и фирменный узор (полосы, рукава, банда, половинки…) приходят из
+ * TeamColors: реестр настоящих клубных форм (src/lib/kits.ts) для топ-5 лиг,
+ * НХЛ, КХЛ и НБА, ESPN-цвет — для остальных покрываемых лиг.
+ */
 export function JerseyBadge({
   cat,
   colors,
@@ -205,38 +210,93 @@ export function JerseyBadge({
   abbr: string;
   size?: number;
 }) {
-  const gid = useId();
+  const gid = useId().replace(/:/g, "");
   const isBasketball = cat === "basketball";
   const isHockey = cat === "hockey";
+  const pattern = colors.pattern ?? "plain";
+  const sec = colors.secondary;
+  const shape = isBasketball
+    ? "M14 3h4q4 6 8 0h4l3 10v24q0 1-1 1H12q-1 0-1-1V13l3-10Z"
+    : "M14 2 3 8l4 10 5-2v21q0 1 1 1h18q1 0 1-1V16l5 2 4-10L30 2q-8 7-16 0Z";
   return (
     <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: Math.round(size * 0.94) }}>
       <svg viewBox="0 0 44 40" className="h-full w-full drop-shadow-[0_3px_5px_rgba(0,0,0,0.5)]" aria-hidden>
         <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gid}-g`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={colors.primary} />
-            <stop offset="1" stopColor={colors.primary} stopOpacity="0.8" />
+            <stop offset="1" stopColor={colors.primary} stopOpacity="0.82" />
           </linearGradient>
+          <linearGradient id={`${gid}-shade`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#000000" stopOpacity="0.26" />
+            <stop offset="0.22" stopColor="#000000" stopOpacity="0" />
+            <stop offset="0.78" stopColor="#000000" stopOpacity="0" />
+            <stop offset="1" stopColor="#000000" stopOpacity="0.26" />
+          </linearGradient>
+          <clipPath id={`${gid}-clip`}>
+            <path d={shape} />
+          </clipPath>
         </defs>
+        <path
+          d={shape}
+          fill={`url(#${gid}-g)`}
+          stroke={sec}
+          strokeOpacity="0.55"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <g clipPath={`url(#${gid}-clip)`}>
+          {!isBasketball && pattern === "stripes" && (
+            <>
+              {[3, 14, 25, 36].map((x) => (
+                <rect key={x} x={x} y="0" width="5.5" height="40" fill={sec} />
+              ))}
+            </>
+          )}
+          {!isBasketball && pattern === "hoops" && (
+            <>
+              {[11, 21, 31].map((y) => (
+                <rect key={y} x="0" y={y} width="44" height="5" fill={sec} />
+              ))}
+            </>
+          )}
+          {!isBasketball && pattern === "halves" && <rect x="22" y="0" width="22" height="40" fill={sec} />}
+          {!isBasketball && pattern === "sash" && <polygon points="13,0 23,0 41,40 31,40" fill={sec} />}
+          {!isBasketball && pattern === "band" && <rect x="0" y="15" width="44" height="6" fill={sec} />}
+          {!isBasketball && pattern === "cross" && (
+            <>
+              <rect x="19.5" y="0" width="5" height="40" fill={sec} />
+              <rect x="0" y="16" width="44" height="5" fill={sec} />
+            </>
+          )}
+          {!isBasketball && pattern === "sleeves" && (
+            <>
+              <path d="M14 2 3 8l4 10 5-2Z" fill={sec} />
+              <path d="M30 2l11 6-4 10-5-2Z" fill={sec} />
+            </>
+          )}
+          {isBasketball && (
+            <>
+              <rect x="10.5" y="0" width="3.2" height="40" fill={sec} opacity="0.9" />
+              <rect x="30.3" y="0" width="3.2" height="40" fill={sec} opacity="0.9" />
+            </>
+          )}
+          {isHockey && <rect x="0" y="32.5" width="44" height="4" fill={sec} opacity="0.85" />}
+          <rect x="0" y="0" width="44" height="40" fill={`url(#${gid}-shade)`} />
+        </g>
         {isBasketball ? (
-          // Баскетбольная майка без рукавов
-          <path
-            d="M14 3h4q4 6 8 0h4l3 10v24q0 1-1 1H12q-1 0-1-1V13l3-10Z"
-            fill={`url(#${gid})`}
-            stroke={colors.secondary}
-            strokeOpacity="0.7"
-            strokeWidth="1.3"
-          />
+          <path d="M18 3.5q4 5.5 8 0" fill="none" stroke={sec} strokeWidth="2" strokeLinecap="round" />
         ) : (
-          // Хоккейный свитер / футбольная / волейбольная джерси
           <>
             <path
-              d="M14 2 3 8l4 10 5-2v21q0 1 1 1h18q1 0 1-1V16l5 2 4-10L30 2q-8 7-16 0Z"
-              fill={`url(#${gid})`}
-              stroke="rgba(255,255,255,0.5)"
-              strokeWidth="1.2"
+              d={isHockey ? "M19 2.4h6l-3 4.6Z" : "M17.5 2.2 22 6.4 26.5 2.2"}
+              fill={isHockey ? sec : "none"}
+              stroke={sec}
+              strokeWidth="1.8"
               strokeLinejoin="round"
+              strokeLinecap="round"
             />
-            {isHockey && <path d="M12 31h20" stroke={colors.secondary} strokeOpacity="0.75" strokeWidth="2.2" />}
+            <path d="M4.8 14.6 10.4 12.4" stroke={sec} strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M39.2 14.6 33.6 12.4" stroke={sec} strokeWidth="2.6" strokeLinecap="round" />
           </>
         )}
       </svg>

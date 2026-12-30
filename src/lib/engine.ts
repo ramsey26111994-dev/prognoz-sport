@@ -122,6 +122,7 @@ import {
   statModel,
 } from "./model";
 import { countryFlagUrl, norm, sleep, teamPalette } from "./http";
+import { kitForTeam } from "./kits";
 
 type Row = Omit<typeof predictions.$inferSelect, "pick" | "id"> & { pick: Pick };
 
@@ -3264,7 +3265,7 @@ function baseDetail(ev: EvFull, rawEn: Enrich | null, includeDisplayRecs = false
     matrix: m?.matrix ? m.matrix.slice(0, 6).map((r) => r.slice(0, 6)) : null,
     probs,
     noVigProbs,
-    colors: ev.colors ?? { home: teamPalette(ev.home, false), away: teamPalette(ev.away, true) },
+    colors: ev.colors ?? { home: kitForTeam(ev.home, ev.cat) ?? teamPalette(ev.home, false), away: kitForTeam(ev.away, ev.cat) ?? teamPalette(ev.away, true) },
   };
 }
 
