@@ -174,4 +174,10 @@ const hkLow = selectTopPicks({
 assert.ok(hkLow.some((pick) => pick.label.startsWith("ТМ")), "low expected total must recommend the under");
 assert.ok(!hkLow.some((pick) => pick.label.startsWith("ТБ")), "no over next to the under");
 
+// Крайние элементы строк сдвинуты от краёв карточки к центру: название и кф,
+// процент и букмекер не прижаты к краям.
+assert.ok(html.includes("gap-2 px-6"), "pick label and odds rows must be inset toward the centre");
+assert.ok(html.includes("gap-1.5 px-6"), "probability and bookmaker row must be inset the same way");
+assert.ok(html.includes("right-6"), "the header hint must align with the inset right column");
+
 console.log("top picks regressions: ok");

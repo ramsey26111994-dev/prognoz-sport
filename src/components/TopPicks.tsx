@@ -185,7 +185,7 @@ export function TopPicks(context: TopPickContext) {
           <h2 className="absolute inset-0 flex items-center justify-center text-center text-[13px] font-extrabold leading-tight text-gold">
             {title}
           </h2>
-          <span className="absolute right-0 top-1/2 -translate-y-1/2 text-right text-[8px] leading-tight text-mut2">
+          <span className="absolute right-6 top-1/2 -translate-y-1/2 text-right text-[8px] leading-tight text-mut2">
             {hasSpecials ? "топ-3 · остальные скрыты" : `${picks.length} из 3 · остальные скрыты`}
           </span>
         </div>
@@ -202,7 +202,8 @@ export function TopPicks(context: TopPickContext) {
                 className="py-[7px]"
                 aria-label={`${index + 1}. ${pick.label}, коэффициент ${pick.odds.toFixed(2)}, уверенность ${pct(pick.probability)}. ${pick.reason}`}
               >
-                <div className="flex items-center gap-2">
+                {/* Название слева и коэффициент справа сдвинуты от краёв карточки к центру. */}
+                <div className="flex items-center gap-2 px-6">
                   <span
                     className="flex h-[23px] w-[23px] shrink-0 items-center justify-center rounded-[7px] border border-white/[0.08] bg-[#0b0f14]"
                     aria-hidden
@@ -218,7 +219,7 @@ export function TopPicks(context: TopPickContext) {
                     {pick.odds.toFixed(2)}
                   </span>
                 </div>
-                <div className="mt-1 flex items-baseline gap-1.5 text-[9px] leading-tight">
+                <div className="mt-1 flex items-baseline gap-1.5 px-6 text-[9px] leading-tight">
                   <span className="tnum shrink-0 text-[11.5px] font-extrabold text-gold">{pct(pick.probability)}</span>
                   {decided && (
                     <span
