@@ -1,1 +1,5 @@
-{"generatedAt":null,"source":"dcaribou/transfermarkt-datasets (CC0)","clubs":{}}
+{
+ "generatedAt": "2026-12-30T13:16:59.777Z",
+ "source": "dcaribou/transfermarkt-datasets (CC0-1.0), filtered to top-5-league clubs in src/lib/kits.ts",
+ "clubs": {}
+}
