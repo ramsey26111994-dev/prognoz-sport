@@ -6,6 +6,7 @@ import {
   validSuperExpress,
 } from "../src/lib/superExpress";
 import { expandExpressEvents, expressSelectionAllowed, type ExpressEvent } from "../src/lib/express";
+import { hasLostLeg } from "../src/lib/expressOrder";
 import type { EvFull, Express, ExpressKind, Pick } from "../src/lib/types";
 
 const HOUR = 3_600_000;
@@ -434,5 +435,13 @@ assert.equal(repeated.generated.length, 0);
 assert.equal(repeated.targetCards.length, 2);
 assert.ok(repeated.targetCards.some((card) => card.id === confident.id));
 assert.ok(repeated.targetCards.some((card) => card.id === luck.id));
+
+// Мёртвый экспресс: одна проигранная нога — и карточка сразу в архив.
+const legWith = (status: string) =>
+  ({ key: "leg", cat: "football", home: "H", away: "A", homeLogo: null, awayLogo: null, league: "L", ts: NOW, market: "ml", sel: "1", line: null, label: "П1", p: 0.8, odds: 1.4, real: true, status }) as unknown as Express["legs"][number];
+const cardWith = (legs: Express["legs"]) => ({ legs }) as unknown as Express;
+assert.equal(hasLostLeg(cardWith([legWith("pending"), legWith("won")])), false);
+assert.equal(hasLostLeg(cardWith([legWith("won"), legWith("lost")])), true, "any lost leg kills the slip");
+assert.equal(hasLostLeg(cardWith([])), false);
 
 console.log("super express regressions: ok");
