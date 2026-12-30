@@ -123,7 +123,7 @@ import {
 } from "./model";
 import { countryFlagUrl, norm, sleep, teamPalette } from "./http";
 import { kitForTeam } from "./kits";
-import { TM_VALUES_UPDATED, findPlayerValue, formatEurValue } from "./playerValues";
+import { TM_VALUES_UPDATED, findPlayerValue, formatEurValue, teamSquadValueLabel } from "./playerValues";
 
 type Row = Omit<typeof predictions.$inferSelect, "pick" | "id"> & { pick: Pick };
 
@@ -3937,6 +3937,8 @@ function view(e: EvFull, full = false): Ev {
   if (!full && predView?.superseded?.some((x) => mskDay(x.at) === mskDay(Date.now()))) predView.updatedToday = true;
   return {
     ...rest,
+    homeValue: e.cat === "football" ? teamSquadValueLabel(e.home) : null,
+    awayValue: e.cat === "football" ? teamSquadValueLabel(e.away) : null,
     ...(noCalc ? { noCalc: true } : {}),
     ...(noCalcNote ? { noCalcNote } : {}),
     // line is display metadata, not a prediction input. SportScore-only rows

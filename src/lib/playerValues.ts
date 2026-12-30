@@ -235,3 +235,31 @@ export function formatEurValue(value: number | null | undefined): string | null 
   if (value >= 1_000) return `€${Math.round(value / 1_000)}k`;
   return `€${Math.round(value)}`;
 }
+
+/** Суммарная стоимость состава: «€311,3m», миллиарды — «€1,3 млрд». */
+export function formatSquadTotal(sum: number | null | undefined): string | null {
+  if (sum == null || !Number.isFinite(sum) || sum <= 0) return null;
+  if (sum >= 1_000_000_000) {
+    const text = (Math.round((sum / 1_000_000_000) * 10) / 10).toFixed(1).replace(".", ",").replace(",0", "");
+    return `€${text} млрд`;
+  }
+  return formatEurValue(sum);
+}
+
+const squadTotalCache = new WeakMap<TmValuesAsset, Map<string, string | null>>();
+
+/** Готовая строка суммарной цены игроков клуба из снимка («€850m»); null — клуба нет в снимке. */
+export function teamSquadValueLabel(
+  teamName: string | null | undefined,
+  asset: TmValuesAsset = TM_VALUES,
+): string | null {
+  if (!teamName?.trim()) return null;
+  let byTeam = squadTotalCache.get(asset);
+  if (!byTeam) squadTotalCache.set(asset, (byTeam = new Map()));
+  if (byTeam.has(teamName)) return byTeam.get(teamName) ?? null;
+  const squad = squadForTeam(teamName, asset);
+  const sum = squad.reduce((acc, p) => acc + (p.v > 0 ? p.v : 0), 0);
+  const label = squad.length && sum > 0 ? formatSquadTotal(sum) : null;
+  byTeam.set(teamName, label);
+  return label;
+}

@@ -302,4 +302,16 @@ assert.ok(superExpressHtml.includes("Супер экспресс на удачу
 assert.ok(superExpressHtml.includes('aria-expanded="false"'), "блок супер-экспресса должен стартовать закрытым");
 assert.ok(!superExpressHtml.includes("Уверенный экспресс"), "содержимое блока не должно показываться до нажатия");
 
+// Суммарная стоимость составов — в шапке матча под эмблемами команд.
+const squadValueHtml = renderToStaticMarkup(
+  <DataProvider initial={snapshot}>
+    <EventAnalytics
+      id="fixture"
+      initial={{ ev: { ...ev, homeValue: "€71m", awayValue: "€1,2 млрд" }, detail, ready: true }}
+    />
+  </DataProvider>,
+);
+assert.ok(squadValueHtml.includes("€71m"), "сумма состава хозяев должна быть в шапке матча");
+assert.ok(squadValueHtml.includes("€1,2 млрд"), "сумма состава гостей должна быть в шапке матча");
+
 console.log("event-card SSR regressions: ok");
