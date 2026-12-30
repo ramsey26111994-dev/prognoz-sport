@@ -136,6 +136,19 @@ function dateKey(raw: string): number {
   return Number.isFinite(t) ? t : 0;
 }
 
+function warnSample(label: string, file: string) {
+  try {
+    const raw = file.endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file);
+    const text = raw.toString("utf8");
+    const data = JSON.parse(text) as unknown;
+    const rec = Array.isArray(data) ? data[0] : (Object.values(data as Record<string, unknown>)[0] ?? data);
+    const sample = JSON.stringify(rec)?.slice(0, 380) ?? "(none)";
+    console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample: ${sample}`);
+  } catch (e) {
+    console.log(`::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::${label} sample failed: ${String(e).slice(0, 200)}`);
+  }
+}
+
 const dir = arg("--dir", process.env.TM_DATA_DIR ?? "/tmp/tm-data");
 const out = arg("--out", join(process.cwd(), "src/data/transfermarkt-values.json"));
 if (!existsSync(dir)) throw new Error(`dataset dir not found: ${dir} (run scripts/fetch-transfermarkt-data.py first)`);
@@ -144,6 +157,8 @@ const files = walk(dir);
 const playersFiles = pickFiles(files, ["player"], ["valuation", "appearance"]);
 const valuationsFiles = pickFiles(files, ["valuation", "market_value"], []);
 console.log(`players files: ${playersFiles.join(", ")}\nvaluations files: ${valuationsFiles.join(", ")}`);
+warnSample("players", playersFiles[0]);
+warnSample("valuations", valuationsFiles[0]);
 
 const players = new Map<string, { first: string; last: string; club: string }>();
 for (const row of playersFiles.flatMap((f) => readTable(f))) {
@@ -196,4 +211,7 @@ const asset: TmValuesAsset = {
 };
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(asset, null, 1) + "\n");
+console.log(
+  `::warning file=scripts/build-transfermarkt-values.ts,line=1,title=TMBuildSchema::players parsed=${players.size} valuations latest=${latest.size} kept=${kept}`,
+);
 console.log(`wrote ${out}: ${Object.keys(asset.clubs).length} clubs, ${kept} players`);
