@@ -72,3 +72,66 @@ button {
     animation: none;
   }
 }
+
+/* Видимый «морозный» контур поиска: мягкое свечение не мешает чтению и не перекрывает подсказки. */
+.search-frost {
+  position: relative;
+  isolation: isolate;
+  padding: 1px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(108, 198, 255, 0.85), rgba(163, 230, 53, 0.35), rgba(108, 198, 255, 0.8));
+  background-size: 200% 200%;
+  box-shadow: 0 0 18px rgba(108, 198, 255, 0.16);
+  animation: frost-border 7s ease-in-out infinite;
+}
+.search-frost::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 0;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(108, 198, 255, 0.35), transparent 58%),
+    radial-gradient(circle at 90% 100%, rgba(163, 230, 53, 0.16), transparent 55%);
+  filter: blur(7px);
+  opacity: 0.65;
+  pointer-events: none;
+  animation: frost-glow 4s ease-in-out infinite;
+}
+.search-frost > form {
+  position: relative;
+  z-index: 1;
+}
+@keyframes frost-border {
+  50% {
+    background-position: 100% 50%;
+  }
+}
+@keyframes frost-glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-frost,
+  .search-frost::after {
+    animation: none;
+  }
+}
+@keyframes top-pick-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+.top-pick-icon {
+  animation: top-pick-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-pick-icon {
+    animation: none;
+  }
+}

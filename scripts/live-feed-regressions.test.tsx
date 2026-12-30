@@ -95,6 +95,11 @@ assert.equal(
   "the Live tab and every unfinished event row must have a Live indicator",
 );
 assert.ok(html.includes("blink h-1.5 w-1.5 shrink-0 rounded-full bg-bad"), "the indicator must be red and blinking");
+assert.ok(!html.includes("Нажмите на матч"), "the hint heading must be removed");
+assert.ok(!html.includes("Подсветка шанса на исход"), "the legend heading must be removed");
+assert.ok(!html.includes("Что это значит?"), "the legend toggle must be removed");
+assert.ok(!html.includes("highlight-frost-inner"), "the banner container must not be rendered");
+assert.ok(!html.includes('class="search-frost mb-3"'), "the banner wrapper must not leave an empty container");
 
 const postRow = renderToStaticMarkup(
   <DataProvider initial={snapshot}>

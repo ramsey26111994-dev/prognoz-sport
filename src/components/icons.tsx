@@ -21,6 +21,13 @@ export const IconPulse = (p: IconProps) => (
   </svg>
 );
 
+export const IconSearch = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </svg>
+);
+
 export const IconGamepad = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M7 6h10a5 5 0 0 1 5 5v2.5a3.5 3.5 0 0 1-6.3 2.1L14 13.5h-4l-1.7 2.1A3.5 3.5 0 0 1 2 13.5V11a5 5 0 0 1 5-5z" />

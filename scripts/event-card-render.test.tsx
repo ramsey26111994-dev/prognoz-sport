@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DataProvider } from "../src/components/data";
 import { EventAnalytics } from "../src/components/EventAnalytics";
 import { MatchRow } from "../src/components/MatchRow";
+import { OddsMovement } from "../src/components/OddsMovement";
 import { Logo, Photo } from "../src/components/ui";
 import { FormBars } from "../src/components/charts";
 import type { Detail, Ev, Game, Leader, Snapshot } from "../src/lib/types";
@@ -180,9 +181,9 @@ const liveRow = renderToStaticMarkup(
 );
 assert.ok(liveRow.includes("LIVE"), "the explicit live tab still marks live rows");
 
-// Блок оценок показывает до четырёх строк по нашему шансу, даже если у них
-// низкий коэффициент: это оценка модели, а не опубликованная ставка.
-const recommendation = (index: number, p: number) => ({
+// Блок топ-3 показывает ровно три линии с реальной ценой по нашему шансу.
+// Линия без коэффициента (ниже минимума 1.20) не является ставкой и не берётся.
+const recommendation = (index: number, p: number, odds = 1.9) => ({
   market: "total" as const,
   sel: "over" as const,
   label: `Оценка ${index}`,
@@ -192,9 +193,9 @@ const recommendation = (index: number, p: number) => ({
   pRaw: p,
   pStat: p,
   noVigP: null,
-  odds: 1.1,
+  odds,
   fair: 1 / p,
-  book: null,
+  book: odds >= 1.2 ? "TestBook" : null,
   edge: null,
   ev: null,
   safe: false,
@@ -215,10 +216,78 @@ const recommendationsHtml = renderToStaticMarkup(
     />
   </DataProvider>,
 );
-for (const index of [1, 2, 3, 4]) assert.ok(recommendationsHtml.includes(`Оценка ${index}`), `SSR must show assessment ${index}`);
-const assessmentPositions = [1, 2, 3, 4].map((index) => recommendationsHtml.indexOf(`Оценка ${index}`));
+for (const index of [1, 2, 3]) assert.ok(recommendationsHtml.includes(`Оценка ${index}`), `SSR must show assessment ${index}`);
+const assessmentPositions = [1, 2, 3].map((index) => recommendationsHtml.indexOf(`Оценка ${index}`));
 assert.ok(assessmentPositions.every((position, index) => index === 0 || assessmentPositions[index - 1] < position), "SSR must sort assessments by descending probability");
-assert.ok(!recommendationsHtml.includes("Оценка 5"), "SSR must cap the block at four assessments");
-assert.equal((recommendationsHtml.match(/только оценка модели/g) ?? []).length, 4, "low-coefficient assessments must remain visible");
+assert.ok(!recommendationsHtml.includes("Оценка 4") && !recommendationsHtml.includes("Оценка 5"), "SSR must show only the top three assessments");
+assert.ok(!recommendationsHtml.includes("Оценка 9"), "a high estimate whose coefficient is below the minimum must not be shown");
+assert.equal((recommendationsHtml.match(/data-top-pick=/g) ?? []).length, 3, "the compact block must render exactly three picks");
+assert.ok(recommendationsHtml.includes("1.90"), "each pick must show its bookmaker coefficient");
+
+const renderComparison = (openH: number | null, openA: number | null = 3.8) =>
+  renderToStaticMarkup(
+    <OddsMovement
+      pick={{
+        market: "hcp",
+        sel: "1",
+        label: "Фора Barcelona (+1.5)",
+        odds: 1.21,
+        openOdds: 1.19,
+        firstOdds: 1.21,
+        book: "1xBet",
+      }}
+      home="Barcelona"
+      away="Real Madrid"
+      homeLogo="https://img.test/home.png"
+      awayLogo="https://img.test/away.png"
+      homeAbbr="BAR"
+      awayAbbr="RMA"
+      odds={{
+        books: [{ book: "Fonbet", prio: 1, h: 1.8, d: 4, a: 3.5, openH, openD: 4.2, openA }],
+        ot: [],
+      }}
+      probabilities={{ h: 0.62, d: 0.2, a: 0.18 }}
+      line={{ h: 1.8, d: 4, a: 3.5, book: "Fonbet" }}
+    />,
+  );
+
+const fallingMovementHtml = renderComparison(2);
+assert.ok(fallingMovementHtml.includes("Barcelona") && fallingMovementHtml.includes("Real Madrid"), "должны быть оба участника");
+assert.ok(!fallingMovementHtml.includes("Фора"), "в блоке сравнения не должно быть форы");
+assert.ok(fallingMovementHtml.includes("1.80") && fallingMovementHtml.includes("3.50"), "должны быть текущие кф обоих исхода");
+assert.ok(fallingMovementHtml.includes("было 2.00") && fallingMovementHtml.includes("было 3.80"), "должны быть реальные открытия");
+assert.ok(fallingMovementHtml.includes("−10.0%") && fallingMovementHtml.includes("−7.9%"), "должны быть проценты падения для каждого исхода");
+assert.ok(fallingMovementHtml.includes("text-bad"), "падение кф должно быть красным");
+assert.ok(fallingMovementHtml.includes("home.png") && fallingMovementHtml.includes("away.png"), "должны быть эмблемы обоих клубов");
+assert.ok(fallingMovementHtml.includes("bg-[#05070a]"), "блок должен иметь чёрную подложку");
+assert.ok(fallingMovementHtml.includes("linear-gradient"), "должна быть тёмная сетка и объёмный фон");
+
+const risingMovementHtml = renderComparison(1.6);
+assert.ok(risingMovementHtml.includes("+12.5%"), "должен быть виден процент роста П1");
+assert.ok(risingMovementHtml.includes("text-ok"), "рост кф должен быть зелёным");
+assert.ok(risingMovementHtml.includes("−7.9%") && risingMovementHtml.includes("text-bad"), "падение П2 должно остаться красным");
+
+const awayRisingHtml = renderComparison(2, 3.2);
+assert.ok(awayRisingHtml.includes("+9.4%"), "должен быть виден процент роста П2");
+
+const noOpeningHtml = renderComparison(null, null);
+assert.ok(noOpeningHtml.includes("открытие недоступно"), "отсутствие открытия должно быть подписано");
+assert.ok(noOpeningHtml.includes("нет открытия"), "стрелку при отсутствии открытия не выдумываем");
+
+const tennisMovementHtml = renderToStaticMarkup(
+  <OddsMovement
+    pick={{ market: "ml", sel: "1", label: "П1", odds: 1.8, openOdds: 1.7, firstOdds: null, book: "Fonbet" }}
+    home="Player One"
+    away="Player Two"
+    homeLogo="https://img.test/flag-home.png"
+    awayLogo="https://img.test/flag-away.png"
+    homePhoto="https://img.test/player-one.png"
+    awayPhoto="https://img.test/player-two.png"
+    tennis
+    odds={{ books: [{ book: "Fonbet", prio: 1, h: 1.8, d: null, a: 2.1, openH: 1.7, openA: 2.2 }], ot: [] }}
+  />,
+);
+assert.ok(tennisMovementHtml.includes("player-one.png") && tennisMovementHtml.includes("player-two.png"), "для тенниса должны быть фото обоих игроков");
+assert.ok(!tennisMovementHtml.includes("flag-home.png") && !tennisMovementHtml.includes("flag-away.png"), "фото игрока имеет приоритет над флагом");
 
 console.log("event-card SSR regressions: ok");

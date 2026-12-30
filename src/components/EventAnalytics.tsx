@@ -13,6 +13,8 @@ import { useEventDetails } from "./useEventDetails";
 import { TacticalBoard, type TeamSideMeta } from "./Board";
 import { AWAY, Compare, FormBars, HOME, Outcome, ScoreMap, type Side } from "./charts";
 import { IconBookmark, IconChevron } from "./icons";
+import { OddsMovement } from "./OddsMovement";
+import { TopPicks } from "./TopPicks";
 import { SportScoreAttribution } from "./SportScoreAttribution";
 import { Block, Card, CatIcon, Checks, Flag, FormPill, JerseyBadge, LiveDot, Logo, NoDataBox, Photo, Status } from "./ui";
 
@@ -421,6 +423,21 @@ function PlayerChangeChip({ c, homeLogo, awayLogo, home, away }: { c: PlayerChan
   );
 }
 
+const usableTennisPhoto = (ranked: string | null | undefined, logo: string | null | undefined, flag: string | null | undefined) => {
+  for (const candidate of [ranked, logo]) {
+    if (
+      !candidate ||
+      candidate.startsWith("data:image/") ||
+      candidate.includes("/transparent.png") ||
+      candidate.includes("flagcdn.com") ||
+      candidate === flag
+    )
+      continue;
+    return candidate;
+  }
+  return null;
+};
+
 export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Detail; ready: boolean }; id: string }) {
   const m = useEventDetails(id, initial);
   const [showAllFactors, setShowAllFactors] = useState(false);
@@ -537,10 +554,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
   // Основная линия тотала: та, где «больше» и «меньше» почти равны
   const totalBooks = [...(odds?.totals ?? [])].sort((a, b) => Math.abs(1 / a.over - 1 / a.under) - Math.abs(1 / b.over - 1 / b.under));
   const factorDetails = p?.factorDetails ?? [];
-  // В этом блоке показываем оценки модели, а не только ставки, прошедшие
-  // value-отбор. Поэтому низкий коэффициент не скрывает саму оценку: её процент
-  // остаётся видимым, а в главный прогноз и экспрессы такой рынок не попадает.
-  const recs = [...(d?.recommendations ?? [])].sort((a, b) => b.p - a.p).slice(0, 4);
+  // Топ-3 линий ниже собирает TopPicks из тех же рекомендаций и спецрынков.
   const mainTier = probTier(p?.p ?? 0.56);
 
   const verdictStatus =
@@ -692,18 +706,21 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
                 </div>
               </div>
 
-              {p.clv != null && p.firstOdds != null && p.odds != null && (
-                <div className="tnum mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line bg-panel2 px-2.5 py-2 text-[11.5px] text-mut">
-                  <span className="font-semibold text-mut2">Движение линии:</span>
-                  <span>
-                    открытие {p.firstOdds.toFixed(2)} → сейчас {p.odds.toFixed(2)}
-                  </span>
-                  <span className={`font-bold ${p.clv >= 0 ? "text-ok" : "text-bad"}`}>
-                    CLV {p.clv >= 0 ? "+" : ""}
-                    {(p.clv * 100).toFixed(1).replace(".", ",")}% — {p.clv >= 0 ? "линия в нашу пользу" : "линия против"}
-                  </span>
-                </div>
-              )}
+              <OddsMovement
+                pick={p}
+                home={ev.home}
+                away={ev.away}
+                odds={odds}
+                probabilities={p.winP ?? d?.probs ?? null}
+                line={ev.line}
+                homeLogo={home.logo}
+                awayLogo={away.logo}
+                homeAbbr={ev.homeAbbr}
+                awayAbbr={ev.awayAbbr}
+                homePhoto={ev.cat === "tennis" ? usableTennisPhoto(ev.ranks?.img?.[0], ev.homeLogo, ev.homeFlag) : null}
+                awayPhoto={ev.cat === "tennis" ? usableTennisPhoto(ev.ranks?.img?.[1], ev.awayLogo, ev.awayFlag) : null}
+                tennis={ev.cat === "tennis"}
+              />
               {p.uncertain && (
                 <div className="mt-2.5 rounded-xl border border-gold/35 bg-gold/10 px-2.5 py-2 text-[11.5px] leading-snug text-fg/90">
                   <b className="text-gold">Много потерь в составе.</b> Ротация непредсказуема, поэтому уверенность снижена, а ставка отбирается только при перевесе от 4%.
@@ -791,82 +808,48 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
           )}
         </Block>
 
-        {/* 2. РЕКОМЕНДАЦИИ МОДЕЛИ И ОЦЕНКА РЫНКОВ (зелёный / оранжевый / красный) */}
-        <Block sub="Рекомендации модели" title="Оценка рынков по шансу захода" hint={recs.length ? `${recs.length} рынка` : undefined}>
-          <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-            <span className="inline-flex items-center gap-1 rounded-md bg-ok/12 px-1.5 py-0.5 font-semibold text-ok">● ≥75% макс. шанс</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-away/12 px-1.5 py-0.5 font-semibold text-away">● 60–74% средний</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-bad/12 px-1.5 py-0.5 font-semibold text-bad">● &lt;60% низкий</span>
-            <span className="text-mut2">проценты — наша оценка модели, не гарантия</span>
-          </div>
+        {/* 2. ТОП-3 ОТ АНАЛИТИКИ: компактный прямоугольник вместо прежнего списка рекомендаций */}
+        <TopPicks
+          recommendations={d?.recommendations ?? []}
+          specials={ev.cat === "football" ? d?.corners ?? null : null}
+          homeGames={gh}
+          awayGames={ga}
+          h2hGames={h2}
+          homeName={ev.home}
+          awayName={ev.away}
+          homeLogo={home.logo}
+          awayLogo={away.logo}
+          homeAbbr={ev.homeAbbr}
+          awayAbbr={ev.awayAbbr}
+          league={ev.league}
+        />
 
-          {recs.length > 0 ? (
-            <>
-              <div className="space-y-1.5">
-                {recs.map((r) => {
-                  const rt = probTier(r.p);
-                  const decided = r.status === "won" || r.status === "lost" || r.status === "void";
-                  return (
-                    <div
-                      key={`${r.market}-${r.sel}-${r.line}-${r.unit ?? ""}`}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[12px] ${rt.pillCls} ${decided ? "opacity-90" : ""}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="break-words font-bold leading-snug text-fg">
-                          <span className={`mr-1 ${rt.textCls}`}>●</span>
-                          {r.label}
-                        </div>
-                        <div className="tnum text-[10.5px] text-mut">
-                          {coefText(r.odds, r.fair) ? (r.odds ? `${r.book}: кф ${r.odds.toFixed(2)}` : `Модельный кф ${r.fair.toFixed(2)}`) : "только оценка модели"}
-                          {r.edge != null ? ` · edge ${r.edge >= 0 ? "+" : ""}${(r.edge * 100).toFixed(1)}%` : ""}
-                        </div>
-                      </div>
-                      <b className={`tnum shrink-0 text-[14px] font-extrabold ${rt.textCls}`}>{pct(r.p)}</b>
-                      {r.status === "won" ? (
-                        <span className="inline-flex shrink-0 items-center rounded-md bg-ok/20 px-2 py-1 text-[11px] font-extrabold text-ok border border-ok/40">✓ зашло</span>
-                      ) : r.status === "lost" ? (
-                        <span className="inline-flex shrink-0 items-center rounded-md bg-bad/20 px-2 py-1 text-[11px] font-extrabold text-bad border border-bad/40">✗ мимо</span>
-                      ) : r.status === "void" ? (
-                        <span className="inline-flex shrink-0 items-center rounded-md bg-raise px-2 py-1 text-[11px] font-bold text-mut border border-line">↺ возврат</span>
-                      ) : (
-                        <Status s={r.status} live={ev.state === "in"} />
-                      )}
+        {factorDetails.length > 0 && (
+          <div className="mb-3 break-inside-avoid rounded-[14px] border border-line bg-panel px-3 py-2">
+            <button
+              type="button"
+              onClick={() => setShowAllFactors(!showAllFactors)}
+              aria-expanded={showAllFactors}
+              className="flex w-full items-center justify-between text-[12px] font-semibold text-mut hover:text-fg"
+            >
+              <span>Все факторы расчёта · {factorDetails.length}</span>
+              <IconChevron size={14} className={showAllFactors ? "rotate-90" : ""} />
+            </button>
+            {showAllFactors && (
+              <div className="mt-2 space-y-1.5">
+                {factorDetails.map((f) => (
+                  <div key={f.name} className="rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-fg/90">{f.name}</span>
+                      <span className="tnum text-[10.5px] text-lime">{f.impact}</span>
                     </div>
-                  );
-                })}
+                    <div className="tnum mt-0.5 text-[11px] text-mut2">{f.value}</div>
+                  </div>
+                ))}
               </div>
-
-              {factorDetails.length > 0 && (
-                <div className="mt-2.5 border-t border-line pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllFactors(!showAllFactors)}
-                    aria-expanded={showAllFactors}
-                    className="flex w-full items-center justify-between text-[12px] font-semibold text-mut hover:text-fg"
-                  >
-                    <span>Все факторы расчёта · {factorDetails.length}</span>
-                    <IconChevron size={14} className={showAllFactors ? "rotate-90" : ""} />
-                  </button>
-                  {showAllFactors && (
-                    <div className="mt-2 space-y-1.5">
-                      {factorDetails.map((f) => (
-                        <div key={f.name} className="rounded-lg bg-panel2 px-2.5 py-1.5 text-[11.5px]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-fg/90">{f.name}</span>
-                            <span className="tnum text-[10.5px] text-lime">{f.impact}</span>
-                          </div>
-                          <div className="tnum mt-0.5 text-[11px] text-mut2">{f.value}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <NoDataBox title="Рынки ещё рассчитываются" note={ev.noCalcNote} checks={en?.oddsChecks} />
-          )}
-        </Block>
+            )}
+          </div>
+        )}
 
         {/* ГРАФИК ОТДЫХА И СВЕЖЕСТИ КОМАНД */}
         <Block sub="Календарь и восстановление" title="Дни отдыха команд с последнего матча">

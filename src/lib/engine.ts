@@ -59,6 +59,11 @@ import {
   type LiveTennisStatus,
 } from "./livetennisapi";
 import { fetchSportScoreFixtures, sportScoreMatchToEvent } from "./sportscore";
+import {
+  remainingFootballExtraSlots,
+  selectSportScoreFootballAdditions,
+  sportScoreDatesForMskDay,
+} from "./footballDiscovery";
 import { alignSportScoreMatch, applySportScoreMetadata, usesSportScoreEnrich } from "./sportscoreFallback";
 import {
   applyCombinedSportScoreMetadata,
@@ -1125,7 +1130,7 @@ async function reconcileLiveTennis(onlyKey?: string): Promise<void> {
 }
 
 /**
- * SportScore is a fallback for missing tennis events, not a second model input.
+ * SportScore is a fallback for missing events, not a second model input.
  * Primary events can receive only provider metadata; a SportScore-owned row also
  * reconciles its own state/score so cancelled and finished fixtures do not stay
  * frozen at "Not started". New rows are data-only discovery rows without a
@@ -1192,6 +1197,37 @@ async function syncSportScoreTennis(dayOffsets: number[]): Promise<void> {
   if (changed || additions.length) touch();
 }
 
+/**
+ * Add up to 50 additional football fixtures for tomorrow's MSK day. The
+ * limit includes SportScore rows added by earlier refreshes, so repeated
+ * passes are idempotent and never turn into an unbounded archive dump.
+ * These are display-only fallback rows: the prediction pipeline intentionally
+ * continues to exclude SportScore-only events.
+ */
+async function syncSportScoreFootballTomorrow(): Promise<void> {
+  const now = Date.now();
+  const targetDay = mskDay(now) + 1;
+  const existing = [...S.events.values()].filter((event) => event.kind === "sport" && event.cat === "football");
+  const remaining = remainingFootballExtraSlots(existing, targetDay);
+  if (remaining <= 0) return;
+
+  const dates = sportScoreDatesForMskDay(targetDay);
+  const responses = await Promise.all(
+    dates.map((date) =>
+      fetchSportScoreFixtures("football", { date, limit: 200, status: "upcoming" }).catch((error) => {
+        log(`SportScore football ${date}:`, String(error).slice(0, 140));
+        return null;
+      }),
+    ),
+  );
+  const matches = responses.flatMap((response) => response?.data ?? []);
+  const additions = selectSportScoreFootballAdditions(matches, existing, now, targetDay);
+  if (additions.length) {
+    merge(additions);
+    touch();
+  }
+}
+
 async function refreshDays(days: number[], syncSportScore = true) {
   let ok = 0;
   for (const d of days)
@@ -1211,7 +1247,12 @@ async function refreshDays(days: number[], syncSportScore = true) {
     await saveSync();
   }
   if (days.includes(1)) await syncLiveTennis("upcoming").catch((e) => log("LiveTennisAPI upcoming:", String(e).slice(0, 160)));
-  if (syncSportScore) await syncSportScoreTennis(days).catch((e) => log("SportScore tennis:", String(e).slice(0, 160)));
+  if (syncSportScore) {
+    await syncSportScoreTennis(days).catch((e) => log("SportScore tennis:", String(e).slice(0, 160)));
+    // The target is calculated from the current MSK day on every schedule
+    // refresh, so the new tomorrow slate is added after midnight as well.
+    await syncSportScoreFootballTomorrow().catch((e) => log("SportScore football tomorrow:", String(e).slice(0, 160)));
+  }
   await settleAll();
 }
 
