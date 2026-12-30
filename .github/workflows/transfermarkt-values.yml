@@ -26,8 +26,8 @@ jobs:
           python-version: "3.12"
       - name: Download Transfermarkt dataset files (public DVC/R2 storage)
         run: |
-          python3 -u scripts/fetch-transfermarkt-data.py --out /tmp/tm-data > /tmp/fetch.log 2>&1
-          code=$?
+          code=0
+          python3 -u scripts/fetch-transfermarkt-data.py --out /tmp/tm-data > /tmp/fetch.log 2>&1 || code=$?
           cat /tmp/fetch.log
           if [ $code -ne 0 ]; then
             tail -n 3 /tmp/fetch.log | tr '\n' ' ' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=TransfermarktFetch::fetcher exit $code :: $line"; done
