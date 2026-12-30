@@ -27,9 +27,17 @@ function MarketIcon({ pick, index }: { pick: TopPick; index: number }) {
   if (kind === "corner") {
     return (
       <svg viewBox="0 0 24 24" className={cls} style={style} aria-hidden>
-        <path d="M7 2v20" stroke="#4ade80" strokeWidth="2.4" strokeLinecap="round" />
-        <path d="M8 3h13l-3 5 3 5H8z" fill="#4ade80" />
-        <path d="M3 22h9" stroke="#a7f3d0" strokeWidth="2" strokeLinecap="round" />
+        <path d="M6.5 3v18.5" stroke="#e5e7eb" strokeWidth="2" strokeLinecap="round" />
+        <path
+          d="M6.5 3.2c3.4-1 6.9 1 11.1.4L15.1 8l2.5 4.4c-4.2.6-7.7-1.4-11.1-.4V3.2z"
+          fill="#facc15"
+          stroke="#ca8a04"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+        <path d="M6.5 3.2c3.4-1 6.9 1 11.1.4" fill="none" stroke="#fef9c3" strokeWidth="1" opacity="0.75" />
+        <path d="M3 21.5h8" stroke="#e5e7eb" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="6.5" cy="2.6" r="1.3" fill="#f8fafc" />
       </svg>
     );
   }
@@ -120,7 +128,7 @@ function TeamMark({
 export function TopPicks(context: TopPickContext) {
   const picks = selectTopPicks(context);
   const hasSpecials = (context.specials?.lines?.length ?? 0) > 0;
-  const title = hasSpecials ? "Спецсобытие" : "Топ-3 от аналитики";
+  const title = "Рекомендуем";
   const showTeams = Boolean(context.homeName || context.awayName);
   const avg = context.specials?.avg;
   const cards = context.specials?.cards;
@@ -169,11 +177,18 @@ export function TopPicks(context: TopPickContext) {
         </div>
       )}
 
-      <div className={`flex items-baseline justify-between gap-2 ${showTeams ? "mt-2 border-t border-white/[0.08] pt-2" : ""}`}>
-        <h2 className="text-[12.5px] font-bold leading-tight">{title}</h2>
-        <span className="shrink-0 text-right text-[8px] text-mut2">
-          {hasSpecials ? "топ-3 · остальные скрыты" : `${picks.length} из 3 · остальные скрыты`}
-        </span>
+      <div className={showTeams ? "mt-2 border-t border-white/[0.08] pt-2" : ""}>
+        <div className="relative">
+          <span aria-hidden className="invisible block text-center text-[13px] font-extrabold leading-tight">
+            {title}
+          </span>
+          <h2 className="absolute inset-0 flex items-center justify-center text-center text-[13px] font-extrabold leading-tight text-gold">
+            {title}
+          </h2>
+          <span className="absolute right-0 top-1/2 -translate-y-1/2 text-right text-[8px] leading-tight text-mut2">
+            {hasSpecials ? "топ-3 · остальные скрыты" : `${picks.length} из 3 · остальные скрыты`}
+          </span>
+        </div>
       </div>
 
       {picks.length ? (

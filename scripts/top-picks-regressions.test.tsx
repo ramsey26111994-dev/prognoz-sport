@@ -68,7 +68,7 @@ assert.ok(html.includes("Тотал угловых · больше 4,5"));
 assert.ok(html.includes("1.75") && html.includes("78%") && html.includes("text-ok"), "the chosen corners coefficient and percentage must be green");
 assert.ok(html.includes("2.00") && html.includes("66%"), "every chosen pick must show its coefficient and confidence");
 assert.ok(html.includes("Почему:") && html.includes("4,5"), "each card must include its explanation");
-assert.ok(html.includes("остальные скрыты") && html.includes("Спецсобытие"), "the compact block must label the special-event top three");
+assert.ok(html.includes("остальные скрыты") && html.includes("Рекомендуем") && html.includes("text-gold"), "the compact block must show the centred yellow Рекомендуем heading");
 for (const hidden of ["ТМ 2.5", "ТБ 2.5", "П1 · Команда А", "1X · Команда А", "Модельная оценка без цены"])
   assert.ok(!html.includes(hidden), `non-special or ineligible demo line must not be rendered: ${hidden}`);
 
