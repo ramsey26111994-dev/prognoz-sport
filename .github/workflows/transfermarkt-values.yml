@@ -30,11 +30,24 @@ jobs:
           python3 -u scripts/fetch-transfermarkt-data.py --out /tmp/tm-data > /tmp/fetch.log 2>&1 || code=$?
           cat /tmp/fetch.log
           if [ $code -ne 0 ]; then
-            tail -n 3 /tmp/fetch.log | tr '\n' ' ' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error title=TransfermarktFetch::fetcher exit $code :: $line"; done
+            tail -n 3 /tmp/fetch.log | tr '\n' ' ' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::error file=scripts/fetch-transfermarkt-data.py,line=1,title=TransfermarktFetch::fetcher exit $code :: $line"; done
             exit $code
           fi
       - name: Build filtered values snapshot (top-5 leagues)
         run: npx --yes tsx scripts/build-transfermarkt-values.ts --dir /tmp/tm-data
+      - name: Report failure as an issue with the fetcher log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Branch: $GITHUB_REF_NAME"
+            echo
+            echo "--- fetcher log tail ---"
+            tail -n 40 /tmp/fetch.log 2>/dev/null || echo "(no fetcher log)"
+          } > /tmp/refresh-failure.md
+          gh issue create --title "Transfermarkt values refresh failed ($GITHUB_REF_NAME)" --body-file /tmp/refresh-failure.md || true
       - name: Commit updated snapshot
         run: |
           git config user.name "github-actions[bot]"
