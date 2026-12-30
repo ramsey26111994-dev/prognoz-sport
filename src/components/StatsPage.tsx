@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Cat, DayResult, Market, MissTag } from "@/lib/types";
+import { isSuperExpress } from "@/lib/expressOrder";
 import { fmtDay, fmtTime, money, pct, plural, signed } from "@/lib/format";
 import { useData } from "./data";
 import { Accuracy, Area } from "./charts";
@@ -62,9 +63,17 @@ export function StatsPage() {
   const { bank, config: c, model: m, retro, metrics, restStats } = s;
   const n = s.won + s.lost;
   const ex = s.express;
-  const latestEx = ex.last.slice(0, 5);
-  const archivedEx = ex.last.slice(5);
-  const openEx = (snap.express ?? []).filter((x) => x.status === "pending");
+  const latestEx = ex.last.filter((x) => !isSuperExpress(x)).slice(0, 5);
+  const archivedEx = ex.last.filter((x) => !isSuperExpress(x)).slice(5);
+  const openEx = (snap.express ?? []).filter((x) => !isSuperExpress(x) && x.status === "pending");
+  const superCards = (snap.superExpress ?? (snap.express ?? []).filter(isSuperExpress)).filter(isSuperExpress);
+  const superHistory = s.superExpressStats?.last ?? superCards
+    .filter((x) => x.status !== "pending")
+    .sort((a, b) => (b.settledAt ?? b.createdAt) - (a.settledAt ?? a.createdAt) || b.createdAt - a.createdAt);
+  const latestSuper = superHistory.slice(0, 5);
+  const archivedSuper = superHistory.slice(5);
+  const openSuper = superCards.filter((x) => x.status === "pending");
+  const superStats = s.superExpressStats;
   const [missShown, setMissShown] = useState(6);
   const [showAllLeagues, setShowAllLeagues] = useState(false);
   const [showAllAdj, setShowAllAdj] = useState(false);
@@ -460,6 +469,49 @@ export function StatsPage() {
             <p className="mt-2.5 text-[12px] text-mut">Первые экспрессы ещё играются. Результат и разбор появятся здесь сразу после последнего матча.</p>
           )}
         </Block>
+
+        {/* НОВОГОДНИЕ СУПЕР-ЭКСПРЕССЫ: отдельная статистика, latest 5 и полный архив */}
+        <div id="super-expresses">
+          <Block sub="Новогодний блок" title="Супер экспрессы: статистика и архив" hint={superStats?.pending ? `открыто ${superStats.pending}` : undefined}>
+            <div className="grid grid-cols-4 gap-2 rounded-xl border border-gold/20 bg-gold/[0.04] p-2.5">
+              <Num k="Зашло" v={superStats?.won ?? 0} c="text-ok" />
+              <Num k="Не зашло" v={superStats?.lost ?? 0} c="text-bad" />
+              <Num k="Заходит" v={superStats?.n ? pct(superStats.won / superStats.n) : "—"} c="text-lime" />
+              <Num k="Ожидалось" v={superStats?.expected != null ? pct(superStats.expected) : "—"} />
+            </div>
+            {superStats && superStats.legs.n > 0 && (
+              <div className="tnum mt-2 flex items-center gap-2 text-[12px]">
+                <span className="shrink-0 text-mut">События внутри</span>
+                <Bar won={superStats.legs.won} n={superStats.legs.n} />
+                <span className="text-mut2">{superStats.legs.won}/{superStats.legs.n}</span>
+                <b>{pct(superStats.legs.won / superStats.legs.n)}</b>
+              </div>
+            )}
+            {latestSuper.length > 0 ? (
+              <div className="mt-2.5 space-y-2">
+                {latestSuper.map((x) => <ExpressCard key={x.id} x={x} now={snap.now} />)}
+              </div>
+            ) : (
+              <p className="mt-2.5 text-[12px] text-mut">Супер-экспрессы появятся здесь после вечерней генерации. Их результаты и разбор сохранятся в архиве.</p>
+            )}
+            {archivedSuper.length > 0 && (
+              <div className="mt-3 border-t border-gold/20 pt-2.5">
+                <div className="mb-2 text-[12px] font-semibold text-gold">Архив супер-экспрессов · {archivedSuper.length}</div>
+                <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
+                  {archivedSuper.map((x) => <ExpressCard key={x.id} x={x} now={snap.now} />)}
+                </div>
+              </div>
+            )}
+            {openSuper.length > 0 && (
+              <div className="mt-3 border-t border-line pt-2.5">
+                <div className="mb-2 text-[12px] font-semibold">Открытые супер-экспрессы · {openSuper.length}</div>
+                <div className="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3">
+                  {openSuper.map((x) => <ExpressCard key={x.id} x={x} now={snap.now} />)}
+                </div>
+              </div>
+            )}
+          </Block>
+        </div>
 
         {/* МЕТРИКИ КАЧЕСТВА */}
         <Block sub="Верификация модели" title="Brier · Log-Loss · CLV · бакеты кф">

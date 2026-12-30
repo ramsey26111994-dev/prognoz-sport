@@ -39,6 +39,24 @@ function card(index: number): Express {
   };
 }
 
+function superCard(index: number): Express {
+  const base = card(index);
+  const kind = index % 2 ? "super-confident" : "super-luck";
+  return {
+    ...base,
+    id: `super-${index}`,
+    kind,
+    legs: Array.from({ length: 5 }, (_, leg) => ({
+      ...base.legs[0],
+      key: `super-event-${index}-${leg}`,
+      label: `Новогодний ${index + 1}`,
+      odds: kind === "super-confident" ? 1.5 : 2,
+    })),
+    p: 0.5,
+    odds: kind === "super-confident" ? 7.59 : 32,
+  };
+}
+
 const openCard = card(8);
 openCard.status = "pending";
 openCard.settledAt = null;
@@ -110,6 +128,19 @@ const snapshot = {
   },
 } as unknown as Snapshot;
 
+const superCards = Array.from({ length: 7 }, (_, index) => superCard(index));
+snapshot.superExpress = superCards;
+snapshot.stats.superExpressStats = {
+  n: 7,
+  won: 7,
+  lost: 0,
+  pending: 0,
+  expected: 0.5,
+  legs: { n: 35, won: 35 },
+  last: superCards,
+  factors: [],
+};
+
 const html = renderToStaticMarkup(
   <DataProvider initial={snapshot}>
     <StatsPage />
@@ -126,5 +157,13 @@ assert.ok(archivePosition > latestPositions[4], "the archive must be below the l
 const archivedPositions = [6, 7, 8].map((index) => html.indexOf(`Express ${index}`));
 assert.ok(archivedPositions.every((position) => position > archivePosition), "all remaining cards must be inside the archive");
 assert.ok(!html.includes("Показать ещё"), "the archive must not be hidden behind the old show-more button");
+
+assert.ok(html.includes("Супер экспрессы: статистика и архив"), "super express stats must have their own section");
+const superLatestPositions = [1, 2, 3, 4, 5].map((index) => html.indexOf(`Новогодний ${index}`));
+assert.ok(superLatestPositions.every((position) => position >= 0), "the latest five super cards must be published");
+assert.ok(superLatestPositions.every((position, index) => index === 0 || superLatestPositions[index - 1] < position));
+const superArchivePosition = html.indexOf("Архив супер-экспрессов");
+assert.ok(superArchivePosition > superLatestPositions[4], "the super archive must be below the latest five");
+for (const index of [6, 7]) assert.ok(html.indexOf(`Новогодний ${index}`) > superArchivePosition, `old super card ${index} must remain in the archive`);
 
 console.log("stats express archive: ok");

@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Cat, Day, Ev } from "@/lib/types";
 import { fmtLong, fmtTime, pct, plural } from "@/lib/format";
 import { ExpressBlock } from "./Express";
+import { SuperExpressBlock } from "./SuperExpress";
 import { dayOf, useData } from "./data";
 import { liveSportRank, sortLiveEventsBySport } from "@/lib/eventTiming";
 import { MatchRow } from "./MatchRow";
@@ -379,7 +380,10 @@ export function Feed({ kind, initialDay = "today" }: { kind: "sport" | "esport";
               (нажми) ↓
             </button>
           </div>
-          <ExpressBlock />
+          <div className="grid items-start gap-0 xl:grid-cols-2">
+            <ExpressBlock />
+            <SuperExpressBlock />
+          </div>
         </>
       ) : (
         <div className="mb-4 grid grid-cols-4 gap-2">

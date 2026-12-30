@@ -1,7 +1,7 @@
-import type { Cat, EvFull, Express, ExpressLeg, ExpressStats, LineUnit, Pick, PickStatus } from "./types";
+import type { Cat, EvFull, Express, ExpressKind, ExpressLeg, ExpressStats, LineUnit, Pick, PickStatus } from "./types";
 import { CAT_RU, MARKET_NAME, classifyMiss, isGamesLine, settle } from "./model";
 import { clamp } from "./http";
-import { isStalePendingExpress } from "./expressOrder";
+import { isExpressKind, isStalePendingExpress } from "./expressOrder";
 
 /** Экспрессы дня: три события в каждом. Состав фиксируется при создании и дальше не меняется. */
 const HOUR = 3_600_000;
@@ -51,6 +51,8 @@ export interface ExpressBuildAttempt {
   allowWeakSources: boolean;
   cards: number;
   needed: number;
+  kind?: ExpressKind;
+  legCount?: number;
 }
 
 /** Параметры сборки, которые не влияют на eligibility отдельных ног. */
@@ -63,6 +65,14 @@ export interface ExpressBuildOptions extends ExpressSelectionOptions {
   ensureTarget?: boolean;
   /** Internal stage override used by the staged daily fallback. */
   combinedThresholds?: number[];
+  /** Отдельная коллекция карточек. По умолчанию — старые обычные экспрессы. */
+  kind?: ExpressKind;
+  /** Количество ног; обычный путь по умолчанию остаётся равным трём. */
+  legCount?: number;
+  /** Для супер-экспресса проверяется средний кф ног, а не общий кф комбинации. */
+  averageOdds?: { target: number; tolerance: number };
+  /** Этап отбора сохраняется в карточке для прозрачного fallback. */
+  selectionStage?: string;
   /** Visible dry-run/apply diagnostics; no persistence or write side effects. */
   onAttempt?: (attempt: ExpressBuildAttempt) => void;
 }
@@ -463,6 +473,126 @@ function findCompleteExpressBatch(
   return found?.map((triple) => triple.legs) ?? null;
 }
 
+function customAverageOddsValid(legs: ExpressLeg[], options: ExpressBuildOptions): boolean {
+  const rule = options.averageOdds;
+  if (!rule) return true;
+  if (!legs.length) return false;
+  const average = legs.reduce((sum, leg) => sum + leg.odds, 0) / legs.length;
+  return Math.abs(average - rule.target) <= rule.tolerance + 1e-9;
+}
+
+/**
+ * Комбинаторный поиск нужен только для новых пятиногих супер-экспрессов.
+ * Обычный трёхногий путь ниже остаётся неизменным. Поиск не выдумывает ноги:
+ * все кандидаты прошли expressPickEligible, имеют реальный кф и не uncertain.
+ */
+function findCustomCombination(
+  pool: Cand[],
+  blocked: Set<string>,
+  legCount: number,
+  threshold: number,
+  options: ExpressBuildOptions,
+  canonicalKey: (key: string) => string,
+): Cand[] | null {
+  if (pool.length < legCount) return null;
+  const byProbability = [...pool].sort(compareCandidates);
+  const orders = [byProbability];
+  if (options.averageOdds) {
+    const target = options.averageOdds.target;
+    orders.push([...pool].sort((a, b) =>
+      Math.abs(a.leg.odds - target) - Math.abs(b.leg.odds - target) || compareCandidates(a, b),
+    ));
+  }
+  const caps = [...new Set([1, 2, 3, legCount])].filter((cap) => cap >= 1 && cap <= legCount);
+  for (const cap of caps) {
+    for (const ordered of orders) {
+      let nodes = 0;
+      const maxNodes = 80_000;
+      const search = (start: number, chosen: Cand[], used: Set<string>): Cand[] | null => {
+        if (nodes >= maxNodes) return null;
+        nodes++;
+        const remaining = legCount - chosen.length;
+        if (remaining === 0) {
+          const legs = chosen.map((item) => item.leg);
+          const probability = legs.reduce((value, leg) => value * leg.p, 1);
+          return probability >= threshold && customAverageOddsValid(legs, options) ? chosen : null;
+        }
+        if (ordered.length - start < remaining) return null;
+        for (let i = start; i <= ordered.length - remaining; i++) {
+          if (nodes >= maxNodes) return null;
+          const candidate = ordered[i];
+          const key = canonicalKey(candidate.leg.key);
+          if (used.has(key)) continue;
+          if (chosen.filter((item) => item.leg.cat === candidate.leg.cat).length >= cap) continue;
+          const nextUsed = new Set(used);
+          nextUsed.add(key);
+          const result = search(i + 1, [...chosen, candidate], nextUsed);
+          if (result) return result;
+        }
+        return null;
+      };
+      const found = search(0, [], new Set(blocked));
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function nextCustomExpressId(day: number, kind: ExpressKind, cards: Express[]): string {
+  const ids = new Set(cards.map((card) => card.id));
+  let n = 1;
+  while (ids.has(`${day}-${kind}-${n}`)) n++;
+  return `${day}-${kind}-${n}`;
+}
+
+function buildCustomExpresses(
+  have: Express[],
+  events: ExpressEvent[],
+  now: number,
+  day: number,
+  dayEnd: number,
+  factors: ExpressStats["factors"],
+  minLegP: number,
+  options: ExpressBuildOptions,
+  used: Set<string>,
+  need: number,
+): Express[] {
+  const kind = options.kind ?? "daily";
+  const legCount = options.legCount ?? LEGS;
+  const canonicalKey = options.canonicalKey ?? ((key: string) => key);
+  const blocked = new Set(used);
+  const out: Express[] = [];
+  const thresholds = options.combinedThresholds ?? [0];
+  for (let cardIndex = 0; cardIndex < need; cardIndex++) {
+    // Caller для super передаёт события только целевого МСК-дня, поэтому все
+    // они уже попадают в dayEnd. Не запускаем идентичный поиск ещё дважды.
+    const pool = candidates(events, now, dayEnd, factors, minLegP, options)
+      .filter((candidate) => !blocked.has(canonicalKey(candidate.leg.key)));
+    let chosen: Cand[] | null = null;
+    for (const threshold of thresholds) {
+      chosen = findCustomCombination(pool, blocked, legCount, threshold, options, canonicalKey);
+      if (chosen) break;
+    }
+    if (!chosen) break;
+    const legs = chosen.map((candidate) => candidate.leg).sort((a, b) => a.ts - b.ts);
+    legs.forEach((leg) => blocked.add(canonicalKey(leg.key)));
+    const id = nextCustomExpressId(day, kind, [...have, ...out]);
+    out.push({
+      id,
+      day,
+      createdAt: now,
+      legs,
+      p: legs.reduce((value, leg) => value * leg.p, 1),
+      odds: Math.round(legs.reduce((value, leg) => value * leg.odds, 1) * 100) / 100,
+      status: "pending",
+      settledAt: null,
+      ...(options.kind ? { kind: options.kind } : {}),
+      ...(options.selectionStage ? { selectionStage: options.selectionStage } : {}),
+    });
+  }
+  return out;
+}
+
 /** Собирает экспрессы только из строго отобранных ног. Цель — пять открытых
  *  комбинаций, но при нехватке качественных матчей публикуем меньше или ничего:
  *  планку уверенности ради количества не опускаем по умолчанию, кроме временного исключения для текущего дня.
@@ -471,9 +601,13 @@ function findCompleteExpressBatch(
 function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: number, day: number, dayEnd: number, factors: ExpressStats["factors"], minLegP = EXPRESS_MIN_P, options: ExpressBuildOptions = {}): Express[] {
   const currentDay = Math.floor((now + 3 * HOUR) / (24 * HOUR));
   const minCombinedP = day === currentDay ? EXPRESS_MIN_COMBINED_P_TODAY : EXPRESS_MIN_COMBINED_P;
+  const kind = options.kind ?? "daily";
+  const legCount = options.legCount ?? LEGS;
   // Старый pending не должен ни занимать место в цели дня, ни блокировать
   // подходящие ноги новым экспрессам. Рассчитанная история остаётся в have.
-  const active = have.filter((x) => !isStalePendingExpress(x, now));
+  // kind нужен только для отдельной коллекции super; обычный путь по умолчанию
+  // по-прежнему видит только обычные карточки.
+  const active = have.filter((x) => !isStalePendingExpress(x, now) && isExpressKind(x, kind));
   const open = active.filter((e) => e.day === day && e.status === "pending" && e.legs.every((l) => l.ts > now));
   const today = active.filter((e) => e.day === day);
   // Для обычной генерации сохраняем прежнюю цель по открытым карточкам.
@@ -488,7 +622,12 @@ function buildExpressesStrict(have: Express[], events: ExpressEvent[], now: numb
   // нога не должна блокировать матч навсегда, но будущие ноги начатого экспресса
   // остаются заняты, чтобы не дублировать ставку в новом пресс-е.
   const canonicalKey = options.canonicalKey ?? ((key: string) => key);
-  const used = new Set(active.filter((e) => e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
+  // Внутри super две коллекции не должны повторять события друг друга. Для
+  // обычных карточек have содержит только их, поэтому старое поведение не меняется.
+  const used = new Set(have.filter((e) => !isStalePendingExpress(e, now) && e.status === "pending").flatMap((e) => e.legs.filter((l) => l.status === "pending").map((l) => canonicalKey(l.key))));
+  if (need > 0 && (legCount !== LEGS || options.averageOdds || kind !== "daily")) {
+    return buildCustomExpresses(have, events, now, day, dayEnd, factors, minLegP, options, used, need);
+  }
   if (options.targetTotal != null && need > 0) {
     // Keep the same threshold order as the greedy path: never choose a
     // lower-probability complete batch while a valid batch at the original
@@ -608,7 +747,8 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
   const defaultCombinedThresholds = day === currentDay
     ? [EXPRESS_MIN_COMBINED_P, EXPRESS_MIN_COMBINED_P_TODAY]
     : [EXPRESS_MIN_COMBINED_P];
-  const active = have.filter((x) => !isStalePendingExpress(x, now));
+  const kind = options.kind ?? "daily";
+  const active = have.filter((x) => !isStalePendingExpress(x, now) && isExpressKind(x, kind));
   const today = active.filter((x) => x.day === day);
   const needed = options.targetTotal == null
     ? null
@@ -623,6 +763,8 @@ export function buildExpresses(have: Express[], events: ExpressEvent[], now: num
       allowWeakSources: stageOptions.allowWeakSources === true,
       cards: result.length,
       needed: needed ?? result.length,
+      ...(stageOptions.kind ? { kind: stageOptions.kind } : {}),
+      ...(stageOptions.legCount ? { legCount: stageOptions.legCount } : {}),
     });
     return result;
   };
@@ -706,7 +848,7 @@ export function settleExpress(x: Express, find: FindExpress, now: number): Expre
   // Если ноги уже рассчитаны, а у экспресса остался старый pending, всё равно
   // закрываем его. Иначе такая карточка висит бесконечно и не даёт собрать новые.
   if (!changed && waiting) return null;
-  // Экспресс считаем закрытым только когда подсчитаны все три ноги: пока есть
+  // Экспресс считаем закрытым только когда подсчитаны все ноги: пока есть
   // ожидающие, показываем «в игре» и индивидуальные исходы каждой ноги.
   const status: PickStatus = waiting ? "pending" : lost.length ? "lost" : legs.some((l) => l.status === "won") ? "won" : "void";
   return { ...x, legs, status, settledAt: status === "pending" ? null : now, analysis: !waiting && lost.length ? explain(lost, find) : undefined };
