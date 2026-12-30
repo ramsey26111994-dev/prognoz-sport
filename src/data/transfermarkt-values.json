@@ -1,5 +1,5335 @@
 {
- "generatedAt": "2026-12-30T13:18:35.970Z",
+ "generatedAt": "2026-06-12T00:00:00.000Z",
  "source": "dcaribou/transfermarkt-datasets (CC0-1.0), filtered to top-5-league clubs in src/lib/kits.ts",
- "clubs": {}
+ "clubs": {
+  "ac milan": [
+   {
+    "n": "Rafael Leão",
+    "last": "Leão",
+    "v": 50000000
+   },
+   {
+    "n": "Malick Thiaw",
+    "last": "Thiaw",
+    "v": 45000000
+   },
+   {
+    "n": "Christian Pulisic",
+    "last": "Pulisic",
+    "v": 40000000
+   },
+   {
+    "n": "Strahinja Pavlović",
+    "last": "Pavlović",
+    "v": 40000000
+   },
+   {
+    "n": "João Félix",
+    "last": "Félix",
+    "v": 28000000
+   },
+   {
+    "n": "Youssouf Fofana",
+    "last": "Fofana",
+    "v": 23000000
+   },
+   {
+    "n": "Álex Jiménez",
+    "last": "Jiménez",
+    "v": 22000000
+   },
+   {
+    "n": "Davide Bartesaghi",
+    "last": "Bartesaghi",
+    "v": 22000000
+   },
+   {
+    "n": "Mike Maignan",
+    "last": "Maignan",
+    "v": 20000000
+   },
+   {
+    "n": "Theo Hernández",
+    "last": "Hernández",
+    "v": 20000000
+   },
+   {
+    "n": "Alexis Saelemaekers",
+    "last": "Saelemaekers",
+    "v": 20000000
+   },
+   {
+    "n": "Santiago Gimenez",
+    "last": "Gimenez",
+    "v": 18000000
+   },
+   {
+    "n": "Samuel Chukwueze",
+    "last": "Chukwueze",
+    "v": 18000000
+   },
+   {
+    "n": "Tammy Abraham",
+    "last": "Abraham",
+    "v": 18000000
+   },
+   {
+    "n": "Matteo Gabbia",
+    "last": "Gabbia",
+    "v": 17000000
+   },
+   {
+    "n": "Fikayo Tomori",
+    "last": "Tomori",
+    "v": 17000000
+   },
+   {
+    "n": "Francesco Camarda",
+    "last": "Camarda",
+    "v": 15000000
+   },
+   {
+    "n": "Yunus Musah",
+    "last": "Musah",
+    "v": 14000000
+   },
+   {
+    "n": "Luka Jović",
+    "last": "Jović",
+    "v": 9000000
+   },
+   {
+    "n": "Ruben Loftus-Cheek",
+    "last": "Loftus-Cheek",
+    "v": 8500000
+   },
+   {
+    "n": "Ismaël Bennacer",
+    "last": "Bennacer",
+    "v": 8000000
+   },
+   {
+    "n": "Álvaro Morata",
+    "last": "Morata",
+    "v": 6000000
+   },
+   {
+    "n": "Filippo Terracciano",
+    "last": "Terracciano",
+    "v": 4500000
+   },
+   {
+    "n": "Davide Calabria",
+    "last": "Calabria",
+    "v": 4500000
+   },
+   {
+    "n": "Lorenzo Torriani",
+    "last": "Torriani",
+    "v": 800000
+   },
+   {
+    "n": "Marco Sportiello",
+    "last": "Sportiello",
+    "v": 800000
+   },
+   {
+    "n": "Chaka Traorè",
+    "last": "Traorè",
+    "v": 700000
+   },
+   {
+    "n": "Bob Murphy Omoregbe",
+    "last": "Omoregbe",
+    "v": 350000
+   },
+   {
+    "n": "Matteo Duțu",
+    "last": "Duțu",
+    "v": 300000
+   },
+   {
+    "n": "Lapo Nava",
+    "last": "Nava",
+    "v": 100000
+   }
+  ],
+  "afc bournemouth": [
+   {
+    "n": "Antoine Semenyo",
+    "last": "Semenyo",
+    "v": 80000000
+   },
+   {
+    "n": "Junior Kroupi",
+    "last": "Kroupi",
+    "v": 70000000
+   },
+   {
+    "n": "Dean Huijsen",
+    "last": "Huijsen",
+    "v": 60000000
+   },
+   {
+    "n": "Alex Scott",
+    "last": "Scott",
+    "v": 50000000
+   },
+   {
+    "n": "Ilya Zabarnyi",
+    "last": "Zabarnyi",
+    "v": 40000000
+   },
+   {
+    "n": "Evanilson",
+    "last": "Evanilson",
+    "v": 35000000
+   },
+   {
+    "n": "Milos Kerkez",
+    "last": "Kerkez",
+    "v": 35000000
+   },
+   {
+    "n": "Dango Ouattara",
+    "last": "Ouattara",
+    "v": 35000000
+   },
+   {
+    "n": "Marcos Senesi",
+    "last": "Senesi",
+    "v": 25000000
+   },
+   {
+    "n": "Tyler Adams",
+    "last": "Adams",
+    "v": 25000000
+   },
+   {
+    "n": "Marcus Tavernier",
+    "last": "Tavernier",
+    "v": 25000000
+   },
+   {
+    "n": "Justin Kluivert",
+    "last": "Kluivert",
+    "v": 25000000
+   },
+   {
+    "n": "James Hill",
+    "last": "Hill",
+    "v": 23000000
+   },
+   {
+    "n": "Jaidon Anthony",
+    "last": "Anthony",
+    "v": 20000000
+   },
+   {
+    "n": "David Brooks",
+    "last": "Brooks",
+    "v": 12000000
+   },
+   {
+    "n": "Alex Tóth",
+    "last": "Tóth",
+    "v": 12000000
+   },
+   {
+    "n": "Lewis Cook",
+    "last": "Cook",
+    "v": 11000000
+   },
+   {
+    "n": "Julio Soler",
+    "last": "Soler",
+    "v": 8000000
+   },
+   {
+    "n": "Ryan Christie",
+    "last": "Christie",
+    "v": 8000000
+   },
+   {
+    "n": "Julián Araujo",
+    "last": "Araujo",
+    "v": 8000000
+   },
+   {
+    "n": "Enes Ünal",
+    "last": "Ünal",
+    "v": 7000000
+   },
+   {
+    "n": "Daniel Jebbison",
+    "last": "Jebbison",
+    "v": 6000000
+   },
+   {
+    "n": "Kepa Arrizabalaga",
+    "last": "Arrizabalaga",
+    "v": 5000000
+   },
+   {
+    "n": "Mark Travers",
+    "last": "Travers",
+    "v": 3000000
+   },
+   {
+    "n": "Chris Mepham",
+    "last": "Mepham",
+    "v": 3000000
+   },
+   {
+    "n": "Daniel Adu-Adjei",
+    "last": "Adu-Adjei",
+    "v": 2500000
+   },
+   {
+    "n": "Matai Akinmboni",
+    "last": "Akinmboni",
+    "v": 1000000
+   },
+   {
+    "n": "Max Kinsey",
+    "last": "Kinsey",
+    "v": 939615
+   },
+   {
+    "n": "Dominic Sadi",
+    "last": "Sadi",
+    "v": 800000
+   },
+   {
+    "n": "Callan McKenna",
+    "last": "McKenna",
+    "v": 500000
+   },
+   {
+    "n": "Ben Winterburn",
+    "last": "Winterburn",
+    "v": 450000
+   },
+   {
+    "n": "Will Dennis",
+    "last": "Dennis",
+    "v": 350000
+   },
+   {
+    "n": "Remy Rees-Dottin",
+    "last": "Rees-Dottin",
+    "v": 300000
+   },
+   {
+    "n": "Adam Smith",
+    "last": "Smith",
+    "v": 300000
+   },
+   {
+    "n": "Zain Silcott-Duberry",
+    "last": "Silcott-Duberry",
+    "v": 200000
+   },
+   {
+    "n": "Archie Harris",
+    "last": "Harris",
+    "v": 100000
+   }
+  ],
+  "aston villa": [
+   {
+    "n": "Morgan Rogers",
+    "last": "Rogers",
+    "v": 90000000
+   },
+   {
+    "n": "Donyell Malen",
+    "last": "Malen",
+    "v": 45000000
+   },
+   {
+    "n": "Amadou Onana",
+    "last": "Onana",
+    "v": 45000000
+   },
+   {
+    "n": "Ezri Konsa",
+    "last": "Konsa",
+    "v": 40000000
+   },
+   {
+    "n": "Marcus Rashford",
+    "last": "Rashford",
+    "v": 40000000
+   },
+   {
+    "n": "Boubacar Kamara",
+    "last": "Kamara",
+    "v": 40000000
+   },
+   {
+    "n": "Jacob Ramsey",
+    "last": "Ramsey",
+    "v": 35000000
+   },
+   {
+    "n": "Youri Tielemans",
+    "last": "Tielemans",
+    "v": 30000000
+   },
+   {
+    "n": "Ian Maatsen",
+    "last": "Maatsen",
+    "v": 30000000
+   },
+   {
+    "n": "Ollie Watkins",
+    "last": "Watkins",
+    "v": 25000000
+   },
+   {
+    "n": "Matty Cash",
+    "last": "Cash",
+    "v": 22000000
+   },
+   {
+    "n": "Pau Torres",
+    "last": "Torres",
+    "v": 20000000
+   },
+   {
+    "n": "Lamare Bogarde",
+    "last": "Bogarde",
+    "v": 18000000
+   },
+   {
+    "n": "Jaden Philogene",
+    "last": "Philogene",
+    "v": 18000000
+   },
+   {
+    "n": "Marco Asensio",
+    "last": "Asensio",
+    "v": 15000000
+   },
+   {
+    "n": "Axel Disasi",
+    "last": "Disasi",
+    "v": 15000000
+   },
+   {
+    "n": "Leon Bailey",
+    "last": "Bailey",
+    "v": 14000000
+   },
+   {
+    "n": "John McGinn",
+    "last": "McGinn",
+    "v": 13000000
+   },
+   {
+    "n": "Emiliano Martínez",
+    "last": "Martínez",
+    "v": 12000000
+   },
+   {
+    "n": "Lewis Dobbin",
+    "last": "Dobbin",
+    "v": 7000000
+   },
+   {
+    "n": "Andrés García",
+    "last": "García",
+    "v": 6000000
+   },
+   {
+    "n": "Lucas Digne",
+    "last": "Digne",
+    "v": 6000000
+   },
+   {
+    "n": "Kosta Nedeljkovic",
+    "last": "Nedeljkovic",
+    "v": 6000000
+   },
+   {
+    "n": "Diego Carlos",
+    "last": "Diego Carlos",
+    "v": 5000000
+   },
+   {
+    "n": "Ross Barkley",
+    "last": "Barkley",
+    "v": 4000000
+   },
+   {
+    "n": "Tyrone Mings",
+    "last": "Mings",
+    "v": 3000000
+   },
+   {
+    "n": "Oliwier Zych",
+    "last": "Zych",
+    "v": 2000000
+   },
+   {
+    "n": "Bradley Burrowes",
+    "last": "Burrowes",
+    "v": 2000000
+   },
+   {
+    "n": "Joe Gauci",
+    "last": "Gauci",
+    "v": 1200000
+   },
+   {
+    "n": "Aidan Borland",
+    "last": "Borland",
+    "v": 1049905
+   },
+   {
+    "n": "Sam Proctor",
+    "last": "Proctor",
+    "v": 1004709
+   },
+   {
+    "n": "Travis Patterson",
+    "last": "Patterson",
+    "v": 874902
+   },
+   {
+    "n": "Kortney Hause",
+    "last": "Hause",
+    "v": 800000
+   },
+   {
+    "n": "Triston Rowe",
+    "last": "Rowe",
+    "v": 500000
+   },
+   {
+    "n": "Ben Broggio",
+    "last": "Broggio",
+    "v": 400000
+   },
+   {
+    "n": "Jamaldeen Jimoh-Aloba",
+    "last": "Jimoh-Aloba",
+    "v": 300000
+   },
+   {
+    "n": "Kadan Young",
+    "last": "Young",
+    "v": 200000
+   },
+   {
+    "n": "Sil Swinkels",
+    "last": "Swinkels",
+    "v": 150000
+   }
+  ],
+  "athletic bilbao": [
+   {
+    "n": "Nico Williams",
+    "last": "Williams",
+    "v": 40000000
+   },
+   {
+    "n": "Mikel Jauregizar",
+    "last": "Jauregizar",
+    "v": 30000000
+   },
+   {
+    "n": "Oihan Sancet",
+    "last": "Sancet",
+    "v": 25000000
+   },
+   {
+    "n": "Unai Simón",
+    "last": "Simón",
+    "v": 22000000
+   },
+   {
+    "n": "Dani Vivian",
+    "last": "Vivian",
+    "v": 20000000
+   },
+   {
+    "n": "Beñat Prados",
+    "last": "Prados",
+    "v": 15000000
+   },
+   {
+    "n": "Julen Agirrezabala",
+    "last": "Agirrezabala",
+    "v": 9000000
+   },
+   {
+    "n": "Iñaki Williams",
+    "last": "Williams",
+    "v": 8000000
+   },
+   {
+    "n": "Aitor Paredes",
+    "last": "Paredes",
+    "v": 7500000
+   },
+   {
+    "n": "Unai Gómez",
+    "last": "Gómez",
+    "v": 5000000
+   },
+   {
+    "n": "Gorka Guruzeta",
+    "last": "Guruzeta",
+    "v": 5000000
+   },
+   {
+    "n": "Alejandro Rego",
+    "last": "Rego",
+    "v": 5000000
+   },
+   {
+    "n": "Álvaro Djaló",
+    "last": "Djaló",
+    "v": 4500000
+   },
+   {
+    "n": "Álex Berenguer",
+    "last": "Berenguer",
+    "v": 4000000
+   },
+   {
+    "n": "Unai Núñez",
+    "last": "Núñez",
+    "v": 3500000
+   },
+   {
+    "n": "Maroan Sannadi",
+    "last": "Sannadi",
+    "v": 3000000
+   },
+   {
+    "n": "Andoni Gorosabel",
+    "last": "Gorosabel",
+    "v": 3000000
+   },
+   {
+    "n": "Selton Sánchez",
+    "last": "Sánchez",
+    "v": 2800000
+   },
+   {
+    "n": "Adama Boiro",
+    "last": "Boiro",
+    "v": 2500000
+   },
+   {
+    "n": "Iñigo Ruiz de Galarreta",
+    "last": "Ruiz de Galarreta",
+    "v": 2000000
+   },
+   {
+    "n": "Nico Serrano",
+    "last": "Serrano",
+    "v": 1500000
+   },
+   {
+    "n": "Óscar de Marcos",
+    "last": "de Marcos",
+    "v": 1500000
+   },
+   {
+    "n": "Urko Izeta",
+    "last": "Urko Izeta",
+    "v": 1400000
+   },
+   {
+    "n": "Mikel Vesga",
+    "last": "Vesga",
+    "v": 1200000
+   },
+   {
+    "n": "Yuri Berchiche",
+    "last": "Berchiche",
+    "v": 1000000
+   },
+   {
+    "n": "Iñigo Lekue",
+    "last": "Lekue",
+    "v": 1000000
+   },
+   {
+    "n": "Yeray Álvarez",
+    "last": "Álvarez",
+    "v": 900000
+   },
+   {
+    "n": "Unai Egiluz",
+    "last": "Egiluz",
+    "v": 400000
+   },
+   {
+    "n": "Ander Herrera",
+    "last": "Herrera",
+    "v": 400000
+   }
+  ],
+  "bayern munich": [
+   {
+    "n": "Michael Olise",
+    "last": "Olise",
+    "v": 150000000
+   },
+   {
+    "n": "Jamal Musiala",
+    "last": "Musiala",
+    "v": 100000000
+   },
+   {
+    "n": "Aleksandar Pavlovic",
+    "last": "Pavlovic",
+    "v": 90000000
+   },
+   {
+    "n": "Dayot Upamecano",
+    "last": "Upamecano",
+    "v": 70000000
+   },
+   {
+    "n": "Harry Kane",
+    "last": "Kane",
+    "v": 60000000
+   },
+   {
+    "n": "Lennart Karl",
+    "last": "Karl",
+    "v": 60000000
+   },
+   {
+    "n": "Tom Bischof",
+    "last": "Bischof",
+    "v": 40000000
+   },
+   {
+    "n": "Alphonso Davies",
+    "last": "Davies",
+    "v": 40000000
+   },
+   {
+    "n": "Josip Stanisic",
+    "last": "Stanisic",
+    "v": 40000000
+   },
+   {
+    "n": "Joshua Kimmich",
+    "last": "Kimmich",
+    "v": 35000000
+   },
+   {
+    "n": "Konrad Laimer",
+    "last": "Laimer",
+    "v": 32000000
+   },
+   {
+    "n": "Mathys Tel",
+    "last": "Tel",
+    "v": 22000000
+   },
+   {
+    "n": "Min-jae Kim",
+    "last": "Kim",
+    "v": 20000000
+   },
+   {
+    "n": "Leroy Sané",
+    "last": "Sané",
+    "v": 20000000
+   },
+   {
+    "n": "Kingsley Coman",
+    "last": "Coman",
+    "v": 20000000
+   },
+   {
+    "n": "Hiroki Ito",
+    "last": "Ito",
+    "v": 18000000
+   },
+   {
+    "n": "Jonas Urbig",
+    "last": "Urbig",
+    "v": 18000000
+   },
+   {
+    "n": "Serge Gnabry",
+    "last": "Gnabry",
+    "v": 18000000
+   },
+   {
+    "n": "João Palhinha",
+    "last": "Palhinha",
+    "v": 15000000
+   },
+   {
+    "n": "Leon Goretzka",
+    "last": "Goretzka",
+    "v": 12000000
+   },
+   {
+    "n": "Sacha Boey",
+    "last": "Boey",
+    "v": 10000000
+   },
+   {
+    "n": "Nestory Irankunda",
+    "last": "Irankunda",
+    "v": 8000000
+   },
+   {
+    "n": "Adam Aznou",
+    "last": "Aznou",
+    "v": 6000000
+   },
+   {
+    "n": "Noel Aseko",
+    "last": "Aseko",
+    "v": 6000000
+   },
+   {
+    "n": "Wisdom Mike",
+    "last": "Mike",
+    "v": 5000000
+   },
+   {
+    "n": "Raphaël Guerreiro",
+    "last": "Guerreiro",
+    "v": 5000000
+   },
+   {
+    "n": "Bara Sapoko Ndiaye",
+    "last": "Sapoko Ndiaye",
+    "v": 4000000
+   },
+   {
+    "n": "Manuel Neuer",
+    "last": "Neuer",
+    "v": 4000000
+   },
+   {
+    "n": "Eric Dier",
+    "last": "Dier",
+    "v": 4000000
+   },
+   {
+    "n": "Jonathan Asp Jensen",
+    "last": "Asp Jensen",
+    "v": 4000000
+   },
+   {
+    "n": "Thomas Müller",
+    "last": "Müller",
+    "v": 4000000
+   },
+   {
+    "n": "Daniel Peretz",
+    "last": "Peretz",
+    "v": 4000000
+   },
+   {
+    "n": "Maurice Krattenmacher",
+    "last": "Krattenmacher",
+    "v": 3500000
+   },
+   {
+    "n": "Jonah Kusi-Asare",
+    "last": "Kusi-Asare",
+    "v": 3000000
+   },
+   {
+    "n": "David Santos Daiber",
+    "last": "Santos Daiber",
+    "v": 3000000
+   },
+   {
+    "n": "Cassiano Kiala",
+    "last": "Kiala",
+    "v": 2000000
+   },
+   {
+    "n": "Sven Ulreich",
+    "last": "Ulreich",
+    "v": 500000
+   },
+   {
+    "n": "Max Schmitt",
+    "last": "Schmitt",
+    "v": 500000
+   },
+   {
+    "n": "Tarek Buchmann",
+    "last": "Buchmann",
+    "v": 300000
+   },
+   {
+    "n": "Leon Klanac",
+    "last": "Klanac",
+    "v": 150000
+   }
+  ],
+  "borussia dortmund": [
+   {
+    "n": "Nico Schlotterbeck",
+    "last": "Schlotterbeck",
+    "v": 55000000
+   },
+   {
+    "n": "Felix Nmecha",
+    "last": "Nmecha",
+    "v": 50000000
+   },
+   {
+    "n": "Gregor Kobel",
+    "last": "Kobel",
+    "v": 40000000
+   },
+   {
+    "n": "Maximilian Beier",
+    "last": "Beier",
+    "v": 40000000
+   },
+   {
+    "n": "Jobe Bellingham",
+    "last": "Bellingham",
+    "v": 40000000
+   },
+   {
+    "n": "Karim Adeyemi",
+    "last": "Adeyemi",
+    "v": 40000000
+   },
+   {
+    "n": "Serhou Guirassy",
+    "last": "Guirassy",
+    "v": 32000000
+   },
+   {
+    "n": "Jamie Gittens",
+    "last": "Gittens",
+    "v": 30000000
+   },
+   {
+    "n": "Julian Ryerson",
+    "last": "Ryerson",
+    "v": 25000000
+   },
+   {
+    "n": "Carney Chukwuemeka",
+    "last": "Chukwuemeka",
+    "v": 20000000
+   },
+   {
+    "n": "Waldemar Anton",
+    "last": "Anton",
+    "v": 18000000
+   },
+   {
+    "n": "Yan Couto",
+    "last": "Couto",
+    "v": 17000000
+   },
+   {
+    "n": "Samuele Inácio",
+    "last": "Inácio",
+    "v": 15000000
+   },
+   {
+    "n": "Julian Brandt",
+    "last": "Brandt",
+    "v": 15000000
+   },
+   {
+    "n": "Luca Reggiani",
+    "last": "Reggiani",
+    "v": 10000000
+   },
+   {
+    "n": "Ramy Bensebaini",
+    "last": "Bensebaini",
+    "v": 7000000
+   },
+   {
+    "n": "Marcel Sabitzer",
+    "last": "Sabitzer",
+    "v": 6000000
+   },
+   {
+    "n": "Julien Duranville",
+    "last": "Duranville",
+    "v": 6000000
+   },
+   {
+    "n": "Cole Campbell",
+    "last": "Campbell",
+    "v": 5000000
+   },
+   {
+    "n": "Niklas Süle",
+    "last": "Süle",
+    "v": 4000000
+   },
+   {
+    "n": "Giovanni Reyna",
+    "last": "Reyna",
+    "v": 4000000
+   },
+   {
+    "n": "Kjell Wätjen",
+    "last": "Wätjen",
+    "v": 3500000
+   },
+   {
+    "n": "Almugera Kabar",
+    "last": "Kabar",
+    "v": 3000000
+   },
+   {
+    "n": "Emre Can",
+    "last": "Can",
+    "v": 3000000
+   },
+   {
+    "n": "Filippo Mane",
+    "last": "Mane",
+    "v": 2500000
+   },
+   {
+    "n": "Pascal Groß",
+    "last": "Groß",
+    "v": 2500000
+   },
+   {
+    "n": "Mathis Albert",
+    "last": "Albert",
+    "v": 1193849
+   },
+   {
+    "n": "Yannik Lührs",
+    "last": "Lührs",
+    "v": 700000
+   },
+   {
+    "n": "Alexander Meyer",
+    "last": "Meyer",
+    "v": 500000
+   },
+   {
+    "n": "Jordi Paulina",
+    "last": "Paulina",
+    "v": 500000
+   },
+   {
+    "n": "Marcel Lotka",
+    "last": "Lotka",
+    "v": 500000
+   },
+   {
+    "n": "Ayman Azhil",
+    "last": "Azhil",
+    "v": 400000
+   },
+   {
+    "n": "Rodney Elongo-Yombo",
+    "last": "Elongo-Yombo",
+    "v": 400000
+   },
+   {
+    "n": "Silas Ostrzinski",
+    "last": "Ostrzinski",
+    "v": 200000
+   },
+   {
+    "n": "Niklas Jessen",
+    "last": "Jessen",
+    "v": 200000
+   },
+   {
+    "n": "Robin Lisewski",
+    "last": "Lisewski",
+    "v": 150000
+   },
+   {
+    "n": "David Lelle",
+    "last": "Lelle",
+    "v": 150000
+   },
+   {
+    "n": "Tyler Meiser",
+    "last": "Meiser",
+    "v": 100000
+   },
+   {
+    "n": "Elias Benkara",
+    "last": "Benkara",
+    "v": 50000
+   }
+  ],
+  "borussia monchengladbach": [
+   {
+    "n": "Rocco Reitz",
+    "last": "Reitz",
+    "v": 20000000
+   },
+   {
+    "n": "Wael Mohya",
+    "last": "Mohya",
+    "v": 17000000
+   },
+   {
+    "n": "Jens Castrop",
+    "last": "Castrop",
+    "v": 10000000
+   },
+   {
+    "n": "Ko Itakura",
+    "last": "Itakura",
+    "v": 8000000
+   },
+   {
+    "n": "Tim Kleindienst",
+    "last": "Kleindienst",
+    "v": 8000000
+   },
+   {
+    "n": "Nico Elvedi",
+    "last": "Elvedi",
+    "v": 8000000
+   },
+   {
+    "n": "Luca Netz",
+    "last": "Netz",
+    "v": 8000000
+   },
+   {
+    "n": "Moritz Nicolas",
+    "last": "Nicolas",
+    "v": 8000000
+   },
+   {
+    "n": "Robin Hack",
+    "last": "Hack",
+    "v": 7000000
+   },
+   {
+    "n": "Franck Honorat",
+    "last": "Honorat",
+    "v": 7000000
+   },
+   {
+    "n": "Joe Scally",
+    "last": "Scally",
+    "v": 7000000
+   },
+   {
+    "n": "Lukas Ullrich",
+    "last": "Ullrich",
+    "v": 6000000
+   },
+   {
+    "n": "Julian Weigl",
+    "last": "Weigl",
+    "v": 4500000
+   },
+   {
+    "n": "Philipp Sander",
+    "last": "Sander",
+    "v": 4000000
+   },
+   {
+    "n": "Nathan Ngoumou",
+    "last": "Ngoumou",
+    "v": 3500000
+   },
+   {
+    "n": "Fabio Chiarodia",
+    "last": "Chiarodia",
+    "v": 3000000
+   },
+   {
+    "n": "Alassane Pléa",
+    "last": "Pléa",
+    "v": 2500000
+   },
+   {
+    "n": "Florian Neuhaus",
+    "last": "Neuhaus",
+    "v": 2500000
+   },
+   {
+    "n": "Tomas Cvancara",
+    "last": "Cvancara",
+    "v": 2000000
+   },
+   {
+    "n": "Marvin Friedrich",
+    "last": "Friedrich",
+    "v": 1800000
+   },
+   {
+    "n": "Kevin Stöger",
+    "last": "Stöger",
+    "v": 1800000
+   },
+   {
+    "n": "Tiago Pereira Cardoso",
+    "last": "Pereira Cardoso",
+    "v": 1500000
+   },
+   {
+    "n": "Charles Herrmann",
+    "last": "Herrmann",
+    "v": 800000
+   },
+   {
+    "n": "Jonas Omlin",
+    "last": "Omlin",
+    "v": 800000
+   },
+   {
+    "n": "Shio Fukuda",
+    "last": "Fukuda",
+    "v": 800000
+   },
+   {
+    "n": "Grant-Leon Ranos",
+    "last": "Ranos",
+    "v": 600000
+   },
+   {
+    "n": "Noah Pesch",
+    "last": "Pesch",
+    "v": 600000
+   },
+   {
+    "n": "Jan Olschowsky",
+    "last": "Olschowsky",
+    "v": 450000
+   },
+   {
+    "n": "Yvandro Borges Sanches",
+    "last": "Borges Sanches",
+    "v": 400000
+   },
+   {
+    "n": "Tobias Sippel",
+    "last": "Sippel",
+    "v": 300000
+   },
+   {
+    "n": "Niklas Swider",
+    "last": "Swider",
+    "v": 250000
+   },
+   {
+    "n": "Veit Stange",
+    "last": "Stange",
+    "v": 150000
+   }
+  ],
+  "brighton and hove albion": [
+   {
+    "n": "João Pedro",
+    "last": "João Pedro",
+    "v": 80000000
+   },
+   {
+    "n": "Carlos Baleba",
+    "last": "Baleba",
+    "v": 55000000
+   },
+   {
+    "n": "Yankuba Minteh",
+    "last": "Minteh",
+    "v": 45000000
+   },
+   {
+    "n": "Jan Paul van Hecke",
+    "last": "van Hecke",
+    "v": 45000000
+   },
+   {
+    "n": "Bart Verbruggen",
+    "last": "Verbruggen",
+    "v": 40000000
+   },
+   {
+    "n": "Ferdi Kadıoğlu",
+    "last": "Kadıoğlu",
+    "v": 35000000
+   },
+   {
+    "n": "Yasin Ayari",
+    "last": "Ayari",
+    "v": 35000000
+   },
+   {
+    "n": "Georginio Rutter",
+    "last": "Rutter",
+    "v": 30000000
+   },
+   {
+    "n": "Brajan Gruda",
+    "last": "Gruda",
+    "v": 28000000
+   },
+   {
+    "n": "Jack Hinshelwood",
+    "last": "Hinshelwood",
+    "v": 28000000
+   },
+   {
+    "n": "Diego Gómez",
+    "last": "Gómez",
+    "v": 25000000
+   },
+   {
+    "n": "Mats Wieffer",
+    "last": "Wieffer",
+    "v": 25000000
+   },
+   {
+    "n": "Kaoru Mitoma",
+    "last": "Mitoma",
+    "v": 22000000
+   },
+   {
+    "n": "Simon Adingra",
+    "last": "Adingra",
+    "v": 22000000
+   },
+   {
+    "n": "Billy Gilmour",
+    "last": "Gilmour",
+    "v": 20000000
+   },
+   {
+    "n": "Evan Ferguson",
+    "last": "Ferguson",
+    "v": 20000000
+   },
+   {
+    "n": "Matt O'Riley",
+    "last": "O'Riley",
+    "v": 18000000
+   },
+   {
+    "n": "Stefanos Tzimas",
+    "last": "Tzimas",
+    "v": 18000000
+   },
+   {
+    "n": "Carl Rushworth",
+    "last": "Rushworth",
+    "v": 16000000
+   },
+   {
+    "n": "Pervis Estupiñán",
+    "last": "Estupiñán",
+    "v": 12000000
+   },
+   {
+    "n": "Igor Julio",
+    "last": "Igor Julio",
+    "v": 10000000
+   },
+   {
+    "n": "Jakub Moder",
+    "last": "Moder",
+    "v": 10000000
+   },
+   {
+    "n": "Tom Watson",
+    "last": "Watson",
+    "v": 7000000
+   },
+   {
+    "n": "James Beadle",
+    "last": "Beadle",
+    "v": 6000000
+   },
+   {
+    "n": "Jeremy Sarmiento",
+    "last": "Sarmiento",
+    "v": 5000000
+   },
+   {
+    "n": "Amario Cozier-Duberry",
+    "last": "Cozier-Duberry",
+    "v": 5000000
+   },
+   {
+    "n": "Eiran Cashin",
+    "last": "Cashin",
+    "v": 5000000
+   },
+   {
+    "n": "Lewis Dunk",
+    "last": "Dunk",
+    "v": 3500000
+   },
+   {
+    "n": "Tariq Lamptey",
+    "last": "Lamptey",
+    "v": 3000000
+   },
+   {
+    "n": "Adam Webster",
+    "last": "Webster",
+    "v": 3000000
+   },
+   {
+    "n": "Danny Welbeck",
+    "last": "Welbeck",
+    "v": 3000000
+   },
+   {
+    "n": "Ruairi McConville",
+    "last": "McConville",
+    "v": 3000000
+   },
+   {
+    "n": "Odeluga Offiah",
+    "last": "Offiah",
+    "v": 1800000
+   },
+   {
+    "n": "Joël Veltman",
+    "last": "Veltman",
+    "v": 1500000
+   },
+   {
+    "n": "Freddie Simmonds",
+    "last": "Simmonds",
+    "v": 1120418
+   },
+   {
+    "n": "Solly March",
+    "last": "March",
+    "v": 1000000
+   },
+   {
+    "n": "James Milner",
+    "last": "Milner",
+    "v": 500000
+   },
+   {
+    "n": "Tom McGill",
+    "last": "McGill",
+    "v": 500000
+   },
+   {
+    "n": "Jason Steele",
+    "last": "Steele",
+    "v": 500000
+   },
+   {
+    "n": "Mark O'Mahony",
+    "last": "O'Mahony",
+    "v": 450000
+   },
+   {
+    "n": "Ed Turns",
+    "last": "Turns",
+    "v": 400000
+   },
+   {
+    "n": "Jensen Weir",
+    "last": "Weir",
+    "v": 375000
+   },
+   {
+    "n": "Cameron Peupion",
+    "last": "Peupion",
+    "v": 350000
+   },
+   {
+    "n": "Harry Howell",
+    "last": "Howell",
+    "v": 300000
+   },
+   {
+    "n": "Charlie Tasker",
+    "last": "Tasker",
+    "v": 200000
+   },
+   {
+    "n": "Jacob Slater",
+    "last": "Slater",
+    "v": 175000
+   },
+   {
+    "n": "Killian Cahill",
+    "last": "Cahill",
+    "v": 175000
+   },
+   {
+    "n": "Joe Knight",
+    "last": "Knight",
+    "v": 100000
+   }
+  ],
+  "crystal palace": [
+   {
+    "n": "Adam Wharton",
+    "last": "Wharton",
+    "v": 70000000
+   },
+   {
+    "n": "Marc Guéhi",
+    "last": "Guéhi",
+    "v": 70000000
+   },
+   {
+    "n": "Eberechi Eze",
+    "last": "Eze",
+    "v": 65000000
+   },
+   {
+    "n": "Maxence Lacroix",
+    "last": "Lacroix",
+    "v": 50000000
+   },
+   {
+    "n": "Trevoh Chalobah",
+    "last": "Chalobah",
+    "v": 40000000
+   },
+   {
+    "n": "Ismaïla Sarr",
+    "last": "Sarr",
+    "v": 40000000
+   },
+   {
+    "n": "Jean-Philippe Mateta",
+    "last": "Mateta",
+    "v": 30000000
+   },
+   {
+    "n": "Chris Richards",
+    "last": "Richards",
+    "v": 28000000
+   },
+   {
+    "n": "Dean Henderson",
+    "last": "Henderson",
+    "v": 28000000
+   },
+   {
+    "n": "Tyrick Mitchell",
+    "last": "Mitchell",
+    "v": 25000000
+   },
+   {
+    "n": "Daniel Muñoz",
+    "last": "Muñoz",
+    "v": 22000000
+   },
+   {
+    "n": "Chadi Riad",
+    "last": "Riad",
+    "v": 15000000
+   },
+   {
+    "n": "Justin Devenny",
+    "last": "Devenny",
+    "v": 12000000
+   },
+   {
+    "n": "Ben Chilwell",
+    "last": "Chilwell",
+    "v": 10000000
+   },
+   {
+    "n": "Daichi Kamada",
+    "last": "Kamada",
+    "v": 10000000
+   },
+   {
+    "n": "Cheick Doucouré",
+    "last": "Doucouré",
+    "v": 10000000
+   },
+   {
+    "n": "Romain Esse",
+    "last": "Esse",
+    "v": 10000000
+   },
+   {
+    "n": "Jefferson Lerma",
+    "last": "Lerma",
+    "v": 6000000
+   },
+   {
+    "n": "Will Hughes",
+    "last": "Hughes",
+    "v": 5000000
+   },
+   {
+    "n": "Naouirou Ahamada",
+    "last": "Ahamada",
+    "v": 3000000
+   },
+   {
+    "n": "David Ozoh",
+    "last": "Ozoh",
+    "v": 2200000
+   },
+   {
+    "n": "Joe Whitworth",
+    "last": "Whitworth",
+    "v": 1700000
+   },
+   {
+    "n": "Zach Marsh",
+    "last": "Marsh",
+    "v": 1004679
+   },
+   {
+    "n": "Caleb Kporha",
+    "last": "Kporha",
+    "v": 1000000
+   },
+   {
+    "n": "Malcolm Ebiowei",
+    "last": "Ebiowei",
+    "v": 1000000
+   },
+   {
+    "n": "Franco Umeh",
+    "last": "Umeh",
+    "v": 500000
+   },
+   {
+    "n": "Rio Cardines",
+    "last": "Cardines",
+    "v": 300000
+   },
+   {
+    "n": "Nathaniel Clyne",
+    "last": "Clyne",
+    "v": 300000
+   },
+   {
+    "n": "Joel Ward",
+    "last": "Ward",
+    "v": 300000
+   },
+   {
+    "n": "Remi Matthews",
+    "last": "Matthews",
+    "v": 200000
+   },
+   {
+    "n": "Kaden Rodney",
+    "last": "Rodney",
+    "v": 200000
+   },
+   {
+    "n": "Asher Agbinone",
+    "last": "Agbinone",
+    "v": 75000
+   }
+  ],
+  "deportivo alaves": [
+   {
+    "n": "Joaquín Panichelli",
+    "last": "Panichelli",
+    "v": 35000000
+   },
+   {
+    "n": "Santiago Mouriño",
+    "last": "Mouriño",
+    "v": 20000000
+   },
+   {
+    "n": "Antonio Blanco",
+    "last": "Blanco",
+    "v": 10000000
+   },
+   {
+    "n": "Toni Martínez",
+    "last": "Martínez",
+    "v": 7500000
+   },
+   {
+    "n": "Antonio Sivera",
+    "last": "Sivera",
+    "v": 6000000
+   },
+   {
+    "n": "Manu Sánchez",
+    "last": "Sánchez",
+    "v": 6000000
+   },
+   {
+    "n": "Lucas Boyé",
+    "last": "Boyé",
+    "v": 5000000
+   },
+   {
+    "n": "Victor Parada",
+    "last": "Parada",
+    "v": 4000000
+   },
+   {
+    "n": "Abdel Abqar",
+    "last": "Abqar",
+    "v": 3500000
+   },
+   {
+    "n": "Luka Romero",
+    "last": "Romero",
+    "v": 3000000
+   },
+   {
+    "n": "Nahuel Tenaglia",
+    "last": "Tenaglia",
+    "v": 3000000
+   },
+   {
+    "n": "Carles Aleñá",
+    "last": "Aleñá",
+    "v": 3000000
+   },
+   {
+    "n": "Ángel Pérez",
+    "last": "Pérez",
+    "v": 3000000
+   },
+   {
+    "n": "Abde Rebbach",
+    "last": "Rebbach",
+    "v": 2500000
+   },
+   {
+    "n": "Tomás Conechny",
+    "last": "Conechny",
+    "v": 2500000
+   },
+   {
+    "n": "Ander Guevara",
+    "last": "Guevara",
+    "v": 2500000
+   },
+   {
+    "n": "Moussa Diarra",
+    "last": "Diarra",
+    "v": 2000000
+   },
+   {
+    "n": "Jon Guridi",
+    "last": "Guridi",
+    "v": 1800000
+   },
+   {
+    "n": "Luis Rioja",
+    "last": "Rioja",
+    "v": 1800000
+   },
+   {
+    "n": "Carlos Martín",
+    "last": "Martín",
+    "v": 1500000
+   },
+   {
+    "n": "Facundo Garcés",
+    "last": "Garcés",
+    "v": 1000000
+   },
+   {
+    "n": "Joan Jordán",
+    "last": "Jordán",
+    "v": 1000000
+   },
+   {
+    "n": "Carlos Protesoni",
+    "last": "Protesoni",
+    "v": 1000000
+   },
+   {
+    "n": "Adrián Pica",
+    "last": "Pica",
+    "v": 1000000
+   },
+   {
+    "n": "Hugo Novoa",
+    "last": "Novoa",
+    "v": 1000000
+   },
+   {
+    "n": "Pau Cabanes",
+    "last": "Cabanes",
+    "v": 800000
+   },
+   {
+    "n": "Kike García",
+    "last": "García",
+    "v": 700000
+   },
+   {
+    "n": "Aitor Mañas",
+    "last": "Mañas",
+    "v": 600000
+   },
+   {
+    "n": "Mariano Díaz",
+    "last": "Díaz",
+    "v": 300000
+   },
+   {
+    "n": "Aleksandar Sedlar",
+    "last": "Sedlar",
+    "v": 275000
+   },
+   {
+    "n": "Egoitz Muñoz",
+    "last": "Muñoz",
+    "v": 200000
+   },
+   {
+    "n": "Adrián Rodríguez",
+    "last": "Rodríguez",
+    "v": 200000
+   },
+   {
+    "n": "Grégoire Swiderski",
+    "last": "Swiderski",
+    "v": 150000
+   },
+   {
+    "n": "Raúl Fernández",
+    "last": "Fernández",
+    "v": 100000
+   }
+  ],
+  "eintracht frankfurt": [
+   {
+    "n": "Hugo Ekitiké",
+    "last": "Ekitiké",
+    "v": 80000000
+   },
+   {
+    "n": "Can Uzun",
+    "last": "Uzun",
+    "v": 45000000
+   },
+   {
+    "n": "Nathaniel Brown",
+    "last": "Brown",
+    "v": 40000000
+   },
+   {
+    "n": "Hugo Larsson",
+    "last": "Larsson",
+    "v": 28000000
+   },
+   {
+    "n": "Jean-Mattéo Bahoya",
+    "last": "Bahoya",
+    "v": 25000000
+   },
+   {
+    "n": "Igor Matanovic",
+    "last": "Matanovic",
+    "v": 22000000
+   },
+   {
+    "n": "Nnamdi Collins",
+    "last": "Collins",
+    "v": 20000000
+   },
+   {
+    "n": "Elye Wahi",
+    "last": "Wahi",
+    "v": 18000000
+   },
+   {
+    "n": "Arthur Theate",
+    "last": "Theate",
+    "v": 17000000
+   },
+   {
+    "n": "Farès Chaïbi",
+    "last": "Chaïbi",
+    "v": 15000000
+   },
+   {
+    "n": "Ansgar Knauff",
+    "last": "Knauff",
+    "v": 15000000
+   },
+   {
+    "n": "Oscar Højlund",
+    "last": "Højlund",
+    "v": 15000000
+   },
+   {
+    "n": "Tuta",
+    "last": "Tuta",
+    "v": 12000000
+   },
+   {
+    "n": "Rasmus Kristensen",
+    "last": "Kristensen",
+    "v": 10000000
+   },
+   {
+    "n": "Aurèle Amenda",
+    "last": "Amenda",
+    "v": 10000000
+   },
+   {
+    "n": "Ayoube Amaimouni-Echghouyab",
+    "last": "Amaimouni-Echghouyab",
+    "v": 10000000
+   },
+   {
+    "n": "Robin Koch",
+    "last": "Koch",
+    "v": 10000000
+   },
+   {
+    "n": "Younes Ebnoutalib",
+    "last": "Ebnoutalib",
+    "v": 8000000
+   },
+   {
+    "n": "Kauã Santos",
+    "last": "Santos",
+    "v": 7000000
+   },
+   {
+    "n": "Junior Dina Ebimbe",
+    "last": "Dina Ebimbe",
+    "v": 6000000
+   },
+   {
+    "n": "Ellyes Skhiri",
+    "last": "Skhiri",
+    "v": 5000000
+   },
+   {
+    "n": "Elias Baum",
+    "last": "Baum",
+    "v": 4000000
+   },
+   {
+    "n": "Mario Götze",
+    "last": "Götze",
+    "v": 3000000
+   },
+   {
+    "n": "Niels Nkounkou",
+    "last": "Nkounkou",
+    "v": 2600000
+   },
+   {
+    "n": "Mahmoud Dahoud",
+    "last": "Dahoud",
+    "v": 2000000
+   },
+   {
+    "n": "Michy Batshuayi",
+    "last": "Batshuayi",
+    "v": 2000000
+   },
+   {
+    "n": "Kevin Trapp",
+    "last": "Trapp",
+    "v": 1800000
+   },
+   {
+    "n": "Krisztián Lisztes",
+    "last": "Lisztes",
+    "v": 1700000
+   },
+   {
+    "n": "Amil Siljevic",
+    "last": "Siljevic",
+    "v": 1079622
+   },
+   {
+    "n": "Nils Ramming",
+    "last": "Ramming",
+    "v": 500000
+   },
+   {
+    "n": "Eba Bekir Is",
+    "last": "Is",
+    "v": 500000
+   },
+   {
+    "n": "Timothy Chandler",
+    "last": "Chandler",
+    "v": 350000
+   },
+   {
+    "n": "Noah Fenyő",
+    "last": "Fenyő",
+    "v": 350000
+   },
+   {
+    "n": "Jens Grahl",
+    "last": "Grahl",
+    "v": 200000
+   },
+   {
+    "n": "Yuriy Obert",
+    "last": "Obert",
+    "v": 50000
+   }
+  ],
+  "fc barcelona": [
+   {
+    "n": "Lamine Yamal",
+    "last": "Lamine Yamal",
+    "v": 200000000
+   },
+   {
+    "n": "Pedri",
+    "last": "Pedri",
+    "v": 150000000
+   },
+   {
+    "n": "Fermín López",
+    "last": "López",
+    "v": 100000000
+   },
+   {
+    "n": "Pau Cubarsí",
+    "last": "Cubarsí",
+    "v": 80000000
+   },
+   {
+    "n": "Raphinha",
+    "last": "Raphinha",
+    "v": 70000000
+   },
+   {
+    "n": "Dani Olmo",
+    "last": "Olmo",
+    "v": 60000000
+   },
+   {
+    "n": "Jules Koundé",
+    "last": "Koundé",
+    "v": 60000000
+   },
+   {
+    "n": "Ferran Torres",
+    "last": "Torres",
+    "v": 50000000
+   },
+   {
+    "n": "Alejandro Balde",
+    "last": "Balde",
+    "v": 50000000
+   },
+   {
+    "n": "Eric García",
+    "last": "García",
+    "v": 40000000
+   },
+   {
+    "n": "Gerard Martín",
+    "last": "Martín",
+    "v": 35000000
+   },
+   {
+    "n": "Frenkie de Jong",
+    "last": "de Jong",
+    "v": 35000000
+   },
+   {
+    "n": "Gavi",
+    "last": "Gavi",
+    "v": 30000000
+   },
+   {
+    "n": "Marc Bernal",
+    "last": "Bernal",
+    "v": 30000000
+   },
+   {
+    "n": "Ronald Araujo",
+    "last": "Araujo",
+    "v": 20000000
+   },
+   {
+    "n": "Marc Casadó",
+    "last": "Casadó",
+    "v": 18000000
+   },
+   {
+    "n": "Ansu Fati",
+    "last": "Fati",
+    "v": 15000000
+   },
+   {
+    "n": "Pau Víctor",
+    "last": "Víctor",
+    "v": 15000000
+   },
+   {
+    "n": "Héctor Fort",
+    "last": "Fort",
+    "v": 12000000
+   },
+   {
+    "n": "Dro Fernández",
+    "last": "Fernández",
+    "v": 10000000
+   },
+   {
+    "n": "Sergi Domínguez",
+    "last": "Domínguez",
+    "v": 9000000
+   },
+   {
+    "n": "Andreas Christensen",
+    "last": "Christensen",
+    "v": 8000000
+   },
+   {
+    "n": "Robert Lewandowski",
+    "last": "Lewandowski",
+    "v": 7000000
+   },
+   {
+    "n": "Xavi Espart",
+    "last": "Espart",
+    "v": 5000000
+   },
+   {
+    "n": "Pablo Torre",
+    "last": "Torre",
+    "v": 5000000
+   },
+   {
+    "n": "Noah Darvich",
+    "last": "Darvich",
+    "v": 4000000
+   },
+   {
+    "n": "Iñigo Martínez",
+    "last": "Martínez",
+    "v": 4000000
+   },
+   {
+    "n": "Iñaki Peña",
+    "last": "Peña",
+    "v": 4000000
+   },
+   {
+    "n": "Guille Fernández",
+    "last": "Fernández",
+    "v": 3000000
+   },
+   {
+    "n": "Marc-André ter Stegen",
+    "last": "ter Stegen",
+    "v": 3000000
+   },
+   {
+    "n": "Diego Kochen",
+    "last": "Kochen",
+    "v": 1500000
+   },
+   {
+    "n": "Wojciech Szczęsny",
+    "last": "Szczęsny",
+    "v": 800000
+   }
+  ],
+  "hamburger sv": [
+   {
+    "n": "Alexander Røssing-Lelesiit",
+    "last": "Røssing-Lelesiit",
+    "v": 5000000
+   },
+   {
+    "n": "Ransford Königsdörffer",
+    "last": "Königsdörffer",
+    "v": 5000000
+   },
+   {
+    "n": "Fábio Baldé",
+    "last": "Baldé",
+    "v": 5000000
+   },
+   {
+    "n": "Miro Muheim",
+    "last": "Muheim",
+    "v": 5000000
+   },
+   {
+    "n": "Damion Downs",
+    "last": "Downs",
+    "v": 4000000
+   },
+   {
+    "n": "Otto Stange",
+    "last": "Stange",
+    "v": 4000000
+   },
+   {
+    "n": "Rayan Philippe",
+    "last": "Philippe",
+    "v": 4000000
+   },
+   {
+    "n": "William Mikelbrencis",
+    "last": "Mikelbrencis",
+    "v": 3000000
+   },
+   {
+    "n": "Daniel Elfadli",
+    "last": "Elfadli",
+    "v": 3000000
+   },
+   {
+    "n": "Sander Tangvik",
+    "last": "Tangvik",
+    "v": 3000000
+   },
+   {
+    "n": "Jean-Luc Dompé",
+    "last": "Dompé",
+    "v": 2500000
+   },
+   {
+    "n": "Robert Glatzel",
+    "last": "Glatzel",
+    "v": 1500000
+   },
+   {
+    "n": "Daniel Heuer Fernandes",
+    "last": "Heuer Fernandes",
+    "v": 1200000
+   },
+   {
+    "n": "Bakery Jatta",
+    "last": "Jatta",
+    "v": 1000000
+   },
+   {
+    "n": "Noah Katterbach",
+    "last": "Katterbach",
+    "v": 600000
+   },
+   {
+    "n": "Shafiq Nandja",
+    "last": "Nandja",
+    "v": 500000
+   },
+   {
+    "n": "Omar Megeed",
+    "last": "Megeed",
+    "v": 150000
+   },
+   {
+    "n": "Hannes Hermann",
+    "last": "Hermann",
+    "v": 150000
+   }
+  ],
+  "hellas verona": [
+   {
+    "n": "Diego Coppola",
+    "last": "Coppola",
+    "v": 18000000
+   },
+   {
+    "n": "Daniele Ghilardi",
+    "last": "Ghilardi",
+    "v": 18000000
+   },
+   {
+    "n": "Jackson Tchatchoua",
+    "last": "Tchatchoua",
+    "v": 12000000
+   },
+   {
+    "n": "Alphadjo Cissè",
+    "last": "Cissè",
+    "v": 6000000
+   },
+   {
+    "n": "Flavius Daniliuc",
+    "last": "Daniliuc",
+    "v": 5000000
+   },
+   {
+    "n": "Tomas Suslov",
+    "last": "Suslov",
+    "v": 4000000
+   },
+   {
+    "n": "Casper Tengstedt",
+    "last": "Tengstedt",
+    "v": 3500000
+   },
+   {
+    "n": "Antoine Bernede",
+    "last": "Bernede",
+    "v": 3500000
+   },
+   {
+    "n": "Tobias Slotsager",
+    "last": "Slotsager",
+    "v": 3000000
+   },
+   {
+    "n": "Ondrej Duda",
+    "last": "Duda",
+    "v": 3000000
+   },
+   {
+    "n": "Suat Serdar",
+    "last": "Serdar",
+    "v": 2800000
+   },
+   {
+    "n": "Dani Silva",
+    "last": "Dani Silva",
+    "v": 2500000
+   },
+   {
+    "n": "Martin Frese",
+    "last": "Frese",
+    "v": 2500000
+   },
+   {
+    "n": "Amin Sarr",
+    "last": "Sarr",
+    "v": 2400000
+   },
+   {
+    "n": "Luan Patrick",
+    "last": "Luan Patrick",
+    "v": 2000000
+   },
+   {
+    "n": "Yllan Okou",
+    "last": "Okou",
+    "v": 2000000
+   },
+   {
+    "n": "Daniel Mosquera",
+    "last": "Mosquera",
+    "v": 1800000
+   },
+   {
+    "n": "Abdou Harroui",
+    "last": "Harroui",
+    "v": 1600000
+   },
+   {
+    "n": "Elayis Tavsan",
+    "last": "Tavsan",
+    "v": 1500000
+   },
+   {
+    "n": "Domagoj Bradarić",
+    "last": "Bradarić",
+    "v": 1500000
+   },
+   {
+    "n": "Arthur Borghi",
+    "last": "Arthur Borghi",
+    "v": 1355285
+   },
+   {
+    "n": "Grigoris Kastanos",
+    "last": "Kastanos",
+    "v": 1300000
+   },
+   {
+    "n": "Lorenzo Montipò",
+    "last": "Montipò",
+    "v": 1200000
+   },
+   {
+    "n": "Fallou Cham",
+    "last": "Cham",
+    "v": 1000000
+   },
+   {
+    "n": "Faride Alidou",
+    "last": "Alidou",
+    "v": 1000000
+   },
+   {
+    "n": "Stefan Mitrović",
+    "last": "Mitrović",
+    "v": 800000
+   },
+   {
+    "n": "Mathis Lambourde",
+    "last": "Lambourde",
+    "v": 800000
+   },
+   {
+    "n": "Dailon Livramento",
+    "last": "Livramento",
+    "v": 800000
+   },
+   {
+    "n": "Christian Corradi",
+    "last": "Corradi",
+    "v": 700000
+   },
+   {
+    "n": "Paweł Dawidowicz",
+    "last": "Dawidowicz",
+    "v": 500000
+   },
+   {
+    "n": "Simone Perilli",
+    "last": "Perilli",
+    "v": 400000
+   },
+   {
+    "n": "Federico Ceccherini",
+    "last": "Ceccherini",
+    "v": 400000
+   },
+   {
+    "n": "Junior Ajayi",
+    "last": "Ajayi",
+    "v": 300000
+   },
+   {
+    "n": "Federico Magro",
+    "last": "Magro",
+    "v": 300000
+   },
+   {
+    "n": "Karlson Nwanege",
+    "last": "Nwanege",
+    "v": 150000
+   },
+   {
+    "n": "Giacomo Toniolo",
+    "last": "Toniolo",
+    "v": 75000
+   },
+   {
+    "n": "Alessandro Berardi",
+    "last": "Berardi",
+    "v": 50000
+   }
+  ],
+  "inter milan": [
+   {
+    "n": "Lautaro Martínez",
+    "last": "Martínez",
+    "v": 85000000
+   },
+   {
+    "n": "Alessandro Bastoni",
+    "last": "Bastoni",
+    "v": 65000000
+   },
+   {
+    "n": "Yann Bisseck",
+    "last": "Bisseck",
+    "v": 50000000
+   },
+   {
+    "n": "Nicolò Barella",
+    "last": "Barella",
+    "v": 50000000
+   },
+   {
+    "n": "Marcus Thuram",
+    "last": "Thuram",
+    "v": 50000000
+   },
+   {
+    "n": "Federico Dimarco",
+    "last": "Dimarco",
+    "v": 50000000
+   },
+   {
+    "n": "Pio Esposito",
+    "last": "Esposito",
+    "v": 45000000
+   },
+   {
+    "n": "Denzel Dumfries",
+    "last": "Dumfries",
+    "v": 25000000
+   },
+   {
+    "n": "Carlos Augusto",
+    "last": "Carlos Augusto",
+    "v": 23000000
+   },
+   {
+    "n": "Davide Frattesi",
+    "last": "Frattesi",
+    "v": 22000000
+   },
+   {
+    "n": "Hakan Çalhanoğlu",
+    "last": "Çalhanoğlu",
+    "v": 16000000
+   },
+   {
+    "n": "Benjamin Pavard",
+    "last": "Pavard",
+    "v": 12000000
+   },
+   {
+    "n": "Kristjan Asllani",
+    "last": "Asllani",
+    "v": 12000000
+   },
+   {
+    "n": "Josep Martínez",
+    "last": "Martínez",
+    "v": 10000000
+   },
+   {
+    "n": "Piotr Zieliński",
+    "last": "Zieliński",
+    "v": 10000000
+   },
+   {
+    "n": "Henrikh Mkhitaryan",
+    "last": "Mkhitaryan",
+    "v": 3000000
+   },
+   {
+    "n": "Stefan de Vrij",
+    "last": "de Vrij",
+    "v": 3000000
+   },
+   {
+    "n": "Luka Topalović",
+    "last": "Topalović",
+    "v": 2500000
+   },
+   {
+    "n": "Mehdi Taremi",
+    "last": "Taremi",
+    "v": 2000000
+   },
+   {
+    "n": "Yann Sommer",
+    "last": "Sommer",
+    "v": 2000000
+   },
+   {
+    "n": "Marko Arnautovic",
+    "last": "Arnautovic",
+    "v": 2000000
+   },
+   {
+    "n": "Francesco Acerbi",
+    "last": "Acerbi",
+    "v": 2000000
+   },
+   {
+    "n": "Matteo Cocchi",
+    "last": "Cocchi",
+    "v": 1500000
+   },
+   {
+    "n": "Giacomo De Pieri",
+    "last": "De Pieri",
+    "v": 1500000
+   },
+   {
+    "n": "Matteo Darmian",
+    "last": "Darmian",
+    "v": 1400000
+   },
+   {
+    "n": "Thomas Berenbruch",
+    "last": "Berenbruch",
+    "v": 1200000
+   },
+   {
+    "n": "Alessandro Fontanarosa",
+    "last": "Fontanarosa",
+    "v": 1200000
+   },
+   {
+    "n": "Alain Taho",
+    "last": "Taho",
+    "v": 1070076
+   },
+   {
+    "n": "Matteo Spinaccè",
+    "last": "Spinaccè",
+    "v": 1000000
+   },
+   {
+    "n": "Christos Alexiou",
+    "last": "Alexiou",
+    "v": 900000
+   },
+   {
+    "n": "Gabriele Re Cecconi",
+    "last": "Re Cecconi",
+    "v": 700000
+   },
+   {
+    "n": "Mike Aidoo",
+    "last": "Aidoo",
+    "v": 500000
+   },
+   {
+    "n": "Matteo Lavelli",
+    "last": "Lavelli",
+    "v": 450000
+   },
+   {
+    "n": "Mattia Zanchetta",
+    "last": "Zanchetta",
+    "v": 450000
+   },
+   {
+    "n": "Alessandro Calligaris",
+    "last": "Calligaris",
+    "v": 400000
+   },
+   {
+    "n": "Raffaele Di Gennaro",
+    "last": "Di Gennaro",
+    "v": 300000
+   },
+   {
+    "n": "Daniele Quieto",
+    "last": "Quieto",
+    "v": 250000
+   },
+   {
+    "n": "Matteo Motta",
+    "last": "Motta",
+    "v": 200000
+   }
+  ],
+  "ipswich town": [
+   {
+    "n": "Omari Hutchinson",
+    "last": "Hutchinson",
+    "v": 30000000
+   },
+   {
+    "n": "Liam Delap",
+    "last": "Delap",
+    "v": 28000000
+   },
+   {
+    "n": "Julio Enciso",
+    "last": "Enciso",
+    "v": 25000000
+   },
+   {
+    "n": "Leif Davis",
+    "last": "Davis",
+    "v": 20000000
+   },
+   {
+    "n": "Dara O'Shea",
+    "last": "O'Shea",
+    "v": 16000000
+   },
+   {
+    "n": "Jacob Greaves",
+    "last": "Greaves",
+    "v": 16000000
+   },
+   {
+    "n": "Jack Clarke",
+    "last": "Clarke",
+    "v": 15000000
+   },
+   {
+    "n": "George Hirst",
+    "last": "Hirst",
+    "v": 10000000
+   },
+   {
+    "n": "Jens Cajuste",
+    "last": "Cajuste",
+    "v": 8000000
+   },
+   {
+    "n": "Arijanet Murić",
+    "last": "Murić",
+    "v": 7500000
+   },
+   {
+    "n": "Nathan Broadhead",
+    "last": "Broadhead",
+    "v": 7000000
+   },
+   {
+    "n": "Ben Johnson",
+    "last": "Johnson",
+    "v": 7000000
+   },
+   {
+    "n": "Ben Godfrey",
+    "last": "Godfrey",
+    "v": 5000000
+   },
+   {
+    "n": "Axel Tuanzebe",
+    "last": "Tuanzebe",
+    "v": 5000000
+   },
+   {
+    "n": "Chiedozie Ogbene",
+    "last": "Ogbene",
+    "v": 4000000
+   },
+   {
+    "n": "Conor Chaplin",
+    "last": "Chaplin",
+    "v": 4000000
+   },
+   {
+    "n": "Harry Clarke",
+    "last": "Clarke",
+    "v": 4000000
+   },
+   {
+    "n": "Sammie Szmodics",
+    "last": "Szmodics",
+    "v": 3500000
+   },
+   {
+    "n": "Jack Taylor",
+    "last": "Taylor",
+    "v": 3000000
+   },
+   {
+    "n": "Kalvin Phillips",
+    "last": "Phillips",
+    "v": 2500000
+   },
+   {
+    "n": "Luke Woolfenden",
+    "last": "Woolfenden",
+    "v": 2000000
+   },
+   {
+    "n": "Cameron Burgess",
+    "last": "Burgess",
+    "v": 1500000
+   },
+   {
+    "n": "Ali Al-Hamadi",
+    "last": "Al-Hamadi",
+    "v": 1500000
+   },
+   {
+    "n": "Somto Boniface",
+    "last": "Boniface",
+    "v": 922472
+   },
+   {
+    "n": "Marcus Harness",
+    "last": "Harness",
+    "v": 750000
+   },
+   {
+    "n": "George Edmundson",
+    "last": "Edmundson",
+    "v": 750000
+   },
+   {
+    "n": "Conor Townsend",
+    "last": "Townsend",
+    "v": 500000
+   },
+   {
+    "n": "Sam Morsy",
+    "last": "Morsy",
+    "v": 400000
+   },
+   {
+    "n": "Cieran Slicker",
+    "last": "Slicker",
+    "v": 350000
+   },
+   {
+    "n": "Massimo Luongo",
+    "last": "Luongo",
+    "v": 350000
+   }
+  ],
+  "leeds united": [
+   {
+    "n": "Ethan Ampadu",
+    "last": "Ampadu",
+    "v": 30000000
+   },
+   {
+    "n": "Brenden Aaronson",
+    "last": "Aaronson",
+    "v": 22000000
+   },
+   {
+    "n": "Pascal Struijk",
+    "last": "Struijk",
+    "v": 22000000
+   },
+   {
+    "n": "Joe Rodon",
+    "last": "Rodon",
+    "v": 18000000
+   },
+   {
+    "n": "Wilfried Gnonto",
+    "last": "Gnonto",
+    "v": 16000000
+   },
+   {
+    "n": "Jayden Bogle",
+    "last": "Bogle",
+    "v": 15000000
+   },
+   {
+    "n": "Ao Tanaka",
+    "last": "Tanaka",
+    "v": 13000000
+   },
+   {
+    "n": "Ilia Gruev",
+    "last": "Gruev",
+    "v": 12000000
+   },
+   {
+    "n": "Joël Piroe",
+    "last": "Piroe",
+    "v": 10000000
+   },
+   {
+    "n": "Daniel James",
+    "last": "James",
+    "v": 10000000
+   },
+   {
+    "n": "Illan Meslier",
+    "last": "Meslier",
+    "v": 8000000
+   },
+   {
+    "n": "Largie Ramazani",
+    "last": "Ramazani",
+    "v": 8000000
+   },
+   {
+    "n": "Sam Byram",
+    "last": "Byram",
+    "v": 400000
+   },
+   {
+    "n": "Karl Darlow",
+    "last": "Darlow",
+    "v": 200000
+   },
+   {
+    "n": "Charlie Crew",
+    "last": "Crew",
+    "v": 150000
+   },
+   {
+    "n": "Alex Cairns",
+    "last": "Cairns",
+    "v": 50000
+   }
+  ],
+  "leicester city": [
+   {
+    "n": "Bilal El Khannouss",
+    "last": "El Khannouss",
+    "v": 35000000
+   },
+   {
+    "n": "Abdul Fatawu",
+    "last": "Fatawu",
+    "v": 20000000
+   },
+   {
+    "n": "Mads Hermansen",
+    "last": "Hermansen",
+    "v": 15000000
+   },
+   {
+    "n": "Facundo Buonanotte",
+    "last": "Buonanotte",
+    "v": 12000000
+   },
+   {
+    "n": "Odsonne Édouard",
+    "last": "Édouard",
+    "v": 12000000
+   },
+   {
+    "n": "James Justin",
+    "last": "Justin",
+    "v": 12000000
+   },
+   {
+    "n": "Wout Faes",
+    "last": "Faes",
+    "v": 10000000
+   },
+   {
+    "n": "Kasey McAteer",
+    "last": "McAteer",
+    "v": 10000000
+   },
+   {
+    "n": "Victor Kristiansen",
+    "last": "Kristiansen",
+    "v": 9000000
+   },
+   {
+    "n": "Wilfred Ndidi",
+    "last": "Ndidi",
+    "v": 8000000
+   },
+   {
+    "n": "Tom Cannon",
+    "last": "Cannon",
+    "v": 8000000
+   },
+   {
+    "n": "Stephy Mavididi",
+    "last": "Mavididi",
+    "v": 8000000
+   },
+   {
+    "n": "Harry Winks",
+    "last": "Winks",
+    "v": 7000000
+   },
+   {
+    "n": "Oliver Skipp",
+    "last": "Skipp",
+    "v": 7000000
+   },
+   {
+    "n": "Luke Thomas",
+    "last": "Thomas",
+    "v": 6000000
+   },
+   {
+    "n": "Harry Souttar",
+    "last": "Souttar",
+    "v": 6000000
+   },
+   {
+    "n": "Hamza Choudhury",
+    "last": "Choudhury",
+    "v": 4000000
+   },
+   {
+    "n": "Ricardo Pereira",
+    "last": "Pereira",
+    "v": 3000000
+   },
+   {
+    "n": "Daniel Iversen",
+    "last": "Iversen",
+    "v": 2500000
+   },
+   {
+    "n": "Woyo Coulibaly",
+    "last": "Coulibaly",
+    "v": 2000000
+   },
+   {
+    "n": "Michael Golding",
+    "last": "Golding",
+    "v": 2000000
+   },
+   {
+    "n": "Jordan Ayew",
+    "last": "Ayew",
+    "v": 1800000
+   },
+   {
+    "n": "Conor Coady",
+    "last": "Coady",
+    "v": 1500000
+   },
+   {
+    "n": "Jamie Vardy",
+    "last": "Vardy",
+    "v": 1000000
+   },
+   {
+    "n": "Jannik Vestergaard",
+    "last": "Vestergaard",
+    "v": 1000000
+   },
+   {
+    "n": "Bobby De Cordova-Reid",
+    "last": "De Cordova-Reid",
+    "v": 700000
+   },
+   {
+    "n": "Danny Ward",
+    "last": "Ward",
+    "v": 600000
+   },
+   {
+    "n": "Ben Nelson",
+    "last": "Nelson",
+    "v": 600000
+   },
+   {
+    "n": "Henry Cartwright",
+    "last": "Cartwright",
+    "v": 150000
+   },
+   {
+    "n": "Chris Popov",
+    "last": "Popov",
+    "v": 75000
+   }
+  ],
+  "manchester city": [
+   {
+    "n": "Erling Haaland",
+    "last": "Haaland",
+    "v": 200000000
+   },
+   {
+    "n": "Rayan Cherki",
+    "last": "Cherki",
+    "v": 90000000
+   },
+   {
+    "n": "Jérémy Doku",
+    "last": "Doku",
+    "v": 75000000
+   },
+   {
+    "n": "Nico O'Reilly",
+    "last": "O'Reilly",
+    "v": 70000000
+   },
+   {
+    "n": "Josko Gvardiol",
+    "last": "Gvardiol",
+    "v": 70000000
+   },
+   {
+    "n": "Phil Foden",
+    "last": "Foden",
+    "v": 70000000
+   },
+   {
+    "n": "Rúben Dias",
+    "last": "Dias",
+    "v": 55000000
+   },
+   {
+    "n": "Matheus Nunes",
+    "last": "Nunes",
+    "v": 50000000
+   },
+   {
+    "n": "Tijjani Reijnders",
+    "last": "Reijnders",
+    "v": 50000000
+   },
+   {
+    "n": "Abdukodir Khusanov",
+    "last": "Khusanov",
+    "v": 50000000
+   },
+   {
+    "n": "Omar Marmoush",
+    "last": "Marmoush",
+    "v": 50000000
+   },
+   {
+    "n": "Rodri",
+    "last": "Rodri",
+    "v": 50000000
+   },
+   {
+    "n": "Nico González",
+    "last": "González",
+    "v": 40000000
+   },
+   {
+    "n": "Rayan Aït-Nouri",
+    "last": "Aït-Nouri",
+    "v": 40000000
+   },
+   {
+    "n": "Savinho",
+    "last": "Savinho",
+    "v": 35000000
+   },
+   {
+    "n": "Vitor Reis",
+    "last": "Reis",
+    "v": 30000000
+   },
+   {
+    "n": "Rico Lewis",
+    "last": "Lewis",
+    "v": 28000000
+   },
+   {
+    "n": "Oscar Bobb",
+    "last": "Bobb",
+    "v": 28000000
+   },
+   {
+    "n": "James Trafford",
+    "last": "Trafford",
+    "v": 25000000
+   },
+   {
+    "n": "Bernardo Silva",
+    "last": "Silva",
+    "v": 22000000
+   },
+   {
+    "n": "Jack Grealish",
+    "last": "Grealish",
+    "v": 20000000
+   },
+   {
+    "n": "James McAtee",
+    "last": "McAtee",
+    "v": 18000000
+   },
+   {
+    "n": "Manuel Akanji",
+    "last": "Akanji",
+    "v": 17000000
+   },
+   {
+    "n": "Claudio Echeverri",
+    "last": "Echeverri",
+    "v": 15000000
+   },
+   {
+    "n": "Sverre Nypan",
+    "last": "Nypan",
+    "v": 13000000
+   },
+   {
+    "n": "Nathan Aké",
+    "last": "Aké",
+    "v": 12000000
+   },
+   {
+    "n": "John Stones",
+    "last": "Stones",
+    "v": 12000000
+   },
+   {
+    "n": "Mateo Kovacic",
+    "last": "Kovacic",
+    "v": 10000000
+   },
+   {
+    "n": "Ederson",
+    "last": "Ederson",
+    "v": 10000000
+   },
+   {
+    "n": "Jahmai Simpson-Pusey",
+    "last": "Simpson-Pusey",
+    "v": 9000000
+   },
+   {
+    "n": "Kevin De Bruyne",
+    "last": "De Bruyne",
+    "v": 8000000
+   },
+   {
+    "n": "Max Alleyne",
+    "last": "Alleyne",
+    "v": 8000000
+   },
+   {
+    "n": "Divin Mubama",
+    "last": "Mubama",
+    "v": 6000000
+   },
+   {
+    "n": "Stefan Ortega",
+    "last": "Ortega",
+    "v": 4000000
+   },
+   {
+    "n": "Issa Kaboré",
+    "last": "Kaboré",
+    "v": 4000000
+   },
+   {
+    "n": "Farid Alfa-Ruprecht",
+    "last": "Alfa-Ruprecht",
+    "v": 3000000
+   },
+   {
+    "n": "Josh Wilson-Esbrand",
+    "last": "Wilson-Esbrand",
+    "v": 2500000
+   },
+   {
+    "n": "Jacob Wright",
+    "last": "Wright",
+    "v": 2500000
+   },
+   {
+    "n": "İlkay Gündoğan",
+    "last": "Gündoğan",
+    "v": 2000000
+   },
+   {
+    "n": "Kyle Walker",
+    "last": "Walker",
+    "v": 1500000
+   },
+   {
+    "n": "Max Hudson",
+    "last": "Hudson",
+    "v": 1082283
+   },
+   {
+    "n": "Spike Brits",
+    "last": "Brits",
+    "v": 1080903
+   },
+   {
+    "n": "Kaden Braithwaite",
+    "last": "Braithwaite",
+    "v": 1078156
+   },
+   {
+    "n": "Marcus Bettinelli",
+    "last": "Bettinelli",
+    "v": 300000
+   },
+   {
+    "n": "Scott Carson",
+    "last": "Carson",
+    "v": 100000
+   }
+  ],
+  "manchester united": [
+   {
+    "n": "Kobbie Mainoo",
+    "last": "Mainoo",
+    "v": 70000000
+   },
+   {
+    "n": "Rasmus Højlund",
+    "last": "Højlund",
+    "v": 60000000
+   },
+   {
+    "n": "Leny Yoro",
+    "last": "Yoro",
+    "v": 50000000
+   },
+   {
+    "n": "Amad Diallo",
+    "last": "Diallo",
+    "v": 45000000
+   },
+   {
+    "n": "Lisandro Martínez",
+    "last": "Martínez",
+    "v": 40000000
+   },
+   {
+    "n": "Antony",
+    "last": "Antony",
+    "v": 40000000
+   },
+   {
+    "n": "Bruno Fernandes",
+    "last": "Fernandes",
+    "v": 35000000
+   },
+   {
+    "n": "Patrick Dorgu",
+    "last": "Dorgu",
+    "v": 35000000
+   },
+   {
+    "n": "Diogo Dalot",
+    "last": "Dalot",
+    "v": 30000000
+   },
+   {
+    "n": "Ayden Heaven",
+    "last": "Heaven",
+    "v": 30000000
+   },
+   {
+    "n": "Matthijs de Ligt",
+    "last": "de Ligt",
+    "v": 30000000
+   },
+   {
+    "n": "Alejandro Garnacho",
+    "last": "Garnacho",
+    "v": 28000000
+   },
+   {
+    "n": "Mason Mount",
+    "last": "Mount",
+    "v": 25000000
+   },
+   {
+    "n": "Manuel Ugarte",
+    "last": "Ugarte",
+    "v": 25000000
+   },
+   {
+    "n": "Joshua Zirkzee",
+    "last": "Zirkzee",
+    "v": 20000000
+   },
+   {
+    "n": "Jadon Sancho",
+    "last": "Sancho",
+    "v": 18000000
+   },
+   {
+    "n": "Noussair Mazraoui",
+    "last": "Mazraoui",
+    "v": 18000000
+   },
+   {
+    "n": "André Onana",
+    "last": "Onana",
+    "v": 10000000
+   },
+   {
+    "n": "Harry Maguire",
+    "last": "Maguire",
+    "v": 8000000
+   },
+   {
+    "n": "Luke Shaw",
+    "last": "Shaw",
+    "v": 8000000
+   },
+   {
+    "n": "Casemiro",
+    "last": "Casemiro",
+    "v": 6000000
+   },
+   {
+    "n": "Chido Obi",
+    "last": "Obi",
+    "v": 5000000
+   },
+   {
+    "n": "Victor Lindelöf",
+    "last": "Lindelöf",
+    "v": 5000000
+   },
+   {
+    "n": "Facundo Pellistri",
+    "last": "Pellistri",
+    "v": 5000000
+   },
+   {
+    "n": "Altay Bayındır",
+    "last": "Bayındır",
+    "v": 5000000
+   },
+   {
+    "n": "Toby Collyer",
+    "last": "Collyer",
+    "v": 5000000
+   },
+   {
+    "n": "Harry Amass",
+    "last": "Amass",
+    "v": 5000000
+   },
+   {
+    "n": "Diego León",
+    "last": "León",
+    "v": 4000000
+   },
+   {
+    "n": "Tyler Fredricson",
+    "last": "Fredricson",
+    "v": 3000000
+   },
+   {
+    "n": "Christian Eriksen",
+    "last": "Eriksen",
+    "v": 2500000
+   },
+   {
+    "n": "Jaydan Kamason",
+    "last": "Kamason",
+    "v": 1052892
+   },
+   {
+    "n": "Jack Fletcher",
+    "last": "Fletcher",
+    "v": 1000000
+   },
+   {
+    "n": "Hubert Graczyk",
+    "last": "Graczyk",
+    "v": 587018
+   },
+   {
+    "n": "Bendito Mantato",
+    "last": "Mantato",
+    "v": 400000
+   },
+   {
+    "n": "Sékou Koné",
+    "last": "Koné",
+    "v": 400000
+   },
+   {
+    "n": "Ethan Wheatley",
+    "last": "Wheatley",
+    "v": 250000
+   },
+   {
+    "n": "Tom Heaton",
+    "last": "Heaton",
+    "v": 100000
+   },
+   {
+    "n": "Jack Moorhouse",
+    "last": "Moorhouse",
+    "v": 100000
+   },
+   {
+    "n": "James Scanlon",
+    "last": "Scanlon",
+    "v": 75000
+   },
+   {
+    "n": "Elyh Harrison",
+    "last": "Harrison",
+    "v": 75000
+   },
+   {
+    "n": "Habeeb Ogunneye",
+    "last": "Ogunneye",
+    "v": 75000
+   }
+  ],
+  "newcastle united": [
+   {
+    "n": "Alexander Isak",
+    "last": "Isak",
+    "v": 85000000
+   },
+   {
+    "n": "Sandro Tonali",
+    "last": "Tonali",
+    "v": 80000000
+   },
+   {
+    "n": "Bruno Guimarães",
+    "last": "Guimarães",
+    "v": 70000000
+   },
+   {
+    "n": "Anthony Gordon",
+    "last": "Gordon",
+    "v": 65000000
+   },
+   {
+    "n": "Tino Livramento",
+    "last": "Livramento",
+    "v": 45000000
+   },
+   {
+    "n": "Lewis Hall",
+    "last": "Hall",
+    "v": 40000000
+   },
+   {
+    "n": "Sven Botman",
+    "last": "Botman",
+    "v": 35000000
+   },
+   {
+    "n": "Harvey Barnes",
+    "last": "Barnes",
+    "v": 32000000
+   },
+   {
+    "n": "William Osula",
+    "last": "Osula",
+    "v": 28000000
+   },
+   {
+    "n": "Lewis Miley",
+    "last": "Miley",
+    "v": 25000000
+   },
+   {
+    "n": "Joelinton",
+    "last": "Joelinton",
+    "v": 25000000
+   },
+   {
+    "n": "Sean Longstaff",
+    "last": "Longstaff",
+    "v": 15000000
+   },
+   {
+    "n": "Joe Willock",
+    "last": "Willock",
+    "v": 14000000
+   },
+   {
+    "n": "Jacob Murphy",
+    "last": "Murphy",
+    "v": 12000000
+   },
+   {
+    "n": "Miguel Almirón",
+    "last": "Almirón",
+    "v": 7000000
+   },
+   {
+    "n": "Nick Pope",
+    "last": "Pope",
+    "v": 5000000
+   },
+   {
+    "n": "Dan Burn",
+    "last": "Burn",
+    "v": 4000000
+   },
+   {
+    "n": "Fabian Schär",
+    "last": "Schär",
+    "v": 4000000
+   },
+   {
+    "n": "Callum Wilson",
+    "last": "Wilson",
+    "v": 4000000
+   },
+   {
+    "n": "Matt Targett",
+    "last": "Targett",
+    "v": 3000000
+   },
+   {
+    "n": "Odysseas Vlachodimos",
+    "last": "Vlachodimos",
+    "v": 3000000
+   },
+   {
+    "n": "Jamaal Lascelles",
+    "last": "Lascelles",
+    "v": 2000000
+   },
+   {
+    "n": "Alex Murphy",
+    "last": "Murphy",
+    "v": 1500000
+   },
+   {
+    "n": "Jamal Lewis",
+    "last": "Lewis",
+    "v": 1500000
+   },
+   {
+    "n": "Kieran Trippier",
+    "last": "Trippier",
+    "v": 1500000
+   },
+   {
+    "n": "Harrison Ashby",
+    "last": "Ashby",
+    "v": 1200000
+   },
+   {
+    "n": "Sean Neave",
+    "last": "Neave",
+    "v": 1071818
+   },
+   {
+    "n": "Leo Shahar",
+    "last": "Shahar",
+    "v": 940858
+   },
+   {
+    "n": "Emil Krafth",
+    "last": "Krafth",
+    "v": 750000
+   },
+   {
+    "n": "Martin Dúbravka",
+    "last": "Dúbravka",
+    "v": 500000
+   },
+   {
+    "n": "Isaac Hayden",
+    "last": "Hayden",
+    "v": 400000
+   },
+   {
+    "n": "Trevan Sanusi",
+    "last": "Sanusi",
+    "v": 400000
+   },
+   {
+    "n": "Joe White",
+    "last": "White",
+    "v": 200000
+   },
+   {
+    "n": "Mark Gillespie",
+    "last": "Gillespie",
+    "v": 100000
+   },
+   {
+    "n": "John Ruddy",
+    "last": "Ruddy",
+    "v": 100000
+   }
+  ],
+  "nottingham forest": [
+   {
+    "n": "Elliot Anderson",
+    "last": "Anderson",
+    "v": 75000000
+   },
+   {
+    "n": "Morgan Gibbs-White",
+    "last": "Gibbs-White",
+    "v": 70000000
+   },
+   {
+    "n": "Murillo",
+    "last": "Murillo",
+    "v": 50000000
+   },
+   {
+    "n": "Anthony Elanga",
+    "last": "Elanga",
+    "v": 32000000
+   },
+   {
+    "n": "Callum Hudson-Odoi",
+    "last": "Hudson-Odoi",
+    "v": 30000000
+   },
+   {
+    "n": "Nikola Milenković",
+    "last": "Milenković",
+    "v": 28000000
+   },
+   {
+    "n": "Neco Williams",
+    "last": "Williams",
+    "v": 28000000
+   },
+   {
+    "n": "Ibrahim Sangaré",
+    "last": "Sangaré",
+    "v": 20000000
+   },
+   {
+    "n": "Ola Aina",
+    "last": "Aina",
+    "v": 18000000
+   },
+   {
+    "n": "Nicolás Domínguez",
+    "last": "Domínguez",
+    "v": 15000000
+   },
+   {
+    "n": "Taiwo Awoniyi",
+    "last": "Awoniyi",
+    "v": 8000000
+   },
+   {
+    "n": "Andrew Omobamidele",
+    "last": "Omobamidele",
+    "v": 8000000
+   },
+   {
+    "n": "Ryan Yates",
+    "last": "Yates",
+    "v": 7000000
+   },
+   {
+    "n": "Chris Wood",
+    "last": "Wood",
+    "v": 5000000
+   },
+   {
+    "n": "Zach Abbott",
+    "last": "Abbott",
+    "v": 4000000
+   },
+   {
+    "n": "Lewis O'Brien",
+    "last": "O'Brien",
+    "v": 4000000
+   },
+   {
+    "n": "Tyler Bindon",
+    "last": "Bindon",
+    "v": 3500000
+   },
+   {
+    "n": "Matz Sels",
+    "last": "Sels",
+    "v": 3500000
+   },
+   {
+    "n": "Álex Moreno",
+    "last": "Moreno",
+    "v": 3000000
+   },
+   {
+    "n": "Harry Toffolo",
+    "last": "Toffolo",
+    "v": 2000000
+   },
+   {
+    "n": "Emmanuel Dennis",
+    "last": "Dennis",
+    "v": 1200000
+   },
+   {
+    "n": "Angus Gunn",
+    "last": "Gunn",
+    "v": 1000000
+   },
+   {
+    "n": "Josh Bowler",
+    "last": "Bowler",
+    "v": 900000
+   },
+   {
+    "n": "Eric da Silva Moreira",
+    "last": "da Silva Moreira",
+    "v": 800000
+   },
+   {
+    "n": "Willy Boly",
+    "last": "Boly",
+    "v": 300000
+   },
+   {
+    "n": "Wayne Hennessey",
+    "last": "Hennessey",
+    "v": 150000
+   },
+   {
+    "n": "Ben Perry",
+    "last": "Perry",
+    "v": 125000
+   }
+  ],
+  "olympique lyon": [
+   {
+    "n": "Georges Mikautadze",
+    "last": "Mikautadze",
+    "v": 30000000
+   },
+   {
+    "n": "Malick Fofana",
+    "last": "Fofana",
+    "v": 30000000
+   },
+   {
+    "n": "Khalis Merah",
+    "last": "Merah",
+    "v": 15000000
+   },
+   {
+    "n": "Moussa Niakhaté",
+    "last": "Niakhaté",
+    "v": 15000000
+   },
+   {
+    "n": "Saël Kumbedi",
+    "last": "Kumbedi",
+    "v": 12000000
+   },
+   {
+    "n": "Lucas Perri",
+    "last": "Perri",
+    "v": 10000000
+   },
+   {
+    "n": "Ernest Nuamah",
+    "last": "Nuamah",
+    "v": 10000000
+   },
+   {
+    "n": "Rémi Himbert",
+    "last": "Himbert",
+    "v": 10000000
+   },
+   {
+    "n": "Corentin Tolisso",
+    "last": "Tolisso",
+    "v": 10000000
+   },
+   {
+    "n": "Tanner Tessmann",
+    "last": "Tessmann",
+    "v": 10000000
+   },
+   {
+    "n": "Ainsley Maitland-Niles",
+    "last": "Maitland-Niles",
+    "v": 10000000
+   },
+   {
+    "n": "Abner",
+    "last": "Abner",
+    "v": 10000000
+   },
+   {
+    "n": "Saïd Benrahma",
+    "last": "Benrahma",
+    "v": 8500000
+   },
+   {
+    "n": "Nicolás Tagliafico",
+    "last": "Tagliafico",
+    "v": 4000000
+   },
+   {
+    "n": "Alexandre Lacazette",
+    "last": "Lacazette",
+    "v": 3500000
+   },
+   {
+    "n": "Jordan Veretout",
+    "last": "Veretout",
+    "v": 3500000
+   },
+   {
+    "n": "Mathys De Carvalho",
+    "last": "De Carvalho",
+    "v": 3000000
+   },
+   {
+    "n": "Duje Caleta-Car",
+    "last": "Caleta-Car",
+    "v": 2800000
+   },
+   {
+    "n": "Clinton Mata",
+    "last": "Mata",
+    "v": 2500000
+   },
+   {
+    "n": "Nemanja Matić",
+    "last": "Matić",
+    "v": 1600000
+   },
+   {
+    "n": "Rémy Descamps",
+    "last": "Descamps",
+    "v": 1500000
+   },
+   {
+    "n": "Steeve Kango",
+    "last": "Kango",
+    "v": 1000000
+   },
+   {
+    "n": "Anthony Lopes",
+    "last": "Lopes",
+    "v": 900000
+   },
+   {
+    "n": "Téo Barišić",
+    "last": "Barišić",
+    "v": 700000
+   },
+   {
+    "n": "Achraf Laâziri",
+    "last": "Laâziri",
+    "v": 300000
+   },
+   {
+    "n": "Enzo Molebe",
+    "last": "Molebe",
+    "v": 200000
+   },
+   {
+    "n": "Alejandro Gomes Rodríguez",
+    "last": "Gomes Rodríguez",
+    "v": 150000
+   },
+   {
+    "n": "Lassine Diarra",
+    "last": "Diarra",
+    "v": 50000
+   }
+  ],
+  "paris fc": [
+   {
+    "n": "Ilan Kebbal",
+    "last": "Kebbal",
+    "v": 12000000
+   },
+   {
+    "n": "Moustapha Mbow",
+    "last": "Mbow",
+    "v": 9000000
+   },
+   {
+    "n": "Maxime Lopez",
+    "last": "Lopez",
+    "v": 5000000
+   },
+   {
+    "n": "Obed Nkambadio",
+    "last": "Nkambadio",
+    "v": 5000000
+   },
+   {
+    "n": "Jean-Philippe Krasso",
+    "last": "Krasso",
+    "v": 3500000
+   },
+   {
+    "n": "Adama Camara",
+    "last": "Camara",
+    "v": 3000000
+   },
+   {
+    "n": "Samir Chergui",
+    "last": "Chergui",
+    "v": 3000000
+   },
+   {
+    "n": "Alimami Gory",
+    "last": "Gory",
+    "v": 1500000
+   },
+   {
+    "n": "Vincent Marchetti",
+    "last": "Marchetti",
+    "v": 1500000
+   },
+   {
+    "n": "Tuomas Ollila",
+    "last": "Ollila",
+    "v": 400000
+   },
+   {
+    "n": "Pierre-Yves Hamel",
+    "last": "Hamel",
+    "v": 300000
+   },
+   {
+    "n": "Lamine Gueye",
+    "last": "Gueye",
+    "v": 200000
+   },
+   {
+    "n": "Timothée Kolodziejczak",
+    "last": "Kolodziejczak",
+    "v": 150000
+   },
+   {
+    "n": "Sofiane Alakouch",
+    "last": "Alakouch",
+    "v": 150000
+   },
+   {
+    "n": "Julien Lopez",
+    "last": "Lopez",
+    "v": 150000
+   },
+   {
+    "n": "Rémy Riou",
+    "last": "Riou",
+    "v": 100000
+   }
+  ],
+  "paris saint germain": [
+   {
+    "n": "João Neves",
+    "last": "Neves",
+    "v": 140000000
+   },
+   {
+    "n": "Vitinha",
+    "last": "Vitinha",
+    "v": 140000000
+   },
+   {
+    "n": "Khvicha Kvaratskhelia",
+    "last": "Kvaratskhelia",
+    "v": 140000000
+   },
+   {
+    "n": "Désiré Doué",
+    "last": "Doué",
+    "v": 120000000
+   },
+   {
+    "n": "Ousmane Dembélé",
+    "last": "Dembélé",
+    "v": 100000000
+   },
+   {
+    "n": "Nuno Mendes",
+    "last": "Mendes",
+    "v": 80000000
+   },
+   {
+    "n": "Warren Zaïre-Emery",
+    "last": "Zaïre-Emery",
+    "v": 80000000
+   },
+   {
+    "n": "Willian Pacho",
+    "last": "Pacho",
+    "v": 80000000
+   },
+   {
+    "n": "Achraf Hakimi",
+    "last": "Hakimi",
+    "v": 80000000
+   },
+   {
+    "n": "Bradley Barcola",
+    "last": "Barcola",
+    "v": 70000000
+   },
+   {
+    "n": "Gianluigi Donnarumma",
+    "last": "Donnarumma",
+    "v": 45000000
+   },
+   {
+    "n": "Senny Mayulu",
+    "last": "Mayulu",
+    "v": 40000000
+   },
+   {
+    "n": "Matvey Safonov",
+    "last": "Safonov",
+    "v": 30000000
+   },
+   {
+    "n": "Ibrahim Mbaye",
+    "last": "Mbaye",
+    "v": 30000000
+   },
+   {
+    "n": "Gonçalo Ramos",
+    "last": "Ramos",
+    "v": 30000000
+   },
+   {
+    "n": "Fabián Ruiz",
+    "last": "Ruiz",
+    "v": 30000000
+   },
+   {
+    "n": "Marquinhos",
+    "last": "Marquinhos",
+    "v": 28000000
+   },
+   {
+    "n": "Kang-in Lee",
+    "last": "Lee",
+    "v": 28000000
+   },
+   {
+    "n": "Lucas Beraldo",
+    "last": "Beraldo",
+    "v": 22000000
+   },
+   {
+    "n": "Randal Kolo Muani",
+    "last": "Kolo Muani",
+    "v": 20000000
+   },
+   {
+    "n": "Lucas Hernández",
+    "last": "Hernández",
+    "v": 18000000
+   },
+   {
+    "n": "Milan Škriniar",
+    "last": "Škriniar",
+    "v": 10000000
+   },
+   {
+    "n": "Axel Tape",
+    "last": "Tape",
+    "v": 8000000
+   },
+   {
+    "n": "Quentin Ndjantou",
+    "last": "Ndjantou",
+    "v": 8000000
+   },
+   {
+    "n": "Arnau Tenas",
+    "last": "Tenas",
+    "v": 4000000
+   },
+   {
+    "n": "Presnel Kimpembe",
+    "last": "Kimpembe",
+    "v": 4000000
+   },
+   {
+    "n": "Noham Kamara",
+    "last": "Kamara",
+    "v": 3000000
+   },
+   {
+    "n": "Yoram Zague",
+    "last": "Zague",
+    "v": 2500000
+   },
+   {
+    "n": "Wassim Slama",
+    "last": "Slama",
+    "v": 1310346
+   },
+   {
+    "n": "Naoufel El Hannach",
+    "last": "El Hannach",
+    "v": 1200000
+   },
+   {
+    "n": "Louis Mouquet",
+    "last": "Mouquet",
+    "v": 150000
+   }
+  ],
+  "rayo vallecano": [
+   {
+    "n": "Andrei Rațiu",
+    "last": "Rațiu",
+    "v": 18000000
+   },
+   {
+    "n": "Jorge de Frutos",
+    "last": "de Frutos",
+    "v": 12000000
+   },
+   {
+    "n": "Pep Chavarría",
+    "last": "Chavarría",
+    "v": 10000000
+   },
+   {
+    "n": "Augusto Batalla",
+    "last": "Batalla",
+    "v": 6000000
+   },
+   {
+    "n": "Abdul Mumin",
+    "last": "Mumin",
+    "v": 3000000
+   },
+   {
+    "n": "Sergio Camello",
+    "last": "Camello",
+    "v": 3000000
+   },
+   {
+    "n": "Pedro Díaz",
+    "last": "Díaz",
+    "v": 3000000
+   },
+   {
+    "n": "Isi Palazón",
+    "last": "Palazón",
+    "v": 2800000
+   },
+   {
+    "n": "Unai López",
+    "last": "López",
+    "v": 2500000
+   },
+   {
+    "n": "Jozhua Vertrouwd",
+    "last": "Vertrouwd",
+    "v": 2000000
+   },
+   {
+    "n": "Óscar Valentín",
+    "last": "Valentín",
+    "v": 2000000
+   },
+   {
+    "n": "Dani Cárdenas",
+    "last": "Cárdenas",
+    "v": 1800000
+   },
+   {
+    "n": "Pathé Ciss",
+    "last": "Ciss",
+    "v": 1800000
+   },
+   {
+    "n": "Florian Lejeune",
+    "last": "Lejeune",
+    "v": 1800000
+   },
+   {
+    "n": "Álvaro García",
+    "last": "García",
+    "v": 1500000
+   },
+   {
+    "n": "Gerard Gumbau",
+    "last": "Gumbau",
+    "v": 1200000
+   },
+   {
+    "n": "Iván Balliu",
+    "last": "Balliu",
+    "v": 1000000
+   },
+   {
+    "n": "Randy Nteka",
+    "last": "Nteka",
+    "v": 1000000
+   },
+   {
+    "n": "Adrián Embarba",
+    "last": "Embarba",
+    "v": 1000000
+   },
+   {
+    "n": "Alfonso Espino",
+    "last": "Espino",
+    "v": 900000
+   },
+   {
+    "n": "Joni Montiel",
+    "last": "Montiel",
+    "v": 700000
+   },
+   {
+    "n": "Raúl de Tomás",
+    "last": "de Tomás",
+    "v": 500000
+   },
+   {
+    "n": "Samu Becerra",
+    "last": "Becerra",
+    "v": 300000
+   },
+   {
+    "n": "Óscar Trejo",
+    "last": "Trejo",
+    "v": 300000
+   },
+   {
+    "n": "Etienne Eto'o",
+    "last": "Eto'o",
+    "v": 300000
+   },
+   {
+    "n": "Marco de las Sías",
+    "last": "de las Sías",
+    "v": 100000
+   },
+   {
+    "n": "Diego Méndez",
+    "last": "Méndez",
+    "v": 50000
+   },
+   {
+    "n": "Sergio Lozano",
+    "last": "Lozano",
+    "v": 25000
+   }
+  ],
+  "rb leipzig": [
+   {
+    "n": "Benjamin Sesko",
+    "last": "Sesko",
+    "v": 75000000
+   },
+   {
+    "n": "Castello Lukeba",
+    "last": "Lukeba",
+    "v": 50000000
+   },
+   {
+    "n": "Xavi Simons",
+    "last": "Simons",
+    "v": 40000000
+   },
+   {
+    "n": "Christoph Baumgartner",
+    "last": "Baumgartner",
+    "v": 40000000
+   },
+   {
+    "n": "Assan Ouédraogo",
+    "last": "Ouédraogo",
+    "v": 28000000
+   },
+   {
+    "n": "David Raum",
+    "last": "Raum",
+    "v": 25000000
+   },
+   {
+    "n": "Nicolas Seiwald",
+    "last": "Seiwald",
+    "v": 25000000
+   },
+   {
+    "n": "Loïs Openda",
+    "last": "Openda",
+    "v": 25000000
+   },
+   {
+    "n": "Lutsharel Geertruida",
+    "last": "Geertruida",
+    "v": 20000000
+   },
+   {
+    "n": "El Chadaille Bitshiabu",
+    "last": "Bitshiabu",
+    "v": 18000000
+   },
+   {
+    "n": "Maarten Vandevoordt",
+    "last": "Vandevoordt",
+    "v": 15000000
+   },
+   {
+    "n": "Xaver Schlager",
+    "last": "Schlager",
+    "v": 10000000
+   },
+   {
+    "n": "Benjamin Henrichs",
+    "last": "Henrichs",
+    "v": 7000000
+   },
+   {
+    "n": "Amadou Haidara",
+    "last": "Haidara",
+    "v": 5000000
+   },
+   {
+    "n": "Max Finkgräfe",
+    "last": "Finkgräfe",
+    "v": 5000000
+   },
+   {
+    "n": "Tidiam Gomis",
+    "last": "Gomis",
+    "v": 5000000
+   },
+   {
+    "n": "Suleman Sani",
+    "last": "Sani",
+    "v": 5000000
+   },
+   {
+    "n": "Willi Orbán",
+    "last": "Orbán",
+    "v": 5000000
+   },
+   {
+    "n": "Lukas Klostermann",
+    "last": "Klostermann",
+    "v": 3500000
+   },
+   {
+    "n": "André Silva",
+    "last": "Silva",
+    "v": 3000000
+   },
+   {
+    "n": "Benno Kaltefleiter",
+    "last": "Kaltefleiter",
+    "v": 1279157
+   },
+   {
+    "n": "Samba Konaté",
+    "last": "Konaté",
+    "v": 1000000
+   },
+   {
+    "n": "Péter Gulácsi",
+    "last": "Gulácsi",
+    "v": 1000000
+   },
+   {
+    "n": "Ayodele Thomas",
+    "last": "Thomas",
+    "v": 1000000
+   },
+   {
+    "n": "Yussuf Poulsen",
+    "last": "Poulsen",
+    "v": 1000000
+   },
+   {
+    "n": "Jonathan Norbye",
+    "last": "Norbye",
+    "v": 700000
+   },
+   {
+    "n": "Joyeux Masanka Bungi",
+    "last": "Masanka Bungi",
+    "v": 400000
+   },
+   {
+    "n": "Viggo Gebel",
+    "last": "Gebel",
+    "v": 350000
+   },
+   {
+    "n": "Leopold Zingerle",
+    "last": "Zingerle",
+    "v": 300000
+   },
+   {
+    "n": "Fernando Dickes",
+    "last": "Dickes",
+    "v": 300000
+   }
+  ],
+  "real madrid": [
+   {
+    "n": "Kylian Mbappé",
+    "last": "Mbappé",
+    "v": 180000000
+   },
+   {
+    "n": "Vinicius Junior",
+    "last": "Vinicius Junior",
+    "v": 140000000
+   },
+   {
+    "n": "Jude Bellingham",
+    "last": "Bellingham",
+    "v": 130000000
+   },
+   {
+    "n": "Federico Valverde",
+    "last": "Valverde",
+    "v": 90000000
+   },
+   {
+    "n": "Arda Güler",
+    "last": "Güler",
+    "v": 90000000
+   },
+   {
+    "n": "Aurélien Tchouaméni",
+    "last": "Tchouaméni",
+    "v": 70000000
+   },
+   {
+    "n": "Trent Alexander-Arnold",
+    "last": "Alexander-Arnold",
+    "v": 60000000
+   },
+   {
+    "n": "Eduardo Camavinga",
+    "last": "Camavinga",
+    "v": 50000000
+   },
+   {
+    "n": "Rodrygo",
+    "last": "Rodrygo",
+    "v": 45000000
+   },
+   {
+    "n": "Endrick",
+    "last": "Endrick",
+    "v": 40000000
+   },
+   {
+    "n": "Brahim Díaz",
+    "last": "Díaz",
+    "v": 35000000
+   },
+   {
+    "n": "Jacobo Ramón",
+    "last": "Ramón",
+    "v": 30000000
+   },
+   {
+    "n": "Víctor Muñoz",
+    "last": "Muñoz",
+    "v": 30000000
+   },
+   {
+    "n": "Gonzalo García",
+    "last": "García",
+    "v": 30000000
+   },
+   {
+    "n": "Thiago Pitarch",
+    "last": "Pitarch",
+    "v": 20000000
+   },
+   {
+    "n": "Raúl Asencio",
+    "last": "Asencio",
+    "v": 20000000
+   },
+   {
+    "n": "Éder Militão",
+    "last": "Militão",
+    "v": 20000000
+   },
+   {
+    "n": "Chema Andrés",
+    "last": "Andrés",
+    "v": 20000000
+   },
+   {
+    "n": "Thibaut Courtois",
+    "last": "Courtois",
+    "v": 15000000
+   },
+   {
+    "n": "Andriy Lunin",
+    "last": "Lunin",
+    "v": 12000000
+   },
+   {
+    "n": "Fran García",
+    "last": "García",
+    "v": 10000000
+   },
+   {
+    "n": "Mario Martín",
+    "last": "Martín",
+    "v": 10000000
+   },
+   {
+    "n": "César Palacios",
+    "last": "Palacios",
+    "v": 7500000
+   },
+   {
+    "n": "Jorge Cestero",
+    "last": "Cestero",
+    "v": 7500000
+   },
+   {
+    "n": "Dani Ceballos",
+    "last": "Ceballos",
+    "v": 7000000
+   },
+   {
+    "n": "Antonio Rüdiger",
+    "last": "Rüdiger",
+    "v": 6000000
+   },
+   {
+    "n": "Manuel Ángel",
+    "last": "Manuel Ángel",
+    "v": 5000000
+   },
+   {
+    "n": "Daniel Carvajal",
+    "last": "Carvajal",
+    "v": 4000000
+   },
+   {
+    "n": "Youssef Enríquez",
+    "last": "Enríquez",
+    "v": 4000000
+   },
+   {
+    "n": "Ferland Mendy",
+    "last": "Mendy",
+    "v": 4000000
+   },
+   {
+    "n": "Luka Modrić",
+    "last": "Modrić",
+    "v": 3500000
+   },
+   {
+    "n": "David Jiménez",
+    "last": "Jiménez",
+    "v": 3000000
+   },
+   {
+    "n": "Fran González",
+    "last": "González",
+    "v": 3000000
+   },
+   {
+    "n": "David Alaba",
+    "last": "Alaba",
+    "v": 3000000
+   },
+   {
+    "n": "Lucas Vázquez",
+    "last": "Vázquez",
+    "v": 1500000
+   }
+  ],
+  "real sociedad": [
+   {
+    "n": "Martín Zubimendi",
+    "last": "Zubimendi",
+    "v": 75000000
+   },
+   {
+    "n": "Jon Martín",
+    "last": "Martín",
+    "v": 25000000
+   },
+   {
+    "n": "Mikel Oyarzabal",
+    "last": "Oyarzabal",
+    "v": 25000000
+   },
+   {
+    "n": "Jon Gorrotxategi",
+    "last": "Gorrotxategi",
+    "v": 25000000
+   },
+   {
+    "n": "Takefusa Kubo",
+    "last": "Kubo",
+    "v": 20000000
+   },
+   {
+    "n": "Ander Barrenetxea",
+    "last": "Barrenetxea",
+    "v": 18000000
+   },
+   {
+    "n": "Jon Aramburu",
+    "last": "Aramburu",
+    "v": 15000000
+   },
+   {
+    "n": "Sergio Gómez",
+    "last": "Gómez",
+    "v": 15000000
+   },
+   {
+    "n": "Nayef Aguerd",
+    "last": "Aguerd",
+    "v": 15000000
+   },
+   {
+    "n": "Luka Sucic",
+    "last": "Sucic",
+    "v": 10000000
+   },
+   {
+    "n": "Beñat Turrientes",
+    "last": "Turrientes",
+    "v": 10000000
+   },
+   {
+    "n": "Álex Remiro",
+    "last": "Remiro",
+    "v": 9000000
+   },
+   {
+    "n": "Arsen Zakharyan",
+    "last": "Zakharyan",
+    "v": 9000000
+   },
+   {
+    "n": "Brais Méndez",
+    "last": "Méndez",
+    "v": 8000000
+   },
+   {
+    "n": "Pablo Marín",
+    "last": "Marín",
+    "v": 7000000
+   },
+   {
+    "n": "Igor Zubeldia",
+    "last": "Zubeldia",
+    "v": 6000000
+   },
+   {
+    "n": "Javi López",
+    "last": "López",
+    "v": 5000000
+   },
+   {
+    "n": "Jon Pacheco",
+    "last": "Pacheco",
+    "v": 5000000
+   },
+   {
+    "n": "Aihen Muñoz",
+    "last": "Muñoz",
+    "v": 2500000
+   },
+   {
+    "n": "Jon Ander Olasagasti",
+    "last": "Olasagasti",
+    "v": 2500000
+   },
+   {
+    "n": "Jon Karrikaburu",
+    "last": "Karrikaburu",
+    "v": 1800000
+   },
+   {
+    "n": "Hamari Traoré",
+    "last": "Traoré",
+    "v": 1500000
+   },
+   {
+    "n": "Mikel Goti",
+    "last": "Goti",
+    "v": 1500000
+   },
+   {
+    "n": "Aritz Elustondo",
+    "last": "Elustondo",
+    "v": 1500000
+   },
+   {
+    "n": "Sheraldo Becker",
+    "last": "Becker",
+    "v": 1500000
+   },
+   {
+    "n": "Unai Marrero",
+    "last": "Marrero",
+    "v": 1000000
+   },
+   {
+    "n": "Jon Magunazelaia",
+    "last": "Magunazelaia",
+    "v": 900000
+   },
+   {
+    "n": "Arkaitz Mariezkurrena",
+    "last": "Mariezkurrena",
+    "v": 800000
+   },
+   {
+    "n": "Alex Marchal",
+    "last": "Marchal",
+    "v": 800000
+   },
+   {
+    "n": "Álvaro Odriozola",
+    "last": "Odriozola",
+    "v": 800000
+   },
+   {
+    "n": "Jon Balda",
+    "last": "Balda",
+    "v": 600000
+   },
+   {
+    "n": "Aitor Fraga",
+    "last": "Fraga",
+    "v": 500000
+   },
+   {
+    "n": "Mikel Rodriguez",
+    "last": "Rodriguez",
+    "v": 500000
+   },
+   {
+    "n": "Dani Díaz",
+    "last": "Díaz",
+    "v": 400000
+   },
+   {
+    "n": "Iñaki Rupérez",
+    "last": "Rupérez",
+    "v": 300000
+   },
+   {
+    "n": "Luken Beitia",
+    "last": "Beitia",
+    "v": 300000
+   },
+   {
+    "n": "Ekain Orobengoa",
+    "last": "Orobengoa",
+    "v": 200000
+   },
+   {
+    "n": "Egoitz Arana",
+    "last": "Arana",
+    "v": 100000
+   }
+  ],
+  "tottenham hotspur": [
+   {
+    "n": "Micky van de Ven",
+    "last": "van de Ven",
+    "v": 50000000
+   },
+   {
+    "n": "Cristian Romero",
+    "last": "Romero",
+    "v": 45000000
+   },
+   {
+    "n": "Lucas Bergvall",
+    "last": "Bergvall",
+    "v": 35000000
+   },
+   {
+    "n": "Archie Gray",
+    "last": "Gray",
+    "v": 35000000
+   },
+   {
+    "n": "Pedro Porro",
+    "last": "Porro",
+    "v": 35000000
+   },
+   {
+    "n": "Djed Spence",
+    "last": "Spence",
+    "v": 30000000
+   },
+   {
+    "n": "Destiny Udogie",
+    "last": "Udogie",
+    "v": 30000000
+   },
+   {
+    "n": "Pape Matar Sarr",
+    "last": "Sarr",
+    "v": 30000000
+   },
+   {
+    "n": "Brennan Johnson",
+    "last": "Johnson",
+    "v": 30000000
+   },
+   {
+    "n": "Dominic Solanke",
+    "last": "Solanke",
+    "v": 28000000
+   },
+   {
+    "n": "Richarlison",
+    "last": "Richarlison",
+    "v": 25000000
+   },
+   {
+    "n": "Kevin Danso",
+    "last": "Danso",
+    "v": 20000000
+   },
+   {
+    "n": "Rodrigo Bentancur",
+    "last": "Bentancur",
+    "v": 20000000
+   },
+   {
+    "n": "James Maddison",
+    "last": "Maddison",
+    "v": 20000000
+   },
+   {
+    "n": "Guglielmo Vicario",
+    "last": "Vicario",
+    "v": 18000000
+   },
+   {
+    "n": "Mikey Moore",
+    "last": "Moore",
+    "v": 18000000
+   },
+   {
+    "n": "Wilson Odobert",
+    "last": "Odobert",
+    "v": 18000000
+   },
+   {
+    "n": "Dejan Kulusevski",
+    "last": "Kulusevski",
+    "v": 17000000
+   },
+   {
+    "n": "Radu Drăgușin",
+    "last": "Drăgușin",
+    "v": 16000000
+   },
+   {
+    "n": "Heung-min Son",
+    "last": "Son",
+    "v": 15000000
+   },
+   {
+    "n": "Yves Bissouma",
+    "last": "Bissouma",
+    "v": 10000000
+   },
+   {
+    "n": "Ashley Phillips",
+    "last": "Phillips",
+    "v": 7000000
+   },
+   {
+    "n": "Timo Werner",
+    "last": "Werner",
+    "v": 3500000
+   },
+   {
+    "n": "Sergio Reguilón",
+    "last": "Reguilón",
+    "v": 3500000
+   },
+   {
+    "n": "Ben Davies",
+    "last": "Davies",
+    "v": 3000000
+   },
+   {
+    "n": "Min-hyeok Yang",
+    "last": "Yang",
+    "v": 3000000
+   },
+   {
+    "n": "Dane Scarlett",
+    "last": "Scarlett",
+    "v": 1500000
+   },
+   {
+    "n": "Lucá Williams-Barnett",
+    "last": "Williams-Barnett",
+    "v": 1108475
+   },
+   {
+    "n": "Malachi Hardy",
+    "last": "Hardy",
+    "v": 1108465
+   },
+   {
+    "n": "Rio Kyerematen",
+    "last": "Kyerematen",
+    "v": 882172
+   },
+   {
+    "n": "Dante Cassanova",
+    "last": "Cassanova",
+    "v": 738269
+   },
+   {
+    "n": "Callum Olusesi",
+    "last": "Olusesi",
+    "v": 500000
+   },
+   {
+    "n": "Brandon Austin",
+    "last": "Austin",
+    "v": 500000
+   },
+   {
+    "n": "Fraser Forster",
+    "last": "Forster",
+    "v": 400000
+   }
+  ],
+  "west ham united": [
+   {
+    "n": "Mohammed Kudus",
+    "last": "Kudus",
+    "v": 50000000
+   },
+   {
+    "n": "Crysencio Summerville",
+    "last": "Summerville",
+    "v": 35000000
+   },
+   {
+    "n": "Lucas Paquetá",
+    "last": "Paquetá",
+    "v": 32000000
+   },
+   {
+    "n": "Jarrod Bowen",
+    "last": "Bowen",
+    "v": 30000000
+   },
+   {
+    "n": "Jean-Clair Todibo",
+    "last": "Todibo",
+    "v": 22000000
+   },
+   {
+    "n": "Konstantinos Mavropanos",
+    "last": "Mavropanos",
+    "v": 18000000
+   },
+   {
+    "n": "Aaron Wan-Bissaka",
+    "last": "Wan-Bissaka",
+    "v": 15000000
+   },
+   {
+    "n": "Edson Álvarez",
+    "last": "Álvarez",
+    "v": 15000000
+   },
+   {
+    "n": "Maximilian Kilman",
+    "last": "Kilman",
+    "v": 13000000
+   },
+   {
+    "n": "Luís Guilherme",
+    "last": "Guilherme",
+    "v": 12000000
+   },
+   {
+    "n": "Tomáš Souček",
+    "last": "Souček",
+    "v": 10000000
+   },
+   {
+    "n": "Oliver Scarles",
+    "last": "Scarles",
+    "v": 10000000
+   },
+   {
+    "n": "Freddie Potts",
+    "last": "Potts",
+    "v": 10000000
+   },
+   {
+    "n": "Emerson",
+    "last": "Emerson",
+    "v": 9000000
+   },
+   {
+    "n": "Carlos Soler",
+    "last": "Soler",
+    "v": 7000000
+   },
+   {
+    "n": "James Ward-Prowse",
+    "last": "Ward-Prowse",
+    "v": 5000000
+   },
+   {
+    "n": "Andrew Irving",
+    "last": "Irving",
+    "v": 4500000
+   },
+   {
+    "n": "Alphonse Areola",
+    "last": "Areola",
+    "v": 4000000
+   },
+   {
+    "n": "Guido Rodríguez",
+    "last": "Rodríguez",
+    "v": 4000000
+   },
+   {
+    "n": "Niclas Füllkrug",
+    "last": "Füllkrug",
+    "v": 3500000
+   },
+   {
+    "n": "Danny Ings",
+    "last": "Ings",
+    "v": 3500000
+   },
+   {
+    "n": "Vladimír Coufal",
+    "last": "Coufal",
+    "v": 2500000
+   },
+   {
+    "n": "Callum Marshall",
+    "last": "Marshall",
+    "v": 2000000
+   },
+   {
+    "n": "Ezra Mayers",
+    "last": "Mayers",
+    "v": 2000000
+   },
+   {
+    "n": "Keiber Lamadrid",
+    "last": "Lamadrid",
+    "v": 1200000
+   },
+   {
+    "n": "Mohamadou Kanté",
+    "last": "Kanté",
+    "v": 1000000
+   },
+   {
+    "n": "Kaelan Casey",
+    "last": "Casey",
+    "v": 1000000
+   },
+   {
+    "n": "Wes Foderingham",
+    "last": "Foderingham",
+    "v": 450000
+   },
+   {
+    "n": "Aaron Cresswell",
+    "last": "Cresswell",
+    "v": 450000
+   },
+   {
+    "n": "Michail Antonio",
+    "last": "Antonio",
+    "v": 400000
+   },
+   {
+    "n": "Lewis Orford",
+    "last": "Orford",
+    "v": 300000
+   },
+   {
+    "n": "Lukasz Fabianski",
+    "last": "Fabianski",
+    "v": 150000
+   }
+  ],
+  "wolverhampton wanderers": [
+   {
+    "n": "Matheus Cunha",
+    "last": "Cunha",
+    "v": 75000000
+   },
+   {
+    "n": "Jørgen Strand Larsen",
+    "last": "Strand Larsen",
+    "v": 40000000
+   },
+   {
+    "n": "João Gomes",
+    "last": "Gomes",
+    "v": 40000000
+   },
+   {
+    "n": "André",
+    "last": "André",
+    "v": 25000000
+   },
+   {
+    "n": "Mateus Mané",
+    "last": "Mané",
+    "v": 20000000
+   },
+   {
+    "n": "Carlos Forbs",
+    "last": "Forbs",
+    "v": 20000000
+   },
+   {
+    "n": "Toti",
+    "last": "Toti",
+    "v": 18000000
+   },
+   {
+    "n": "Jean-Ricner Bellegarde",
+    "last": "Bellegarde",
+    "v": 16000000
+   },
+   {
+    "n": "Emmanuel Agbadou",
+    "last": "Agbadou",
+    "v": 16000000
+   },
+   {
+    "n": "Marshall Munetsi",
+    "last": "Munetsi",
+    "v": 15000000
+   },
+   {
+    "n": "Rodrigo Gomes",
+    "last": "Gomes",
+    "v": 15000000
+   },
+   {
+    "n": "Yerson Mosquera",
+    "last": "Mosquera",
+    "v": 12000000
+   },
+   {
+    "n": "Santiago Bueno",
+    "last": "Bueno",
+    "v": 10000000
+   },
+   {
+    "n": "Tommy Doyle",
+    "last": "Doyle",
+    "v": 7000000
+   },
+   {
+    "n": "Bastien Meupiyou",
+    "last": "Meupiyou",
+    "v": 7000000
+   },
+   {
+    "n": "Nélson Semedo",
+    "last": "Semedo",
+    "v": 6000000
+   },
+   {
+    "n": "Hee-chan Hwang",
+    "last": "Hwang",
+    "v": 6000000
+   },
+   {
+    "n": "Gonçalo Guedes",
+    "last": "Guedes",
+    "v": 6000000
+   },
+   {
+    "n": "Chiquinho",
+    "last": "Chiquinho",
+    "v": 5000000
+   },
+   {
+    "n": "Mario Lemina",
+    "last": "Lemina",
+    "v": 4500000
+   },
+   {
+    "n": "Boubacar Traoré",
+    "last": "Traoré",
+    "v": 4000000
+   },
+   {
+    "n": "Pedro Lima",
+    "last": "Pedro Lima",
+    "v": 4000000
+   },
+   {
+    "n": "Sasa Kalajdzic",
+    "last": "Kalajdzic",
+    "v": 4000000
+   },
+   {
+    "n": "Pablo Sarabia",
+    "last": "Sarabia",
+    "v": 4000000
+   },
+   {
+    "n": "José Sá",
+    "last": "Sá",
+    "v": 3500000
+   },
+   {
+    "n": "Luke Cundle",
+    "last": "Cundle",
+    "v": 3200000
+   },
+   {
+    "n": "Enso González",
+    "last": "González",
+    "v": 2500000
+   },
+   {
+    "n": "Sam Johnstone",
+    "last": "Johnstone",
+    "v": 2000000
+   },
+   {
+    "n": "Luke Rawlings",
+    "last": "Rawlings",
+    "v": 1083691
+   },
+   {
+    "n": "Matt Doherty",
+    "last": "Doherty",
+    "v": 1000000
+   },
+   {
+    "n": "Chem Campbell",
+    "last": "Campbell",
+    "v": 1000000
+   },
+   {
+    "n": "Craig Dawson",
+    "last": "Dawson",
+    "v": 900000
+   },
+   {
+    "n": "Daniel Bentley",
+    "last": "Bentley",
+    "v": 800000
+   },
+   {
+    "n": "Joe Hodge",
+    "last": "Hodge",
+    "v": 700000
+   },
+   {
+    "n": "Nathan Fraser",
+    "last": "Fraser",
+    "v": 600000
+   },
+   {
+    "n": "Leon Chiwome",
+    "last": "Chiwome",
+    "v": 500000
+   },
+   {
+    "n": "Tawanda Chirewa",
+    "last": "Chirewa",
+    "v": 450000
+   },
+   {
+    "n": "Alfie Pond",
+    "last": "Pond",
+    "v": 200000
+   },
+   {
+    "n": "Tom King",
+    "last": "King",
+    "v": 100000
+   }
+  ]
+ }
 }
