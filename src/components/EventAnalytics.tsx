@@ -823,6 +823,7 @@ export function EventAnalytics({ initial, id }: { initial: { ev: Ev; detail: Det
         <TopPicks
           recommendations={d?.recommendations ?? []}
           specials={d?.corners ?? null}
+          totals={odds?.totals ?? []}
           homeGames={gh}
           awayGames={ga}
           h2hGames={h2}

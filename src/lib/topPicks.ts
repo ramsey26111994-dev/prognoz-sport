@@ -1,9 +1,19 @@
 import type { Game, PickStatus, RecView, SpecialLine, SpecialsView } from "./types";
 import { pct } from "./format";
+import { poissonOver } from "./corners";
+
+export interface BookTotalLine {
+  line: number;
+  over: number;
+  under: number;
+  book: string;
+}
 
 export interface TopPickContext {
   recommendations?: readonly RecView[];
   specials?: SpecialsView | null;
+  /** Bookmaker total lines used for the statistical fallback below. */
+  totals?: readonly BookTotalLine[];
   /** Recent, already deduplicated games used only to explain a display pick. */
   homeGames?: readonly Game[];
   awayGames?: readonly Game[];
@@ -41,6 +51,24 @@ const recentTotal = (games: readonly Game[]) => average(games.map((game) => game
 const recentWinRate = (games: readonly Game[]) => average(games.map((game) => (game.r === "W" ? 1 : 0)));
 const bothScoreRate = (games: readonly Game[]) =>
   average(games.map((game) => (game.gf >= 1 && game.ga >= 1 ? 1 : 0)));
+
+/**
+ * Expected match total from recent championship form blended with H2H —
+ * never H2H alone when league form is available. Form remains the larger
+ * weight because recent league matches describe current tempo and scoring.
+ */
+const expectedTotal = (context: TopPickContext): { exp: number; basis: string } | null => {
+  const homeTotal = recentTotal(context.homeGames ?? []);
+  const awayTotal = recentTotal(context.awayGames ?? []);
+  const formExp =
+    homeTotal != null && awayTotal != null ? (homeTotal + awayTotal) / 2 : (homeTotal ?? awayTotal);
+  const h2hExp = recentTotal(context.h2hGames ?? []);
+  if (formExp != null && h2hExp != null)
+    return { exp: 0.65 * formExp + 0.35 * h2hExp, basis: "последним матчам чемпионата и личным встречам" };
+  if (formExp != null) return { exp: formExp, basis: "последним матчам чемпионата" };
+  if (h2hExp != null) return { exp: h2hExp, basis: "личным встречам" };
+  return null;
+};
 
 const marketReason = (rec: RecView, context: TopPickContext): string => {
   const homeName = context.homeName ?? "Хозяева";
@@ -134,34 +162,88 @@ const specialCandidate = (line: SpecialLine, context: TopPickContext): TopPick |
 };
 
 /**
- * Display-only top three recommended special bets. The pool is the special
- * markets (corners/cards/fouls totals, BTTS, team totals) — handicaps are
- * excluded and the coefficient must be at least 1.65. Main-market
- * recommendations are only a fallback when an event has no special-market
- * data at all. This never changes the model, the main prediction, or the
- * internal express pool.
+ * Statistical over/under candidates priced by bookmaker total lines.
+ * Probabilities come from a Poisson expectation built on recent championship
+ * form (both teams' scoring/conceding) blended with H2H — the same basis the
+ * user asked for hockey totals and shots-adjacent markets.
+ */
+const statTotalCandidates = (context: TopPickContext): TopPick[] => {
+  const expInfo = expectedTotal(context);
+  if (!expInfo) return [];
+  const out: TopPick[] = [];
+  for (const t of context.totals ?? []) {
+    if (!finite(t.line) || !finite(t.over) || !finite(t.under)) continue;
+    const pOverRaw = poissonOver(expInfo.exp, t.line);
+    const invOver = 1 / t.over;
+    const invUnder = 1 / t.under;
+    const noVigOver = invOver / (invOver + invUnder);
+    const sides = [
+      { sel: "over", label: `ТБ ${number1(t.line)}`, p: pOverRaw, odds: t.over, noVig: noVigOver },
+      { sel: "under", label: `ТМ ${number1(t.line)}`, p: 1 - pOverRaw, odds: t.under, noVig: 1 - noVigOver },
+    ];
+    // One line, one recommendation: never show both ТБ and ТМ of the same
+    // total as two "recommended" bets — keep only the stronger side.
+    const validSides = sides
+      .map((side) => ({ ...side, prob: Math.round(side.p * 10000) / 10000 }))
+      .filter((side) => validProbability(side.prob) && validCoef(side.odds))
+      .sort((a, b) => b.prob - a.prob || b.odds - a.odds);
+    for (const side of validSides.slice(0, 1)) {
+      const prob = side.prob;
+      out.push({
+        id: `market:total:${side.sel}:${t.line}:null`,
+        label: side.label,
+        odds: side.odds,
+        book: t.book || "Букмекер",
+        probability: prob,
+        reason: `Ожидаемый тотал по ${expInfo.basis} — ${number1(expInfo.exp)}.`,
+        edge: Math.round((prob - side.noVig) * 10000) / 10000,
+        ev: Math.round((prob * side.odds - 1) * 10000) / 10000,
+        kind: "market",
+      });
+    }
+  }
+  return out;
+};
+
+/**
+ * Display-only top three recommended bets. Special markets are the primary
+ * pool (corners/cards/fouls totals, BTTS, team totals) — handicaps are
+ * excluded everywhere and the coefficient must be at least 1.65. When fewer
+ * than `limit` special bets clear the bar, the remaining slots are filled by
+ * main recommendations and then by statistical totals priced from bookmaker
+ * total lines, with probabilities from recent championship form blended with
+ * H2H. This never changes the model, the main prediction, or the internal
+ * express pool.
  */
 export function selectTopPicks(context: TopPickContext, limit = 3): TopPick[] {
   const max = Math.max(0, Math.floor(limit));
   if (!max) return [];
-  const specialLines = context.specials?.lines ?? [];
-  const candidates = (
-    specialLines.length
-      ? specialLines.map((line) => specialCandidate(line, context))
-      : (context.recommendations ?? []).map((rec) => recCandidate(rec, context))
-  ).filter((candidate): candidate is TopPick => Boolean(candidate));
 
   // Several bookmakers can quote the same outcome. Keep the highest model
   // estimate, then the better price, so one real outcome does not take two
   // of the three visible slots.
-  const unique = new Map<string, TopPick>();
-  for (const candidate of candidates) {
-    const old = unique.get(candidate.id);
-    if (!old || candidate.probability > old.probability || (candidate.probability === old.probability && candidate.odds > old.odds)) {
-      unique.set(candidate.id, candidate);
+  const byProb = (list: TopPick[]): TopPick[] => {
+    const unique = new Map<string, TopPick>();
+    for (const candidate of list) {
+      const old = unique.get(candidate.id);
+      if (!old || candidate.probability > old.probability || (candidate.probability === old.probability && candidate.odds > old.odds)) {
+        unique.set(candidate.id, candidate);
+      }
     }
-  }
-  return [...unique.values()]
-    .sort((a, b) => b.probability - a.probability || b.odds - a.odds)
-    .slice(0, max);
+    return [...unique.values()].sort((a, b) => b.probability - a.probability || b.odds - a.odds);
+  };
+
+  const specialPicks = byProb(
+    (context.specials?.lines ?? []).map((line) => specialCandidate(line, context)).filter((c): c is TopPick => Boolean(c)),
+  );
+  if (specialPicks.length >= max) return specialPicks.slice(0, max);
+
+  const specialIds = new Set(specialPicks.map((pick) => pick.id));
+  const fillers = byProb(
+    [
+      ...(context.recommendations ?? []).map((rec) => recCandidate(rec, context)),
+      ...statTotalCandidates(context),
+    ].filter((c): c is TopPick => c != null && !specialIds.has(c.id)),
+  );
+  return [...specialPicks, ...fillers].slice(0, max);
 }

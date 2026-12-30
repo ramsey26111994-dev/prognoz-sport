@@ -3569,7 +3569,7 @@ function buildOtherSpecials(ev: EvFull, now: number): SpecialsView | null {
   const markets: { label: string; re: RegExp }[] =
     ev.cat === "hockey"
       ? [
-          { label: "Броски по воротам", re: /броса|брос|shots?/i },
+          { label: "Броски по воротам", re: /броса|брос|shots?|удары по воротам|ударов по воротам/i },
           { label: "Штрафные минуты", re: /штраф|penalt/i },
         ]
       : [
