@@ -166,7 +166,7 @@ const superArchivePosition = html.indexOf("Архив супер-экспрес�
 assert.ok(superArchivePosition > superLatestPositions[4], "the super archive must be below the latest five");
 for (const index of [6, 7]) assert.ok(html.indexOf(`Новогодний ${index}`) > superArchivePosition, `old super card ${index} must remain in the archive`);
 
-// Не зашедшие экспрессы: сверху показываем только самый свежий, остальные — в архив.
+// Не зашедшие экспрессы: сверху показываем последние два разобранных, остальные — в архив.
 const snapshot2 = structuredClone(snapshot) as unknown as Snapshot;
 const lostDailyCard = (index: number): Express => {
   const c = card(100 + index);
@@ -184,14 +184,14 @@ const lostSuperCard = (index: number): Express => {
   c.legs = c.legs.map((l) => ({ ...l, status: "lost" as const, label: `LostSuper ${index + 1}` }));
   return c;
 };
-snapshot2.stats.express.last = [lostDailyCard(0), lostDailyCard(1), card(0), card(1), card(2), card(3), card(4)];
-snapshot2.stats.express.n = 7;
+snapshot2.stats.express.last = [lostDailyCard(0), lostDailyCard(1), lostDailyCard(2), card(0), card(1), card(2), card(3), card(4)];
+snapshot2.stats.express.n = 8;
 snapshot2.stats.express.won = 5;
-snapshot2.stats.express.lost = 2;
-snapshot2.stats.superExpressStats!.last = [lostSuperCard(0), lostSuperCard(1), superCard(0), superCard(1), superCard(2), superCard(3)];
-snapshot2.stats.superExpressStats!.n = 6;
+snapshot2.stats.express.lost = 3;
+snapshot2.stats.superExpressStats!.last = [lostSuperCard(0), lostSuperCard(1), lostSuperCard(2), superCard(0), superCard(1), superCard(2), superCard(3)];
+snapshot2.stats.superExpressStats!.n = 7;
 snapshot2.stats.superExpressStats!.won = 4;
-snapshot2.stats.superExpressStats!.lost = 2;
+snapshot2.stats.superExpressStats!.lost = 3;
 
 // Мёртвые pending-карточки: нога уже проиграла, статус ещё pending — сразу в архив.
 const deadDaily = card(200);
@@ -221,15 +221,17 @@ const superBlockPos = html2.indexOf("Новогодний блок");
 const dailyArchivePos = html2.indexOf("Архив экспрессов");
 assert.ok(dailyBlockPos >= 0 && superBlockPos > dailyBlockPos && dailyArchivePos > superBlockPos, "stats layout order");
 assert.ok(html2.indexOf("LostExpress 1") > dailyBlockPos && html2.indexOf("LostExpress 1") < dailyArchivePos, "the freshest failed daily express stays on top");
-assert.ok(html2.indexOf("LostExpress 2") > dailyArchivePos, "older failed daily expresses go to the archive");
-assert.equal(html2.slice(dailyBlockPos, superBlockPos).split("✗ не зашёл").length - 1, 1, "exactly one failed daily express is shown on top");
+assert.ok(html2.indexOf("LostExpress 2") > dailyBlockPos && html2.indexOf("LostExpress 2") < dailyArchivePos, "the second freshest analyzed failure also stays on top");
+assert.ok(html2.indexOf("LostExpress 3") > dailyArchivePos, "older failed daily expresses go to the archive");
+assert.equal(html2.slice(dailyBlockPos, superBlockPos).split("✗ не зашёл").length - 1, 2, "exactly the last two analyzed daily failures are shown on top");
 assert.ok(html2.indexOf("DeadDaily 1") > dailyArchivePos, "a dead pending daily express goes straight to the archive");
 assert.ok(html2.indexOf("DeadDaily 1") < html2.indexOf("Открытые экспрессы"), "dead daily cards must not sit in the open section");
 
 const superArchivePos = html2.indexOf("Архив супер-экспрессов");
 assert.ok(superArchivePos > superBlockPos, "the super archive must be rendered");
 assert.ok(html2.indexOf("LostSuper 1") > superBlockPos && html2.indexOf("LostSuper 1") < superArchivePos, "the freshest failed super express stays on top");
-assert.ok(html2.indexOf("LostSuper 2") > superArchivePos, "older failed super expresses go to the archive");
+assert.ok(html2.indexOf("LostSuper 2") > superBlockPos && html2.indexOf("LostSuper 2") < superArchivePos, "the second freshest analyzed super failure also stays on top");
+assert.ok(html2.indexOf("LostSuper 3") > superArchivePos, "older failed super expresses go to the archive");
 assert.ok(html2.indexOf("DeadSuper 1") > superArchivePos, "a dead pending super express goes straight to the archive");
 const superOpenPos = html2.indexOf("Открытые супер-экспрессы");
 assert.ok(superOpenPos === -1 || html2.indexOf("DeadSuper 1") < superOpenPos, "dead super cards must not sit in the open section");

@@ -34,7 +34,7 @@ assert.deepEqual(
 assert.equal(stats.pending, 2);
 assert.equal(stats.n, 15, "void cards must not distort won/lost accuracy counters");
 
-// Шапка статистики: не более пяти свежих карточек и не более одной не зашедшей —
+// Шапка статистики: не более пяти свежих карточек и не более двух не зашедших (последние разобранные) —
 // остальные проигравшие уходят в архив.
 const mkCard = (id: string, status: PickStatus): Express =>
   ({ id, day: 1, createdAt: 0, legs: [], p: 0.5, odds: 2, status, settledAt: 0 }) as unknown as Express;
@@ -44,16 +44,16 @@ const mixedSplit = splitShownExpresses([
   mkCard("l1", "lost"), mkCard("l2", "lost"),
   mkCard("w3", "won"), mkCard("w4", "won"), mkCard("w5", "won"), mkCard("w6", "won"), mkCard("w7", "won"),
 ]);
-assert.deepEqual(ids(mixedSplit.shown), ["l1", "w3", "w4", "w5", "w6"], "only the freshest failure stays on top");
-assert.deepEqual(ids(mixedSplit.archived), ["l2", "w7"]);
+assert.deepEqual(ids(mixedSplit.shown), ["l1", "l2", "w3", "w4", "w5"], "the two freshest analyzed failures stay on top");
+assert.deepEqual(ids(mixedSplit.archived), ["w6", "w7"]);
 
 const allWonSplit = splitShownExpresses(Array.from({ length: 6 }, (_, i) => mkCard(`w${i}`, "won")));
 assert.equal(allWonSplit.shown.length, 5);
 assert.deepEqual(ids(allWonSplit.archived), ["w5"]);
 
 const allLostSplit = splitShownExpresses([mkCard("l1", "lost"), mkCard("l2", "lost"), mkCard("l3", "lost")]);
-assert.deepEqual(ids(allLostSplit.shown), ["l1"], "a single failed express is shown");
-assert.deepEqual(ids(allLostSplit.archived), ["l2", "l3"]);
+assert.deepEqual(ids(allLostSplit.shown), ["l1", "l2"], "the last two analyzed failures are shown");
+assert.deepEqual(ids(allLostSplit.archived), ["l3"]);
 
 assert.deepEqual(splitShownExpresses([]), { shown: [], archived: [] });
 
@@ -61,8 +61,8 @@ const voidSplit = splitShownExpresses([
   mkCard("v1", "void"), mkCard("l1", "lost"), mkCard("l2", "lost"),
   mkCard("w4", "won"), mkCard("w5", "won"), mkCard("w6", "won"),
 ]);
-assert.deepEqual(ids(voidSplit.shown), ["v1", "l1", "w4", "w5", "w6"], "void fills a slot but is not a failure");
-assert.deepEqual(ids(voidSplit.archived), ["l2"]);
+assert.deepEqual(ids(voidSplit.shown), ["v1", "l1", "l2", "w4", "w5"], "void fills a slot but is not a failure");
+assert.deepEqual(ids(voidSplit.archived), ["w6"]);
 
 const lostBeyondCap = splitShownExpresses([
   ...Array.from({ length: 5 }, (_, i) => mkCard(`w${i}`, "won")), mkCard("l6", "lost"),

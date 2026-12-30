@@ -41,13 +41,13 @@ export const hasLostLeg = (x: Express): boolean => x.legs.some((l) => l.status =
 
 /** Сколько свежих карточек показываем в шапке статистики. */
 export const SHOWN_EXPRESS_LIMIT = 5;
-/** Из них не зашедших — не больше одной, остальные проигравшие уходят в архив. */
-export const SHOWN_LOST_LIMIT = 1;
+/** Из них не зашедших — не больше двух самых свежих (последние разобранные), остальные уходят в архив. */
+export const SHOWN_LOST_LIMIT = 2;
 
 /**
  * Делит историю (от новой к старой) на «свежие сверху» и архив: сверху не
  * более SHOWN_EXPRESS_LIMIT карточек, и среди них не зашедших не больше
- * SHOWN_LOST_LIMIT (самая свежая). Void занимает место, но проигравшим
+ * SHOWN_LOST_LIMIT (самые свежие разобранные). Void занимает место, но проигравшим
  * не считается.
  */
 export function splitShownExpresses(history: Express[]): { shown: Express[]; archived: Express[] } {
