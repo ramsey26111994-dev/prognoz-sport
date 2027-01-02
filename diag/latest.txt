@@ -1,10 +1,10 @@
-Проверено: 2027-01-01T20:26:50Z
+Проверено: 2027-01-02T01:31:39Z
 URL: https://prognoz-sport.vercel.app
-health HTTP 402: {'raw': 'Payment required\n\nDEPLOYMENT_DISABLED\n\ncle1::w276t-1798835209709-277861b57e13\n'}
-snapshot HTTP 402: {'error': 'Payment required\n\nDEPLOYMENT_DISABLED\n\ncle1::k627g-1798835209819-7aea4382e771\n'}
+health HTTP 402: {'raw': 'Payment required\n\nDEPLOYMENT_DISABLED\n\niad1::fvg2q-1798853499058-bc1adfd7399d\n'}
+snapshot HTTP 402: {'error': 'Payment required\n\nDEPLOYMENT_DISABLED\n\niad1::l28t8-1798853499093-7cc7d9f0c389\n'}
 home HTML: ошибка HTTP Error 402: Payment Required
 VERDICT=BAD
-health HTTP 402: {'raw': 'Payment required\n\nDEPLOYMENT_DISABLED\n\ncle1::lrp2q-1798835210263-ab4bd1d65753\n'}
-snapshot HTTP 402: {'error': 'Payment required\n\nDEPLOYMENT_DISABLED\n\ncle1::gtjb8-1798835210395-e411af4f9bc8\n'}
+health HTTP 402: {'raw': 'Payment required\n\nDEPLOYMENT_DISABLED\n\niad1::8v7vj-1798853499257-99b46877ff13\n'}
+snapshot HTTP 402: {'error': 'Payment required\n\nDEPLOYMENT_DISABLED\n\niad1::p968d-1798853499349-d79abacc2571\n'}
 home HTML: ошибка HTTP Error 402: Payment Required
 VERDICT=BAD
